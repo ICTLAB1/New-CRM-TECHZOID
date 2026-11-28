@@ -135,16 +135,44 @@ PG_SERVER=""
 # parameters after the database name.
 DB_HOST="$(printf %s "$DB" | sed -E 's#^[a-zA-Z+]+://##; s#^[^@/]*@##; s#[:/?].*$##')"
 
+# WHICH FLAG NAMES THE SERVER, AND WHICH NAMES THE RULE. Run 164 was
+# refused before it reached Azure at all:
+#
+#   ERROR: the following arguments are required: --server-name/-s
+#   Examples … --server-name testserver --name allowiprange …
+#
+# So on the CLI the runner has, --server-name is the server and --name is
+# the RULE. The form written first — -n for the server, -r for the rule —
+# is what infra/apply-all.sh has always used, and was right for the CLI of
+# its day; it is not right for this one. Both are tried, newest first,
+# because this script runs on whatever az a runner or a laptop happens to
+# have and a flag rename is not worth a broken deploy either way.
+#
+# NOTE, UNFIXED: infra/apply-all.sh still carries the old form in its own
+# open_firewall, so provisioning will hit this same wall on a current CLI.
+# Left alone deliberately — that script creates and deletes real
+# infrastructure and there is no way to exercise it from here.
+FW_ERR=""
+fw_rule() {
+  local action="$1"; shift
+  local e1
+  if e1="$(az postgres flexible-server firewall-rule "$action" \
+             --resource-group "$RG" --server-name "$PG_SERVER" --name "$FIREWALL_RULE" \
+             "$@" -o none 2>&1)"; then return 0; fi
+  if az postgres flexible-server firewall-rule "$action" \
+       -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" "$@" -o none >/dev/null 2>&1; then return 0; fi
+  FW_ERR="$e1"
+  return 1
+}
+
 close_firewall() {
   [ "$RULE_ADDED" = 1 ] || return 0
   RULE_ADDED=0
-  local err
-  if err="$(az postgres flexible-server firewall-rule delete \
-              -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" --yes -o none 2>&1)"; then
+  if fw_rule delete --yes; then
     echo "firewall: closed $FIREWALL_RULE again" >&2
   else
     # Worth shouting about: a rule left behind is a hole left open.
-    echo "::warning::firewall rule $FIREWALL_RULE on $PG_SERVER in $RG could not be removed — delete it by hand. az said: $(printf %s "$err" | tr '\n' ' ' | cut -c1-300)" >&2
+    echo "::warning::firewall rule $FIREWALL_RULE on $PG_SERVER in $RG could not be removed — delete it by hand. az said: $(printf %s "$FW_ERR" | tr '\n' ' ' | cut -c1-300)" >&2
   fi
 }
 # ONE TRAP, installed before the rule exists, so it runs however the script
@@ -197,19 +225,16 @@ open_firewall() {
 
   # SAY WHAT AZ SAID. The first cut sent this to /dev/null and guessed in
   # the message — "(permission, or no such server)" — which is precisely
-  # the thing a reader needs told, not guessed at. az names it: an
-  # AuthorizationFailed is a role to grant, a ResourceNotFound is the wrong
-  # name or group. Nothing secret goes to az here; the connection string is
+  # the thing a reader needs told, not guessed at. Both halves of that
+  # guess were wrong: az was rejecting the command's own flags and never
+  # reached Azure. Nothing secret goes to az here; the connection string is
   # never passed to it, so its message is safe to print.
-  local err
-  if err="$(az postgres flexible-server firewall-rule create \
-              -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" \
-              --start-ip-address "$ip" --end-ip-address "$ip" -o none 2>&1)"; then
+  if fw_rule create --start-ip-address "$ip" --end-ip-address "$ip"; then
     RULE_ADDED=1
     echo "firewall: opened $FIREWALL_RULE on $PG_SERVER for this runner only" >&2
   else
     echo "firewall: could not add a rule on $PG_SERVER in $RG; trying the connection as it is" >&2
-    echo "firewall: az said: $(printf %s "$err" | tr '\n' ' ' | cut -c1-400)" >&2
+    echo "firewall: az said: $(printf %s "$FW_ERR" | tr '\n' ' ' | cut -c1-400)" >&2
   fi
 }
 
