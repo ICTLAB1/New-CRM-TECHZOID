@@ -39,6 +39,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # broken migration again and again and report the same error more slowly;
 # retrying 1 would do it with no connection at all. So 2, and nothing else.
 #
+# EXIT 2 ALSO COVERS BEING REFUSED AT THE DOOR, which is worth knowing
+# before someone reads the line above and expects a wrong password to fail
+# fast. It does not: psql reports FATAL: role "x" does not exist as exit 2
+# like any other connection failure, and I watched that retry all four
+# times before giving up — about 95 seconds to tell you a credential is
+# wrong. psql's exit code cannot tell the two apart, so the choice is that
+# or no retry at all, and the timeouts are the failure we actually have.
+#
 # RETRYING THE APPLY IS SAFE because -1 wraps each file in one transaction:
 # a connection that dies mid-file takes the whole file's work with it, so
 # the next attempt starts from the same place the first did.
@@ -83,6 +91,103 @@ run_psql() {
     delay=$((delay * 2))
   done
 }
+
+# ── reaching the database (2): THE FIREWALL ──────────────────────────────
+#
+# WHAT THE RETRY ABOVE COULD NOT FIX. Run 162 spent all four attempts on
+# the same message:
+#
+#   psql: error: connection to server at "techzoid-pg-….postgres.database
+#   .azure.com" (4.213.127.116), port 5432 failed: timeout expired
+#
+# A TIMEOUT, not "connection refused" and not an authentication error.
+# Packets dropped in silence is what an Azure Postgres server does to an
+# address its firewall does not list, and the server itself was up — three
+# runs in four connect. GitHub's hosted runners come from a changing pool
+# of public addresses, so a run lands on one the allow list does not cover
+# about a quarter of the time, which is the rate we have been seeing.
+#
+# So the runner puts itself on the list, migrates, and takes itself off
+# again. The rule is ONE ADDRESS WIDE and lives about a minute, which is
+# the narrowest hole that lets this work; the alternative, "allow public
+# access from any Azure service", is one checkbox and a far wider door on
+# a database holding customer and pricing data.
+#
+# infra/apply-all.sh has opened the firewall this way since the move to
+# Azure. This is the same two az commands, the same one-address rule and
+# the same exit trap, moved to the one place the DEPLOY reaches the
+# database from — apply-all.sh is run by hand, and never runs here.
+#
+# BEST EFFORT, NEVER FATAL. No az CLI, not signed in, or a deploy identity
+# that may not write firewall rules: it says so and carries on to try the
+# connection anyway, which is exactly what happens today. This can turn a
+# deploy that would have failed into one that succeeds; it cannot turn a
+# deploy that would have succeeded into one that fails. A database that is
+# not an Azure flexible server — localhost, a test cluster — is skipped by
+# the host check, so running this script locally is unchanged.
+FIREWALL_RULE="${FIREWALL_RULE:-migrate-$(date -u +%Y%m%d%H%M%S)-$$}"
+RULE_ADDED=0
+PG_SERVER=""
+
+# The host out of the connection string, rather than a second place to
+# state it that could disagree with the first. Handles the forms that reach
+# us: with and without userinfo, with and without a port, and with query
+# parameters after the database name.
+DB_HOST="$(printf %s "$DB" | sed -E 's#^[a-zA-Z+]+://##; s#^[^@/]*@##; s#[:/?].*$##')"
+
+close_firewall() {
+  [ "$RULE_ADDED" = 1 ] || return 0
+  RULE_ADDED=0
+  if az postgres flexible-server firewall-rule delete \
+       -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" --yes -o none 2>/dev/null; then
+    echo "firewall: closed $FIREWALL_RULE again" >&2
+  else
+    # Worth shouting about: a rule left behind is a hole left open.
+    echo "::warning::firewall rule $FIREWALL_RULE on $PG_SERVER could not be removed — delete it by hand" >&2
+  fi
+}
+# ONE TRAP, installed before the rule exists, so it runs however the script
+# ends: the last line, a failed command under set -e, or a cancelled job.
+# Closing next to the thing that opened it does not survive set -e — the
+# line after the failing command is the line that does not run.
+trap close_firewall EXIT INT TERM
+
+open_firewall() {
+  case "$DB_HOST" in
+    *.postgres.database.azure.com) ;;
+    *) return 0 ;;
+  esac
+  command -v az >/dev/null 2>&1 || { echo "firewall: no az CLI here; trying the connection as it is" >&2; return 0; }
+  PG_SERVER="${DB_HOST%%.*}"
+
+  # The resource group, if the caller did not say. The deploy workflow sets
+  # RG; a hand run need not know it.
+  if [ -z "${RG:-}" ]; then
+    RG="$(az postgres flexible-server list \
+            --query "[?fullyQualifiedDomainName=='$DB_HOST'].resourceGroup | [0]" -o tsv 2>/dev/null || true)"
+  fi
+  [ -n "${RG:-}" ] || { echo "firewall: could not work out the resource group; trying the connection as it is" >&2; return 0; }
+
+  local ip="${RUNNER_IP:-}"
+  for url in https://api.ipify.org https://ifconfig.me/ip https://icanhazip.com; do
+    [ -n "$ip" ] && break
+    ip="$(curl -fsS --max-time 10 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+  done
+  case "$ip" in
+    *[!0-9.]*|"") echo "firewall: could not work out this runner's public address; trying the connection as it is" >&2; return 0 ;;
+  esac
+
+  if az postgres flexible-server firewall-rule create \
+       -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" \
+       --start-ip-address "$ip" --end-ip-address "$ip" -o none 2>/dev/null; then
+    RULE_ADDED=1
+    echo "firewall: opened $FIREWALL_RULE on $PG_SERVER for this runner only" >&2
+  else
+    echo "firewall: could not add a rule on $PG_SERVER (permission, or no such server); trying the connection as it is" >&2
+  fi
+}
+
+open_firewall
 
 run_psql "$DB" -v ON_ERROR_STOP=1 -q -c "
 create table if not exists public.schema_migrations (
