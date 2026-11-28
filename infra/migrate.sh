@@ -108,10 +108,14 @@ run_psql() {
 # about a quarter of the time, which is the rate we have been seeing.
 #
 # So the runner puts itself on the list, migrates, and takes itself off
-# again. The rule is ONE ADDRESS WIDE and lives about a minute, which is
-# the narrowest hole that lets this work; the alternative, "allow public
-# access from any Azure service", is one checkbox and a far wider door on
-# a database holding customer and pricing data.
+# again. The rule is ONE ADDRESS WIDE and lives just under three minutes —
+# measured on run 165, opened 20:09:28 and closed 20:12:23, most of it the
+# two ARM calls rather than the migration. An earlier draft of this comment
+# guessed "about a minute"; it is written down now because a number nobody
+# has measured is the kind that quietly becomes wrong. It is still the
+# narrowest hole that lets this work: the alternative, "allow public access
+# from any Azure service", is one checkbox and a far wider door on a
+# database holding customer and pricing data.
 #
 # infra/apply-all.sh has opened the firewall this way since the move to
 # Azure. This is the same two az commands, the same one-address rule and
