@@ -138,12 +138,13 @@ DB_HOST="$(printf %s "$DB" | sed -E 's#^[a-zA-Z+]+://##; s#^[^@/]*@##; s#[:/?].*
 close_firewall() {
   [ "$RULE_ADDED" = 1 ] || return 0
   RULE_ADDED=0
-  if az postgres flexible-server firewall-rule delete \
-       -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" --yes -o none 2>/dev/null; then
+  local err
+  if err="$(az postgres flexible-server firewall-rule delete \
+              -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" --yes -o none 2>&1)"; then
     echo "firewall: closed $FIREWALL_RULE again" >&2
   else
     # Worth shouting about: a rule left behind is a hole left open.
-    echo "::warning::firewall rule $FIREWALL_RULE on $PG_SERVER could not be removed — delete it by hand" >&2
+    echo "::warning::firewall rule $FIREWALL_RULE on $PG_SERVER in $RG could not be removed — delete it by hand. az said: $(printf %s "$err" | tr '\n' ' ' | cut -c1-300)" >&2
   fi
 }
 # ONE TRAP, installed before the rule exists, so it runs however the script
@@ -160,11 +161,28 @@ open_firewall() {
   command -v az >/dev/null 2>&1 || { echo "firewall: no az CLI here; trying the connection as it is" >&2; return 0; }
   PG_SERVER="${DB_HOST%%.*}"
 
-  # The resource group, if the caller did not say. The deploy workflow sets
-  # RG; a hand run need not know it.
-  if [ -z "${RG:-}" ]; then
-    RG="$(az postgres flexible-server list \
-            --query "[?fullyQualifiedDomainName=='$DB_HOST'].resourceGroup | [0]" -o tsv 2>/dev/null || true)"
+  # THE SERVER'S OWN RESOURCE GROUP, LOOKED UP, NOT ASSUMED. The first cut
+  # of this preferred $RG from the deploy workflow and only looked up when
+  # it was unset — and $RG there names the group the FUNCTION APP is in,
+  # which is not necessarily where the database lives. Run 163 reported
+  # "could not add a rule (permission, or no such server)" from an identity
+  # that holds Contributor on that group and had just written Function App
+  # settings with it, so permission was not the likely half.
+  #
+  # Matching on the full hostname also settles what kind of server it is:
+  # if it is not a flexible server, nothing comes back and we leave it
+  # alone rather than issuing commands to the wrong API. $RG stays as the
+  # fallback for an identity that may write but not list.
+  local rg_found
+  rg_found="$(az postgres flexible-server list \
+                --query "[?fullyQualifiedDomainName=='$DB_HOST'].resourceGroup | [0]" -o tsv 2>/dev/null || true)"
+  rg_found="$(printf %s "$rg_found" | tr -d '[:space:]')"
+  if [ -n "$rg_found" ] && [ "$rg_found" != "None" ]; then
+    [ -n "${RG:-}" ] && [ "$rg_found" != "$RG" ] && \
+      echo "firewall: the database is in $rg_found, not $RG" >&2
+    RG="$rg_found"
+  else
+    echo "firewall: could not find $DB_HOST among this subscription's flexible servers; falling back to RG=${RG:-unset}" >&2
   fi
   [ -n "${RG:-}" ] || { echo "firewall: could not work out the resource group; trying the connection as it is" >&2; return 0; }
 
@@ -177,13 +195,21 @@ open_firewall() {
     *[!0-9.]*|"") echo "firewall: could not work out this runner's public address; trying the connection as it is" >&2; return 0 ;;
   esac
 
-  if az postgres flexible-server firewall-rule create \
-       -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" \
-       --start-ip-address "$ip" --end-ip-address "$ip" -o none 2>/dev/null; then
+  # SAY WHAT AZ SAID. The first cut sent this to /dev/null and guessed in
+  # the message — "(permission, or no such server)" — which is precisely
+  # the thing a reader needs told, not guessed at. az names it: an
+  # AuthorizationFailed is a role to grant, a ResourceNotFound is the wrong
+  # name or group. Nothing secret goes to az here; the connection string is
+  # never passed to it, so its message is safe to print.
+  local err
+  if err="$(az postgres flexible-server firewall-rule create \
+              -g "$RG" -n "$PG_SERVER" -r "$FIREWALL_RULE" \
+              --start-ip-address "$ip" --end-ip-address "$ip" -o none 2>&1)"; then
     RULE_ADDED=1
     echo "firewall: opened $FIREWALL_RULE on $PG_SERVER for this runner only" >&2
   else
-    echo "firewall: could not add a rule on $PG_SERVER (permission, or no such server); trying the connection as it is" >&2
+    echo "firewall: could not add a rule on $PG_SERVER in $RG; trying the connection as it is" >&2
+    echo "firewall: az said: $(printf %s "$err" | tr '\n' ' ' | cut -c1-400)" >&2
   fi
 }
 
