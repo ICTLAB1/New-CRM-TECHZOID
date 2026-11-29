@@ -1,64 +1,34 @@
 /**
- * Working without a connection.
+ * Knowing whether there is a connection — and nothing more.
  *
- * Two things live on the device:
+ * THIS FILE USED TO KEEP THE WHOLE WORKSPACE ON THE DEVICE. It held the
+ * last customers, quotations, orders and prices in IndexedDB so the CRM
+ * opened on a train or in a basement car park, and it held what had changed
+ * since as a diff to upload when the signal returned.
  *
- *   THE LAST WORKSPACE LOADED, so the app opens on a train, in a basement
- *   car park or at a customer site with no signal, showing what was there
- *   the last time it could ask.
+ * That is gone, by decision: the CRM is online only. Two reasons, and the
+ * second is the one that mattered.
  *
- *   WHAT CHANGED SINCE, as "these collections differ from what the server
- *   last confirmed". Saving is already a diff between the last confirmed
- *   copy and the current one (store.syncEntity), so the queue does not need
- *   to record each edit: when the connection returns, the same diff is
- *   taken and only the records actually touched are uploaded. Somebody
- *   else's changes to OTHER records are untouched; the same record edited
- *   in two places ends with the later upload, as it would online.
+ *   NOTHING OF THE BUSINESS IS LEFT ON A HANDSET. No customer list, no
+ *   pipeline, no price book sitting in the browser storage of a phone that
+ *   can be lost or sold.
  *
- * IndexedDB rather than localStorage: a workspace runs to megabytes, and
- * localStorage is small, synchronous and blocks the page while it writes.
+ *   AND NO SECOND COPY OF THE TRUTH. A queued change uploads whenever the
+ *   signal comes back — an hour later, in a pocket, with nobody looking —
+ *   and overwrites whatever a colleague did in between. On a shared
+ *   pipeline that is how one person's edit silently undoes another's. A
+ *   save that is refused while the person is still looking at the screen
+ *   costs them a retry; one that lands silently an hour later costs
+ *   somebody else their work.
+ *
+ * What is still kept here is small and is not the workspace: who was signed
+ * in, which company is on screen, and a saved view or two. It is what stops
+ * the app asking "who are you" on every load. None of it lets anyone read a
+ * customer, and none of it lets anyone write anything without a connection.
+ *
+ * The rest of this file is connection state: is there a network, did this
+ * particular failure come from losing it, and what the banner should say.
  */
-
-const DB_NAME = "techzoid-crm";
-const STORE = "kv";
-
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") { reject(new Error("no indexedDB")); return; }
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => { req.result.createObjectStore(STORE); };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-export async function idbGet<T>(key: string): Promise<T | undefined> {
-  try {
-    const db = await open();
-    return await new Promise<T | undefined>((resolve, reject) => {
-      const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
-      req.onsuccess = () => resolve(req.result as T | undefined);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return undefined;
-  }
-}
-
-export async function idbSet(key: string, value: unknown): Promise<void> {
-  try {
-    const db = await open();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    /* Private browsing or storage full: offline is a bonus, never a reason
-       for the online app to fail. */
-  }
-}
 
 /** Is the device offline right now, as far as the browser knows? */
 export const isOffline = (): boolean =>

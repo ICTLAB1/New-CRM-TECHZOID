@@ -82,6 +82,13 @@ export function useAutomations(deps: AutomationDeps): void {
 }
 
 /**
+ * KEPT FOR DOCUMENTS THAT ALREADY EXIST, not for new ones. The CRM is
+ * online only now and nothing can be created without a connection, so no
+ * further placeholder numbers will ever be made. But any document saved
+ * under the old behaviour is still in the database carrying one, and it
+ * still needs a real number the next time its owner signs in. Removing this
+ * would strand them.
+ *
  * Documents saved offline carry a placeholder number. Once online, each
  * takes the next number from its series, exactly as if it had been saved
  * now — so two phones offline at once can never print the same number.

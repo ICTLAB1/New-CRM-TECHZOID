@@ -4,11 +4,20 @@ import { useOnline } from "./useOnline";
 import { usePresence } from "./usePresence";
 
 /**
- * "You're offline", and then — briefly — "Connection restored".
+ * "No connection", and then — briefly — "Back online".
  *
- * WHAT IT DELIBERATELY DOES NOT SAY. Coming back online does not mean
- * anything was synchronised. The app reloads its workspace on its own when
- * realtime reconnects, but a banner cannot know that has finished, and
+ * IT USED TO PROMISE SOMETHING THAT IS NO LONGER TRUE. The words were
+ * "anything you add or change is saved on this device and uploads by itself
+ * when you're back online". That was accurate when the CRM kept a copy on
+ * the device and queued changes; the CRM is online only now, and a banner
+ * telling a salesperson their work is safe when it is not is worse than no
+ * banner at all. They would carry on typing.
+ *
+ * So it says what is actually the case: the screen is showing what it last
+ * loaded, and nothing can be saved until the connection is back.
+ *
+ * WHAT IT STILL DELIBERATELY DOES NOT SAY. Coming back online does not mean
+ * anything was synchronised. A banner cannot know that has finished, and
  * "everything is up to date" is a claim a salesperson has no way to check
  * and every reason to trust. So it reports the CONNECTION, which is the only
  * thing it actually knows about.
@@ -23,9 +32,8 @@ export function ConnectionBanner() {
   const since = sync.syncedAt
     ? new Date(sync.syncedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
     : null;
-  const waiting = sync.pending > 0
-    ? ` ${sync.pending} change${sync.pending === 1 ? "" : "s"} saved on this device will upload when you're back online.`
-    : " Anything you add or change is saved on this device and uploads by itself when you're back online.";
+  /* No queue to report any more: a change that cannot be saved is refused
+     at the moment it is made, by the screen that made it. */
   const [restored, setRestored] = useState(false);
   /* Nothing on first paint: somebody who was online all along should never
      see "connection restored" for a connection that never dropped. */
@@ -40,7 +48,7 @@ export function ConnectionBanner() {
     return () => clearTimeout(t);
   }, [online]);
 
-  const show = !online || restored || (online && sync.pending > 0);
+  const show = !online || restored;
   const { mounted, className } = usePresence(show);
   if (!mounted) return null;
 
@@ -53,14 +61,12 @@ export function ConnectionBanner() {
       aria-live="polite"
     >
       <span>
-        {online && sync.pending > 0 ? (
-          <><strong>Uploading changes made offline…</strong> {sync.pending} waiting.</>
-        ) : online ? (
-          <><strong>Back online.</strong> Everything done offline has been uploaded.</>
+        {online ? (
+          <><strong>Back online.</strong></>
         ) : (
           <>
-            <strong>You're offline.</strong> Showing data{since ? ` from ${since}` : ""}.{waiting}
-            {" "}Sending email or WhatsApp waits for the connection.
+            <strong>No connection.</strong> Showing what was loaded{since ? ` at ${since}` : ""}.
+            {" "}Nothing can be saved or sent until the connection is back.
           </>
         )}
       </span>

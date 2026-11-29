@@ -505,6 +505,14 @@ describe("the whitelist itself", () => {
       "report_thinnest_deals",
       "request_discount_approval",
       "withdraw_discount_approval",
+      /* LIVE SYNC, added when the phone app arrived and forty-five second
+         polling stopped being good enough for two people on one deal. It
+         returns a timestamp and a count and nothing else — no row, no
+         field, no name — and runs as the caller, so the numbers describe
+         only what that person can already see. The cost of a door on it is
+         that somebody signed in can learn how often their own workspace
+         changes, which they can learn by looking at it. */
+      "workspace_pulse",
     ]);
   });
 

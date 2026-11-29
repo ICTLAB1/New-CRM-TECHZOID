@@ -5,19 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const POLL_MS = 45_000;
 import { store, TABLE_OF, type Profile, type Store, type WorkspaceData } from "./store";
 import { detectEvents, summarize, type CrmEvent } from "../domain/notifications/events";
-import { getActiveCompanyId } from "./store";
-import { idbGet, idbSet, isNetworkError, isOffline, publishSync } from "./offline";
+import { isNetworkError, isOffline, publishSync } from "./offline";
+import { intervalFor, pulseChanged, readPulse, type Pulse } from "./livePulse";
 import { saveRefusal } from "./refusal";
-
-/** What is kept on the device between sessions. */
-interface Snapshot {
-  data: WorkspaceData;
-  committed: WorkspaceData;
-  settings: Record<string, unknown>;
-  profiles: Profile[];
-  dirty: (keyof WorkspaceData)[];
-  at: number;
-}
 
 /**
  * The workspace, loaded once and kept in step.
@@ -96,16 +86,23 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
   const profilesRef = useRef<Profile[]>([]);
   profilesRef.current = profiles;
   const dirty = useRef<Set<keyof WorkspaceData>>(new Set());
-  const snapKey = () => `ws:${meId}:${getActiveCompanyId() ?? "-"}`;
-  const persist = useCallback((override?: Partial<Snapshot>) => {
-    const snap: Snapshot = {
-      data: dataRef.current, committed: committed.current, settings: settingsRef.current,
-      profiles: profilesRef.current, dirty: [...dirty.current], at: Date.now(), ...override,
-    };
-    void idbSet(snapKey(), snap);
+  /**
+   * THE WORKSPACE IS NO LONGER KEPT ON THE DEVICE.
+   *
+   * This used to write the whole workspace to IndexedDB on every change so
+   * the CRM opened with no signal. It does not any more: the CRM is online
+   * only, by decision. Nothing of the customer list, the pipeline or the
+   * price book is left on a handset that might be lost, and there is no
+   * second copy that can disagree with the server about what a customer
+   * was quoted.
+   *
+   * `dirty` survives for the one job that was never about being offline:
+   * coalescing a second edit to a collection whose save is still in the
+   * air. That is concurrency, not storage.
+   */
+  const persist = useCallback(() => {
     setPending(dirty.current.size);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meId]);
+  }, []);
   /* In a ref so `reload` does not have to be rebuilt — and therefore the
      realtime subscription torn down and remade — every time the signed-in
      user's object identity changes. */
@@ -141,30 +138,13 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
       setError(null);
       setOffline(false);
       setSyncedAt(Date.now());
-      void idbSet(snapKey(), {
-        data: loaded.data, committed: loaded.data, settings: loaded.settings, profiles: loaded.profiles,
-        dirty: [], at: Date.now(),
-      } satisfies Snapshot);
     } catch (err) {
       console.error("workspace load failed:", err);
-      /* No connection: open on the copy kept on this device, if there is one. */
-      const snap = await idbGet<Snapshot>(snapKey());
-      if (snap && isNetworkError(err)) {
-        if (committed.current === EMPTY || dirty.current.size === 0) {
-          committed.current = snap.committed;
-          committedSettings.current = snap.settings;
-          dirty.current = new Set(snap.dirty);
-          setData(snap.data);
-          setSettings(snap.settings);
-          setProfiles(snap.profiles);
-          setPending(snap.dirty.length);
-          setSyncedAt(snap.at);
-        }
-        setOffline(true);
-        setState("ready");
-        setError(null);
-        return;
-      }
+      /* NO CONNECTION, AND NOTHING KEPT TO FALL BACK ON. There is no copy
+         on the device by design, so this cannot open on stale data — and
+         must not pretend to. A first load with no connection fails and says
+         so; a session that loses the connection keeps showing what it has
+         in memory, marked offline, and refuses to save until it is back. */
       if (stateRef.current !== "ready") {
         setState("failed");
         setError("Couldn't load your workspace. Check your connection and try again.");
@@ -176,13 +156,18 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
   }, [db]);
 
   /**
-   * Upload what changed while offline, one collection at a time, each as a
-   * diff against what the server last confirmed. Stops at the first network
-   * failure and tries again when the connection returns.
+   * Drain the edits that arrived while a save was already in the air, one
+   * collection at a time, each as a diff against what the server last
+   * confirmed.
+   *
+   * THIS IS NOT AN OFFLINE QUEUE any more. It holds at most the edits made
+   * in the second or so a save takes, and it empties as soon as that save
+   * returns. If the connection has gone, it stops and says so rather than
+   * keeping the work to upload later — see the note in `update`.
    */
   const flushing = useRef(false);
   const flush = useCallback(async () => {
-    if (flushing.current || dirty.current.size === 0 || isOffline()) return;
+    if (flushing.current || dirty.current.size === 0) return;
     flushing.current = true;
     setSaving(true);
     try {
@@ -194,13 +179,19 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
           dirty.current.delete(key);
           persist();
         } catch (err) {
-          if (isNetworkError(err)) { setOffline(true); return; }
+          if (isNetworkError(err)) {
+            dirty.current.delete(key);
+            persist();
+            setOffline(true);
+            setSaveError("No connection — that change was not saved. It will come back when the connection does.");
+            return;
+          }
           /* The server refused it (a permission, a rule): say so and take
-             the server's copy, as an online save would. */
-          console.error("offline change refused:", err);
+             the server's copy, as any save would. */
+          console.error("change refused:", err);
           dirty.current.delete(key);
           persist();
-          setSaveError("A change made offline couldn't be saved and has been undone. Please check it and try again.");
+          setSaveError(saveRefusal(err));
         }
       }
       setOffline(false);
@@ -232,19 +223,31 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
   /**
    * Live sync, by three routes that back each other up.
    *
-   * WHY THREE. The realtime subscription is the good one — a change arrives
-   * as a table name within a second, and refetching everything is cheap at
-   * this size and cannot get out of step the way applying individual row
-   * events can. But it depends on the Realtime service being switched on
-   * for the project and on every table being in the publication, which is
-   * server-side configuration this code cannot see, cannot fix, and cannot
-   * even tell has gone wrong: a socket that never delivers looks exactly
-   * like a workspace where nothing is happening.
+   * THE PULSE IS THE LIVE ONE. `workspace_pulse()` returns two numbers —
+   * the newest updated_at this person can see and how many rows they can
+   * see — and they move whenever anything they can see moves. Asked every
+   * four seconds while somebody is actually looking, it costs a few indexed
+   * lookups; the expensive refetch happens only when the pair changes, so
+   * it happens exactly when there is something to fetch. The phone and the
+   * desktop therefore agree within about four seconds instead of
+   * forty-five, which is the difference between two people working one deal
+   * and two people overwriting one deal.
    *
-   * So it is not relied on alone. Coming back to the tab refetches, because
-   * that is the moment somebody is about to read the screen; and a slow
-   * poll runs underneath, so a screen left open on a wall display stays
-   * true even if the socket never connects at all.
+   * The comparison is inequality, not "newer than", and that is not a
+   * detail: deleting the most recently touched row makes the timestamp fall
+   * BACKWARDS. See livePulse.ts, and 065's proof, which demonstrates it.
+   *
+   * THE OTHER TWO ARE THE FLOOR, kept because the pulse can be absent
+   * rather than quiet. If migration 065 has not reached a database yet the
+   * call fails every four seconds and tells us nothing — and a pulse that
+   * never answers looks exactly like a workspace where nothing is
+   * happening. So coming back to the tab still refetches at once, and a
+   * slow full refetch still runs underneath, which is what carries a screen
+   * left open on a wall display.
+   *
+   * (The realtime subscription is the fourth and is a no-op on Azure, which
+   * has no change feed. It stays wired for the Supabase path and costs
+   * nothing when there is nothing behind it.)
    *
    * Every route goes through the same guard: never pull the server's rows
    * over a save that is still in flight.
@@ -279,12 +282,59 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
        nobody is looking at yesterday's pipeline. */
     const poll = setInterval(() => refresh(0), POLL_MS);
 
+    /* THE PULSE LOOP. Reschedules itself rather than running on an
+       interval, so a slow answer cannot stack a queue of requests behind
+       it, and so it can simply stop when the screen is not being looked
+       at: `intervalFor(false)` is 0, meaning do not come back — the
+       visibility listener above restarts it. */
+    let stopped = false;
+    let held: Pulse | null = null;
+    let beat: ReturnType<typeof setTimeout> | null = null;
+
+    const tick = async () => {
+      if (stopped) return;
+      const visible = typeof document === "undefined" || document.visibilityState === "visible";
+      /* Never ask over a save that is still in flight: the answer would
+         describe a workspace that is mid-write, and the refetch it
+         triggered would pull the server's rows over the user's own. */
+      if (visible && inFlight.current === 0 && dirty.current.size === 0) {
+        try {
+          const next = db.pulse ? readPulse(await db.pulse()) : null;
+          if (pulseChanged(held, next)) refresh(0);
+          if (next) held = next;
+        } catch {
+          /* A pulse that cannot be read is no information. It must not
+             shout, must not refetch, and must not stop the loop — the slow
+             poll below is what covers a database without 065. */
+        }
+      }
+      if (stopped) return;
+      const wait = intervalFor(visible);
+      beat = wait > 0 ? setTimeout(() => void tick(), wait) : null;
+    };
+    void tick();
+
+    /* Restart the pulse when the screen comes back, since it stops itself
+       when hidden. */
+    const wake = () => {
+      if (stopped || beat) return;
+      if (typeof document === "undefined" || document.visibilityState === "visible") void tick();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", wake);
+      document.addEventListener("visibilitychange", wake);
+    }
+
     return () => {
+      stopped = true;
+      if (beat) clearTimeout(beat);
       if (timer) clearTimeout(timer);
       clearInterval(poll);
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", onVisible);
         document.removeEventListener("visibilitychange", onVisible);
+        window.removeEventListener("focus", wake);
+        document.removeEventListener("visibilitychange", wake);
       }
       void channel.unsubscribe();
     };
@@ -298,12 +348,13 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
     dataRef.current = { ...dataRef.current, [key]: next };
     if (!enabled) return;
 
-    /* Offline, or something already waiting for this collection: queue it
-       on the device. The upload later is the same diff an online save is. */
-    if (isOffline() || dirty.current.has(key)) {
+    /* A save for this collection is already in the air: fold this edit in
+       behind it rather than racing it. Not an offline queue — it is emptied
+       by the save that is already running, within the second. */
+    if (dirty.current.has(key)) {
       dirty.current.add(key);
       persist();
-      if (!isOffline()) void flushRef.current();
+      void flushRef.current();
       return;
     }
 
@@ -318,11 +369,16 @@ export function useWorkspace(enabled: boolean, meId = "", db: Store = store()): 
       })
       .catch((err: unknown) => {
         if (isNetworkError(err)) {
-          /* The connection dropped mid-save: keep the change and upload it
-             when it comes back, rather than throwing it away. */
-          dirty.current.add(key);
+          /* THE CONNECTION DROPPED MID-SAVE, AND THE CHANGE IS NOT KEPT.
+             It used to be queued on the device and uploaded later. It is
+             not any more: queued work is a second copy of the truth, and
+             the later upload is what overwrites whatever a colleague did
+             in between. Saying so at once — while the person still has the
+             screen in front of them and remembers what they typed — is
+             worth more than a save that lands silently an hour later. */
           setOffline(true);
-          persist();
+          setSaveError("No connection — that change was not saved. It will come back when the connection does.");
+          void reload();
           return;
         }
         console.error("save failed:", err);

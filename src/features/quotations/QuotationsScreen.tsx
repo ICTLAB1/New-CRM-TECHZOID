@@ -165,20 +165,29 @@ export function QuotationsScreen({
    *
    * A number somebody typed over is theirs and is returned untouched.
    */
+  /**
+   * Take the next number in the series — or refuse, with null.
+   *
+   * NO CONNECTION MEANS NO DOCUMENT, which is a change. This used to hand
+   * back a placeholder, "OFFLINE-A1B2C", and let the document be saved on
+   * the device to be renumbered when the signal returned. The CRM is online
+   * only now: that save would be refused a moment later, so the placeholder
+   * bought nothing but a quotation on screen with a number that was never
+   * real and a record that was never kept.
+   *
+   * The series itself is the reason it cannot simply be guessed here: it
+   * lives in the database, and a number worked out on this phone could be
+   * the one a colleague is taking at the same moment. Two quotations with
+   * one number is a worse day than a quotation that has to wait.
+   */
   const allocateNumber = async (
     doc: SalesDocument,
     of: DocType = docType,
-  ): Promise<{ doc: SalesDocument; seq: number | null }> => {
+  ): Promise<{ doc: SalesDocument; seq: number | null } | null> => {
     if (!doc.autoNumber) return { doc, seq: null };
-    /* OFFLINE: no number yet. The series lives in the database, and a number
-       guessed on this phone could be the one a colleague takes at the same
-       moment. The document is saved with a placeholder and gets its real
-       number the moment the connection is back (useAutomations). */
     if (isOffline()) {
-      return {
-        doc: { ...doc, number: "OFFLINE-" + doc.id.slice(-5).toUpperCase(), offlineNumber: of } as SalesDocument,
-        seq: null,
-      };
+      toast("No connection — this needs the number series on the server. Try again when you're back online.", "bad");
+      return null;
     }
     const { objType, kind, seqKey: key, prefix } = seriesFor(of);
     /* One instant for both the series and the label, so a save at the stroke
@@ -325,7 +334,9 @@ export function QuotationsScreen({
     const exists = documents.some((d) => d.id === draft.id);
     /* The number is taken when a document is actually saved, so opening the
        editor and cancelling does not leave a hole in the series. */
-    const { doc, seq } = exists ? { doc: draft, seq: null } : await allocateNumber(draft);
+    const allocated = exists ? { doc: draft, seq: null } : await allocateNumber(draft);
+    if (!allocated) return;
+    const { doc, seq } = allocated;
     const next = exists
       ? documents.map((d) => (d.id === doc.id ? { ...doc, updatedAt: Date.now() } : d))
       : [{ ...doc, updatedAt: Date.now() }, ...documents];
@@ -374,9 +385,11 @@ export function QuotationsScreen({
   };
 
   const duplicate = async (doc: SalesDocument) => {
-    const { doc: copy, seq } = await allocateNumber(
+    const allocated = await allocateNumber(
       duplicateQuotation(doc, settings as DocSettings, TODAY(), docType),
     );
+    if (!allocated) return;
+    const { doc: copy, seq } = allocated;
     onChange([copy, ...documents], settings);
     noteSequence(seq);
     toast(`Duplicated as ${copy.number}, back to Draft.`, "good");
@@ -410,10 +423,12 @@ export function QuotationsScreen({
 
   const raiseInvoice = async (doc: SalesDocument) => {
     if (refuseDuplicate(doc, "invoice", "tax invoice")) return;
-    const { doc: inv, seq } = await allocateNumber(
+    const allocated = await allocateNumber(
       invoiceFrom(doc, settings as DocSettings, currentUser),
       "invoice",
     );
+    if (!allocated) return;
+    const { doc: inv, seq } = allocated;
     onCreateInvoice?.(inv);
     noteSequence(seq, seriesFor("invoice").seqKey);
     toast(`Tax invoice ${inv.number} raised from ${doc.number}.`, "good");
@@ -439,10 +454,12 @@ export function QuotationsScreen({
    *  carrying the preview number rather than one out of its own series. */
   const raiseProforma = async (doc: SalesDocument) => {
     if (refuseDuplicate(doc, "proforma", "proforma")) return;
-    const { doc: pf, seq } = await allocateNumber(
+    const allocated = await allocateNumber(
       proformaFromQuotation(doc, settings as DocSettings, currentUser),
       "proforma",
     );
+    if (!allocated) return;
+    const { doc: pf, seq } = allocated;
     onCreateProforma?.(pf);
     noteSequence(seq, seriesFor("proforma").seqKey);
     toast(`Proforma ${pf.number} raised from ${doc.number}.`, "good");

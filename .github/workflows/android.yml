@@ -62,8 +62,15 @@ jobs:
       # Cheap insurance. The APK is built from the same source the website
       # is, so a failing test here is a failing test there — but an APK is
       # handed to people and is far harder to take back than a deploy.
+      #
+      # src/ ONLY, which is exactly what goes into the APK. A bare
+      # `vitest run` also picks up api/, whose tests need api/node_modules
+      # — installed by a separate `cd api && npm ci` that the deploy
+      # workflow does and this one has no reason to. The first run of this
+      # workflow failed on precisely that: "Failed to load url
+      # read-excel-file/node". The API is tested where the API is deployed.
       - name: test
-        run: npx vitest run
+        run: npx vitest run src/
 
       # Builds the web app with .env.android (the API's real address rather
       # than a relative path) and copies it into the native project.

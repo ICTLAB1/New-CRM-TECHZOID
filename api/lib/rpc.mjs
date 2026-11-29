@@ -204,6 +204,13 @@ export const CALLABLE = {
      again. The function checks for itself that the caller may manage the
      integration. */
   regenerate_webhook_secret: [{ args: ["p_kind"], returns: "scalar" }],
+
+  /* LIVE SYNC. Two numbers — the newest updated_at the caller can see and
+     how many rows they can see — asked every few seconds so the screen can
+     tell whether a real refetch is worth doing. It is SECURITY INVOKER, so
+     it reports the caller's own view under row-level security and can
+     never count a row they could not already read. */
+  workspace_pulse: [{ args: [], returns: "rows" }],
 };
 
 /**

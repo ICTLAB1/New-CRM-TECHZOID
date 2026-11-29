@@ -265,7 +265,20 @@ export function createStore(
     return { unsubscribe: () => { void channel.unsubscribe(); } };
   }
 
-  const api: Store = { fetchEntity, fetchSettings, fetchProfiles, load, syncEntity, syncSettings, subscribeAll };
+  /**
+   * Ask the database whether anything has changed, as cheaply as it can be
+   * asked. The answer is deliberately untyped here — livePulse.readPulse
+   * does the reading, defensively, because this runs every few seconds for
+   * the life of a session and a surprising shape must not throw into a
+   * timer.
+   */
+  async function pulse(): Promise<unknown> {
+    const { data, error } = await client.rpc("workspace_pulse", {});
+    if (error) throw new Error(String((error as { message?: string }).message ?? "pulse failed"));
+    return data;
+  }
+
+  const api: Store = { fetchEntity, fetchSettings, fetchProfiles, load, syncEntity, syncSettings, subscribeAll, pulse };
   return api;
 }
 
@@ -297,6 +310,16 @@ export interface Store {
     now?: () => string,
   ): Promise<void>;
   subscribeAll(onChange: (table: string) => void): { unsubscribe: () => void };
+  /**
+   * Two numbers that move whenever anything this caller can see moves, for
+   * deciding whether a real refetch is worth doing. See livePulse.ts.
+   *
+   * OPTIONAL, because not every backend can answer it: the function arrives
+   * with migration 065, and a store standing in for one in a test has no
+   * reason to implement it. A store without it simply never reports a
+   * change, and the slow refetch underneath carries the screen.
+   */
+  pulse?(): Promise<unknown>;
 }
 
 /** The app's store, bound to the live client on first use. */
