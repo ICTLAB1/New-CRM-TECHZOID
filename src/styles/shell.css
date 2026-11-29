@@ -818,8 +818,20 @@
   .page-head { padding: 12px; gap: 10px; }
   .page-eyebrow { display: none; }
   .obj-tile-lg { width: 32px; height: 32px; }
-  .page-head > :last-child:not(:first-child) { flex: 1 1 100%; }
-  .page-head > :last-child:not(:first-child) .btn { flex: 1 1 auto; }
+  /* THE ACTIONS ARE A GRID, SO THREE OF THEM COST TWO ROWS AND NOT THREE.
+     Wrapping by natural width put "Share a registration link" on a line of
+     its own and the other two beside each other, which is three rows of
+     buttons above a list — about 290px before the first record. Equal
+     columns also mean the primary action is not whichever one happened to
+     have the longest label. */
+  .page-head > :last-child:not(:first-child) {
+    flex: 1 1 100%;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  }
+  .page-head > :last-child:not(:first-child) .btn { width: 100%; justify-content: center; }
+  /* The primary action is the one a thumb goes for, so it takes the full
+     width at the end rather than sharing a line. */
+  .page-head > :last-child:not(:first-child) .btn-primary { grid-column: 1 / -1; }
 
   /* Thumb-sized targets. */
   .btn { min-height: 40px; }

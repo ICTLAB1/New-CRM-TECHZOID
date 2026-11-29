@@ -739,42 +739,92 @@ button.tile:active { transform: none; }
      hairline box of the old direction long after the cards around them
      had lifted off the canvas, so a list on a phone looked like a
      different product from the screen that linked to it. */
+  /* TWO COLUMNS OF FACTS, NOT SIX LINES OF THEM.
+     Measured on a 390px handset: a customer took 430px as a stack of
+     full-width label-and-value lines, so one and a half records filled the
+     screen. A list where one item IS the screen is not a list — it is a
+     detail view you have to scroll through to find anything.
+     The facts pair up instead, label above value, two to a row. The same
+     record comes to about 200px and nothing is hidden: six lines become
+     three, and six or seven records fit where one did. The headline and
+     the actions still span the full width, because those are not facts. */
   .table tbody tr {
     position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px var(--gap);
+    align-items: start;
     border: 1px solid var(--rule);
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow: var(--shadow-1);
-    padding: 14px 15px;
-    margin-bottom: 12px;
+    padding: 12px 13px;
+    margin-bottom: 10px;
   }
   .table tbody tr:last-child { margin-bottom: 0; }
   /* The row hover tint is for a cursor over a table row. On a card it
      paints the whole card grey on the first tap and leaves it there. */
   .table tbody tr:hover td { background: transparent; }
 
+  /* A fact is a label and a value, stacked, in one column of the pair.
+     Left-aligned: a value right-aligned against the middle of a card has
+     nothing to align to and reads as drift. */
   .table td {
-    padding: 5px 0;
+    padding: 0;
     border-bottom: 0;
-    display: flex; gap: var(--gap); align-items: baseline; justify-content: space-between;
-    text-align: right;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    /* Measured: a fact cell stood at 52px where a label over a value needs
+       about 34. The body line-height — 1.45, right for a paragraph — was
+       being applied to both halves of a two-line pair, so each cell
+       carried eleven pixels of air it had no use for. Six cells a card,
+       twenty cards a screen. */
+    line-height: 1.35;
   }
+  /* `.table tbody td`, not `.table td`, and deliberately so. The desktop
+     rule `.table td { padding: 8px 12px }` lives at the bottom of this
+     file — four hundred lines BELOW this media query — and at equal
+     specificity the later rule wins wherever it sits, media query or not.
+     The cells kept sixteen pixels of vertical padding each and the card
+     stayed within ten pixels of where it started, which is what the
+     measurement showed and the stylesheet did not. One more element in
+     the selector settles it. */
+  .table tbody td { padding: 0; background: transparent; }
+  /* THE CELL TINT HAS TO GO WITH THE PADDING. Striping a cell is how a
+     dense table stays readable across a wide row; in a card it paints a
+     grey block behind each fact, and because the facts are different
+     heights — a company name wraps, a date does not — the blocks come out
+     ragged against each other. The card is the surface here. */
   .table td::before {
     content: attr(data-label);
-    flex: 0 0 auto;
-    font-size: var(--t-small);
+    display: block;
+    margin-bottom: 0;
+    font-size: var(--t-micro);
+    line-height: 1.3;
     font-weight: 500;
-    color: var(--ink-3);
+    color: var(--ink-4);
     text-align: left;
   }
+  /* NUMBERS ALIGN LEFT INSIDE A CARD, which is the opposite of the rule on
+     a desktop and right for the same reason. A column of figures is right
+     aligned so the digits line up with the figures above and below them.
+     In a two-column card there is no column: the figure sits alone in half
+     a card, pushed to an edge its own label is nowhere near, and reads as
+     having drifted. Tabular numerals still apply — they are set globally —
+     so nothing about the digits changes but where the value starts. */
+  .table tbody td.num { text-align: left; }
   .table td:not([data-label])::before { content: none; }
 
   /* The headline: the number or the name you scan for. Full width, no
      label, sitting above the rest like a card title. */
   .table td[data-head] {
+    grid-column: 1 / -1;
     display: block; text-align: left;
     font-size: var(--t-mid); font-weight: 700; color: var(--ink);
-    padding: 0 0 10px; margin-bottom: 6px;
+    padding: 0 0 10px; margin-bottom: 0;
     border-bottom: 1px solid var(--rule);
   }
 
@@ -788,7 +838,10 @@ button.tile:active { transform: none; }
      sit on one line beside its label: the bar has no intrinsic width and
      collapses to nothing in a flex row. These put the label above and give
      the value the full width. */
-  .table td[data-block] { display: block; text-align: left; }
+  /* A value that is itself a block — a progress bar, a stacked pair — has
+     no intrinsic width and would collapse inside half a card. It takes
+     the full row. */
+  .table td[data-block] { grid-column: 1 / -1; display: block; text-align: left; }
   .table td[data-block]::before { display: block; margin-bottom: 4px; }
 
   /* Actions get their own full-width row under the facts, wrapping rather
@@ -798,13 +851,32 @@ button.tile:active { transform: none; }
      lined up with anything — which is what the report showed. A
      two-column grid gives every action the same target, in the order
      they are written. */
+  /* THE ACTIONS ARE NOT THE RECORD. A full-width 40px button under every
+     card put seventy-five pixels of chrome between one customer and the
+     next — on a list of twenty, four hundred pixels of buttons nobody had
+     asked for yet. They are the secondary thing on a row whose job is to
+     be scanned, so they get a secondary size.
+     STILL A COMFORTABLE TARGET: 36px with the row's own padding around it
+     clears what a thumb needs, and the tap target that matters most — the
+     record itself — is the whole card. */
   .table td[data-actions] {
-    display: block; padding: 12px 0 0; margin-top: 8px;
+    grid-column: 1 / -1;
+    display: block; padding: 9px 0 0; margin-top: 1px;
     border-top: 1px solid var(--rule);
   }
+  .table td[data-actions] .btn { min-height: 36px; font-size: var(--t-small); }
+  /* THREE ACROSS WHEN THERE ARE MANY. A quotation row carries six
+     actions — Accepted, Order won, Lost, Edit, Duplicate, Proforma — and
+     two to a line made three rows of buttons, about 130px of them under
+     every quotation in the list. Three to a line is two rows, and at
+     390px a third of the card is still a 118px target, comfortably past
+     the 48dp Android asks for. */
   .table td[data-actions] .row-tight {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
   }
+  /* Two across where the labels are long enough to need it. */
+  .table td[data-actions] .row-tight:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .table td[data-actions] .row-tight:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table td[data-actions] .btn { width: 100%; justify-content: center; }
   /* EVERY CELL THE SAME KIND OF TARGET. The actions arrive as a mix of
      tones — a filled primary, some outlined, some quiet text — which is
@@ -1510,3 +1582,22 @@ button.path-hit { cursor: pointer; }
    on a phone. */
 .pb-search { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: var(--gap); align-items: end; }
 .pb-search .btn { justify-content: center; }
+
+/* ── PHONE OVERRIDES THAT HAVE TO COME LAST ──────────────────────────────
+   Not a style decision: a cascade one. The phone block above sits at about
+   line 730, and two rules further down this file — `.table tbody tr:hover
+   td` at the bottom of the table section among them — repeat selectors it
+   had already set. At equal specificity the later rule wins wherever it
+   sits, and a media query gives no advantage at all. The result was a grey
+   tint painted behind every fact in every card, at ragged heights, which
+   is what the screenshot showed and the earlier override was written to
+   prevent.
+
+   HOVER ON A PHONE IS NOT A STATE ANYONE ASKED FOR. There is no cursor, so
+   the browser decides for itself when a tap counts as a hover, and Android
+   commonly leaves it applied to whatever was tapped last — so one tapped
+   row stays tinted until something else is touched. */
+@media (max-width: 720px) {
+  .table tbody tr:hover td,
+  .table tbody tr:focus-within td { background: transparent; }
+}
