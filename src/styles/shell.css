@@ -828,5 +828,92 @@
   .input, .select, .textarea, .topsearch { font-size: 16px; }
   .input, .select { min-height: 42px; }
 
+  /* ── A PHONE SHOWS THE WORK, NOT THE FURNITURE ──────────────────────
+     Measured on a 390 × 844 handset before any of the rules below: the
+     first figure on the dashboard sat 400px down — forty-seven per cent
+     of the screen — and the first customer on the Customers list sat at
+     about 340px. A salesperson opening this in a car park between two
+     meetings scrolled before they learned anything at all.
+     None of what filled that space was wrong on a desktop, where it costs
+     nothing anybody needed. It is wrong on a phone, where the screen IS
+     the budget. */
+
+  /* THE HERO BAND GOES. It carries a title — "Sales Command Centre" — and
+     four nouns. On a 1440px desktop that is a handsome masthead over a
+     screen that still shows every figure. On a phone it is 160px of
+     gradient in front of the numbers, and the numbers are the reason the
+     app was opened. It stays on the desktop untouched. */
+  .hero { display: none; }
+
+  /* The greeting stays — on a shared handset, knowing which account you
+     are signed in as is worth a line — but loses the sentence underneath,
+     which tells nobody anything they did not know. */
+  .greet { font-size: 20px; }
+  .greet-sub { display: none; }
+  /* The month sat on a line of its own once the sentence under the
+     greeting went, costing eighty pixels to say "Nov 2026". Beside the
+     greeting it costs nothing: the row has the width spare. */
+  .greet-row { margin-bottom: var(--gap); align-items: center; gap: var(--gap); flex-wrap: nowrap; }
+  .greet-row > :first-child { min-width: 0; }
+  .month-pill { flex: 0 0 auto; }
+
+  /* The sentence under a page title is desk guidance: "5 accounts in the
+     CRM", "Drag a deal to move it. Moving to Lost asks why." It is help
+     for somebody learning the screen, and it pushes the first row of
+     every list down by a line and a half, on every list, every time. */
+  .page-sub { display: none; }
+
+  /* ── THE PIPELINE IS A LIST ON A PHONE, NOT A BOARD ──────────────────
+     A kanban board is a desktop instrument: it works because seven stages
+     are in front of you at once and a deal can be dragged from one to the
+     next. At 390px, two columns fit and the second is cut in half — and
+     dragging a card to a column that is off-screen is not something a
+     thumb can do. The screen was telling people to do the one thing it
+     made impossible.
+     So the columns stop being columns. Each stage becomes a full-width
+     section, stacked, with its own count and total; the deals in it read
+     as a list. Nothing is hidden and nothing is off to the right. Moving
+     a deal is done from the deal, which is where a thumb already is. */
+  .board { grid-auto-flow: row; grid-auto-columns: auto; overflow-x: visible; }
+  .board-col { min-height: 0; }
+  /* An empty stage is a heading and the words "Nothing here." Dropping
+     the words leaves the heading and its total, which is all the stage
+     has to say.
+     THIS USED TO BE WRITTEN AS `:not(:has(.board-card)) .board-body`, to
+     collapse the whole body of an empty column. There is no .board-card —
+     the deal cards carry .deal — so the selector matched EVERY column and
+     hid every deal on the screen. The stages listed their totals over an
+     empty space. Targeting the empty-state element itself cannot do that:
+     the worst a wrong guess can do here is leave three words on screen. */
+  .board-body > .field-hint { display: none; }
+  /* The fade at the right edge said "there is more over here". There is
+     not, any more. */
+  .board-wrap::after { display: none; }
+
+  /* The folded composer on Quotations: a card whose header is the whole
+     thing until it is tapped. The marker is the standard disclosure
+     triangle, which every Android user already reads as "there is more
+     under here". */
+  .composer-fold { padding: 0; }
+  .composer-summary { cursor: pointer; list-style: none; min-height: 48px; display: flex; align-items: center; }
+  .composer-summary::-webkit-details-marker { display: none; }
+  .composer-summary::after {
+    content: ""; margin-left: auto; width: 9px; height: 9px;
+    border-right: 2px solid var(--ink-4); border-bottom: 2px solid var(--ink-4);
+    transform: rotate(45deg); transition: transform var(--t-enter) var(--ease);
+  }
+  .composer-fold[open] .composer-summary::after { transform: rotate(-135deg); }
+  .composer-fold .card-body { padding: 0 var(--gap) var(--gap); }
+
+  /* THREE FILTERS, THREE ROWS, THREE HUNDRED PIXELS. Above every list sit
+     a search box and two pickers, in a `.row.wrap`. Each was taking a line
+     of its own, because each is wide enough to leave no room beside it.
+     Given a basis they can share, two sit on a line and the stack comes
+     down by about a third.
+     SCOPED TO THE CONTROLS, not to `.row.wrap` itself, which is a utility
+     used all over the application — turning that into a two-column grid
+     everywhere would rearrange screens nobody was looking at. */
+  .row.wrap > .input, .row.wrap > .select { flex: 1 1 150px; min-width: 0; }
+
   .toast-dock { bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
 }

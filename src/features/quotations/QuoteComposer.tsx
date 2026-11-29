@@ -1,3 +1,4 @@
+import { useNarrow } from "../../components/useNarrow";
 import { useState } from "react";
 import { Button, Card, Textarea } from "../../components/primitives";
 import { draftFromText, type DraftReport } from "../../domain/quotes/fromText";
@@ -31,6 +32,7 @@ export function QuoteComposer({ settings, currentUser, customers, catalog, onDra
    *  filled onto the quotation but no record is created. */
   onCreateCustomer?: (customer: Customer) => void;
 }) {
+  const narrow = useNarrow();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -125,8 +127,21 @@ export function QuoteComposer({ settings, currentUser, customers, catalog, onDra
 
   const unpriced = report?.lines.filter((l) => l.needsPrice).length ?? 0;
 
-  return (
-    <Card title="Write it in words">
+  /**
+   * FOLDED AWAY ON A PHONE, open as it always was on a desktop.
+   *
+   * Measured at 390px: this panel — a heading, a three-row textarea, a
+   * sentence of explanation and a button — stood 520px tall at the top of
+   * the Quotations screen, and the first actual quotation began about
+   * 1,430px down. Somebody opening Quotations on a phone is almost always
+   * looking for a quotation that exists; writing a new one by describing
+   * it in a sentence is the clever path, not the common one.
+   *
+   * So on a phone it becomes one line you can tap, and everything inside
+   * it is exactly as it was once you do. Nothing is removed and nothing
+   * moves on the desktop, where the room was never short.
+   */
+  const body = (
       <div className="stack">
         <Textarea
           rows={3}
@@ -188,6 +203,15 @@ export function QuoteComposer({ settings, currentUser, customers, catalog, onDra
           </div>
         ) : null}
       </div>
-    </Card>
+  );
+
+  if (!narrow) return <Card title="Write it in words">{body}</Card>;
+  return (
+    <details className="card composer-fold">
+      <summary className="card-head composer-summary">
+        <span className="card-title">Write it in words</span>
+      </summary>
+      <div className="card-body">{body}</div>
+    </details>
   );
 }

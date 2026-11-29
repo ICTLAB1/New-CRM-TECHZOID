@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useNarrow } from "../components/useNarrow";
 import type { WorkspaceData } from "../data/useWorkspace";
 
 /**
@@ -104,6 +105,12 @@ export function findByNumber(data: WorkspaceData, number: string | null | undefi
 }
 
 export function GlobalSearch({ data, onOpen }: { data: WorkspaceData; onOpen: (hit: SearchHit) => void }) {
+  /* THE LONG PLACEHOLDER DOES NOT FIT A PHONE. The search box is the only
+     flexible item in the top bar and settles at about 168px on a 390px
+     handset, where "Search customers, quotations, invoices, orders…"
+     arrives as "Search custo" — which reads as a bug rather than a hint.
+     No media query can shorten a word, so the component picks. */
+  const narrow = useNarrow();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
@@ -122,7 +129,7 @@ export function GlobalSearch({ data, onOpen }: { data: WorkspaceData; onOpen: (h
         ref={box}
         className="topsearch"
         type="search"
-        placeholder="Search customers, quotations, invoices, orders…"
+        placeholder={narrow ? "Search…" : "Search customers, quotations, invoices, orders…"}
         aria-label="Search"
         value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); setAt(0); }}
