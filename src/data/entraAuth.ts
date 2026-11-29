@@ -5,6 +5,8 @@ import {
   type IPublicClientApplication,
 } from "@azure/msal-browser";
 import { isInstalledApp } from "./offline";
+import { isNativeApp } from "./platform";
+import { objectIdOf } from "./nativeAuth";
 
 /**
  * Signing in with the company's Microsoft account.
@@ -133,16 +135,31 @@ export function activeAccount(msal: IPublicClientApplication): AccountInfo | nul
 }
 
 /** The `oid` claim of an access token — the id the API links profiles by. */
-export function tokenObjectId(token: string | null): string {
-  if (!token) return "";
-  try {
-    const part = token.split(".")[1] ?? "";
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
-    return String((JSON.parse(json) as { oid?: string }).oid ?? "");
-  } catch {
-    return "";
-  }
-}
+export const tokenObjectId = objectIdOf;
+
+/**
+ * THE ANDROID APPLICATION SIGNS IN BY A DIFFERENT ROUTE, and each of the
+ * four functions below takes it first.
+ *
+ * MSAL drives the sign-in by navigating the page to Microsoft and back.
+ * Inside the app that page is a WebView, and Microsoft refuses to
+ * authenticate in an embedded WebView — it says so on screen and stops,
+ * because an app hosting the login form can read the password out of it.
+ * So on the phone the sign-in happens in the real Chrome and comes back
+ * through a registered link; see nativeAuth.ts for the flow and
+ * nativeSession.ts for the parts that touch the device.
+ *
+ * WHAT DOES NOT CHANGE IS THIS FILE'S CONTRACT: a token, and an email.
+ * `apiClient.ts` and `session.ts` ask the same questions and get the same
+ * answers, so nothing downstream knows or needs to know which of the two
+ * it is running on. The branch is here, in the one module whose job is
+ * already "where does a token come from", rather than spread through the
+ * application.
+ *
+ * Loaded on demand, so a browser never pulls the native plugins into its
+ * bundle for a branch it will not take.
+ */
+const native = () => import("./nativeSession");
 
 /**
  * An access token for the API, or null when nobody is signed in.
@@ -153,6 +170,7 @@ export function tokenObjectId(token: string | null): string {
  * blocked by the browser anyway.
  */
 export async function entraToken(): Promise<string | null> {
+  if (isNativeApp()) return (await native()).nativeToken();
   const settings = entraSettings();
   if (!settings) return null;
 
@@ -211,6 +229,7 @@ function clearStaleInteraction(clientId: string, force = false): void {
 }
 
 export async function entraSignIn(): Promise<void> {
+  if (isNativeApp()) return (await native()).nativeSignIn();
   const settings = entraSettings();
   if (!settings) throw new Error("Microsoft sign-in is not configured.");
   const msal = await client(settings);
@@ -236,6 +255,7 @@ export async function entraSignIn(): Promise<void> {
 }
 
 export async function entraSignOut(): Promise<void> {
+  if (isNativeApp()) return (await native()).nativeSignOut();
   const settings = entraSettings();
   if (!settings) return;
   const msal = await client(settings);
@@ -258,6 +278,7 @@ export async function entraSignOut(): Promise<void> {
 
 /** Who is signed in, or null. */
 export async function entraAccount(): Promise<{ id: string; email: string; name: string } | null> {
+  if (isNativeApp()) return (await native()).nativeAccount();
   const settings = entraSettings();
   if (!settings) return null;
   const msal = await client(settings);

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+                HOW SIGNING IN GETS BACK INTO THE APP.
+
+                Microsoft's sign-in page is opened in a Chrome Custom Tab,
+                not inside this app's WebView. That is not a preference:
+                Microsoft refuses to authenticate in an embedded WebView
+                and says so on screen ("this browser or app may not be
+                secure"), because an app hosting the login page can read
+                the password out of it. The Custom Tab is the real Chrome,
+                with the real address bar and the user's existing session.
+
+                When Entra is finished it redirects to the address below,
+                and Android hands that back to this activity. The scheme is
+                the application id in reverse-domain form, which is what
+                RFC 8252 asks for: it is derived from a domain the company
+                controls, so no other app on the phone can plausibly
+                register the same one and intercept the code.
+
+                This exact string must also be registered in the Entra app
+                registration under "Mobile and desktop applications". If it
+                is not, sign-in fails at Microsoft with AADSTS50011 before
+                it ever returns here.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.techzoidtechnologies.crm" android:host="auth" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

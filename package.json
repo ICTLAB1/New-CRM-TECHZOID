@@ -10,10 +10,16 @@
     "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "bash scripts/verify.sh"
+    "verify": "bash scripts/verify.sh",
+    "build:android": "tsc -b && vite build --mode android && cap sync android"
   },
   "dependencies": {
     "@azure/msal-browser": "^5.23.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/browser": "^7.0.5",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/preferences": "^7.0.4",
     "@supabase/supabase-js": "^2.45.4",
     "jspdf": "2.5.1",
     "jspdf-autotable": "3.8.2",
@@ -26,6 +32,7 @@
     "xlsx": "0.18.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@testing-library/react": "^16.1.0",
     "@types/node": "^26.2.0",
     "@types/react": "^18.3.11",
