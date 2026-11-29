@@ -748,12 +748,20 @@ button.tile:active { transform: none; }
      record comes to about 200px and nothing is hidden: six lines become
      three, and six or seven records fit where one did. The headline and
      the actions still span the full width, because those are not facts. */
+  /* A SUMMARY, NOT A TRANSCRIPT.
+     The pairs were an improvement on six stacked lines and still gave a
+     customer 238px, because every fact was holding a box of its own. A
+     record does not need boxes: it needs a name you can find, a figure you
+     can judge it by, and the rest in a sentence underneath.
+     So the row becomes a block — the name on the first line with the money
+     against the right edge, and the facts flowing inline below it, each
+     keeping its label so "30 Nov 2026" is still a follow-up date and not a
+     mystery. Five facts take two lines of text instead of three rows of
+     grid. Nothing is hidden: everything that was on the card is still on
+     the card. */
   .table tbody tr {
     position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px var(--gap);
-    align-items: start;
+    display: block;
     border: 1px solid var(--rule);
     border-radius: var(--radius-card);
     background: var(--surface);
@@ -820,13 +828,62 @@ button.tile:active { transform: none; }
 
   /* The headline: the number or the name you scan for. Full width, no
      label, sitting above the rest like a card title. */
+  /* The name, with the right edge kept clear for the figure. */
   .table td[data-head] {
-    grid-column: 1 / -1;
     display: block; text-align: left;
     font-size: var(--t-mid); font-weight: 700; color: var(--ink);
-    padding: 0 0 10px; margin-bottom: 0;
-    border-bottom: 1px solid var(--rule);
+    padding: 0 92px 2px 0; margin: 0;
+    border-bottom: 0;
   }
+
+  /* THE FIGURE IS THE SECOND THING READ, so it sits where the eye goes
+     after the name rather than seventh in a list of facts. Pinned to the
+     top-right of the card; the headline above reserves the room for it,
+     so the two can never collide. */
+  .table tbody td.num {
+    position: absolute; top: 12px; right: 13px; z-index: 1;
+    width: auto; max-width: 88px;
+    text-align: right;
+    font-weight: 700;
+  }
+  .table tbody td.num::before { display: none; }
+
+  /* The facts, running on as text. Inline, so five of them take two lines
+     rather than three rows, and separated by a middot so where one ends
+     and the next begins is never in doubt. */
+  .table tbody td[data-label]:not(.num) {
+    display: inline;
+    font-size: var(--t-small);
+    line-height: 1.5;
+  }
+  /* The label is the quiet half. Smaller and lighter than the value it
+     introduces, so a glance down the card lands on the facts and not on
+     the words naming them. */
+  .table tbody td[data-label]:not(.num)::before {
+    display: inline;
+    margin: 0 4px 0 0;
+    font-size: var(--t-micro);
+    color: var(--ink-4);
+  }
+  .table tbody td[data-label]:not(.num) {
+    color: var(--ink);
+  }
+
+  /* THE SEPARATOR GOES BETWEEN FACTS, AND NOT AFTER THE LAST ONE.
+     `:not(:last-of-type)` does not say that: last-of-type counts every
+     `td` in the row, and the last one is the actions cell or the figure —
+     both of which are taken out of the flow — so the final visible fact
+     still drew a middot with nothing after it. These three say what was
+     meant: no separator when the next cell is the figure, the actions, or
+     nothing at all. */
+  .table tbody td[data-label]:not(.num)::after {
+    content: "·";
+    margin: 0 7px;
+    color: var(--ink-4);
+  }
+  .table tbody td[data-label]:not(.num):has(+ .num)::after,
+  .table tbody td[data-label]:not(.num):has(+ [data-actions])::after,
+  .table tbody td[data-label]:not(.num):last-child::after { content: none; }
 
   /* The status stripe moves from a cell to the card's own left edge —
      a 2px sliver in a stacked layout would read as a stray rule. */
@@ -841,7 +898,7 @@ button.tile:active { transform: none; }
   /* A value that is itself a block — a progress bar, a stacked pair — has
      no intrinsic width and would collapse inside half a card. It takes
      the full row. */
-  .table td[data-block] { grid-column: 1 / -1; display: block; text-align: left; }
+  .table td[data-block] { display: block; text-align: left; margin-top: 6px; }
   .table td[data-block]::before { display: block; margin-bottom: 4px; }
 
   /* Actions get their own full-width row under the facts, wrapping rather
@@ -860,9 +917,9 @@ button.tile:active { transform: none; }
      clears what a thumb needs, and the tap target that matters most — the
      record itself — is the whole card. */
   .table td[data-actions] {
-    grid-column: 1 / -1;
-    display: block; padding: 9px 0 0; margin-top: 1px;
+    display: block; padding: 9px 0 0; margin-top: 9px;
     border-top: 1px solid var(--rule);
+    position: relative; z-index: 1;
   }
   .table td[data-actions] .btn { min-height: 36px; font-size: var(--t-small); }
   /* THREE ACROSS WHEN THERE ARE MANY. A quotation row carries six
@@ -874,10 +931,25 @@ button.tile:active { transform: none; }
   .table td[data-actions] .row-tight {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
   }
-  /* Two across where the labels are long enough to need it. */
-  .table td[data-actions] .row-tight:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .table td[data-actions] .row-tight:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .table td[data-actions] .btn { width: 100%; justify-content: center; }
+  /* ONE OR TWO ACTIONS DO NOT EARN A FULL ROW EACH. A lone "Documents"
+     button stretched across the card was taking better than a third of a
+     143px record — more room than the customer's name and value together
+     — for the least important thing on it. Few actions sit at their own
+     width, on the left, where a secondary control belongs. */
+  .table td[data-actions] .row-tight:not(:has(> :nth-child(3))) {
+    display: flex; flex-wrap: wrap; gap: 7px;
+  }
+  .table td[data-actions] .row-tight:not(:has(> :nth-child(3))) .btn {
+    width: auto; min-width: 104px; flex: 0 0 auto;
+  }
+  /* FULL WIDTH ONLY INSIDE THE GRID. A screen with several actions wraps
+     them in `.row-tight` and they share equal columns; a screen with one
+     puts the button straight into the cell, where `width: 100%` stretched
+     a single "Documents" across the whole card — more room than the
+     customer's name and value together, for the least important thing on
+     the row. */
+  .table td[data-actions] .row-tight .btn { width: 100%; justify-content: center; }
+  .table td[data-actions] > .btn { width: auto; min-width: 104px; }
   /* EVERY CELL THE SAME KIND OF TARGET. The actions arrive as a mix of
      tones — a filled primary, some outlined, some quiet text — which is
      right in a toolbar on a desktop and reads as a broken grid on a
