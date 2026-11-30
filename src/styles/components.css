@@ -1673,3 +1673,44 @@ button.path-hit { cursor: pointer; }
   .table tbody tr:hover td,
   .table tbody tr:focus-within td { background: transparent; }
 }
+
+/* ── the review-request preview ──────────────────────────────────────────
+   The message as the customer will receive it, shown before anything is
+   sent. Set as a quoted block rather than as an editable field on purpose:
+   it is evidence, not a form. The sender changes the product and the
+   recipient above it; what they are reading here is the result. */
+.mail-preview {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: var(--gap);
+  max-height: 260px;
+  overflow: auto;
+}
+.mail-preview-subject {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-small);
+  color: var(--ink-2);
+}
+/* pre-wrap, so the blank line between paragraphs and the three lines of
+   the signature survive. A preview that reflows the message is not a
+   preview of the message. */
+.mail-preview-body {
+  white-space: pre-wrap;
+  font-size: var(--t-small);
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* A checkbox and its words, aligned on the box rather than on the text —
+   two lines of explanation after a tick should not drag the tick down to
+   the middle of them. */
+.check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: var(--t-small); }
+.check input { margin-top: 2px; flex: 0 0 auto; }
+
+/* A list that is a list of facts, not of bullets. */
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.plain-list > li { font-size: var(--t-small); min-width: 0; }
+.plain-list > li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
