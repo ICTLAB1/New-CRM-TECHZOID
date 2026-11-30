@@ -142,7 +142,10 @@ export interface ProductSource {
   /** Epoch milliseconds, or 0 when unknown. */
   updatedAt?: number;
   date?: string | null;
-  items?: { description?: string | null }[];
+  /* `desc` is what a line item calls it in this schema — see
+     src/domain/tax/types.ts. Not `description`, which is what it looks
+     like it should be and what an earlier draft of this read. */
+  items?: { desc?: string | null }[];
 }
 
 /* A quotation that became business. Anything else is a proposal, and
@@ -173,7 +176,7 @@ export function productFor(customerId: string, docs: readonly ProductSource[]): 
   if (!latest) return "";
 
   const names = (latest.items ?? [])
-    .map((i) => String(i.description ?? "").trim())
+    .map((i) => String(i.desc ?? "").trim())
     .filter(Boolean);
 
   const unique = [...new Set(names)];

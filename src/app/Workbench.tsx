@@ -399,6 +399,7 @@ export function Workbench({
           /* Straight to the company-profile screen with these customers
              already chosen, rather than a second mail composer here. */
           onSendProfile={(ids) => { setProfileFor(ids); setView("company-profile"); }}
+          onConnectMailbox={() => setView("integrations")}
         />
       ) : view === "pipeline" ? (
         <main className="page">

@@ -12,6 +12,7 @@ import { askBeforeSave, useConfirmedAction } from "../../components/useConfirmed
 import { Button, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { applyCountry, applyGstin, customerLabel, type Customer } from "../../domain/customers/customer";
+import { agoLabel, lastRequest, type FeedbackRequest } from "../../domain/feedback/history";
 import { billingChosen } from "../../domain/customers/formGroups";
 import { checkDuplicate, duplicateCheckAvailable, type DuplicateHit } from "../../data/duplicateCheck";
 import { gstinMessage, validateGSTIN } from "../../domain/gstin/validate";
@@ -54,6 +55,12 @@ export interface CustomerSheetProps {
   users: { id: string; name: string }[];
   customFields: { id: string; label: string }[];
   canReassign: boolean;
+  /** Every review request on file, so the record itself can say whether
+   *  anybody has already asked this customer, and who. */
+  feedbackRequests?: readonly FeedbackRequest[];
+  /** Open the request dialog for this customer. Absent where the sheet is
+   *  shown somewhere that cannot send — the document editor, for one. */
+  onRequestFeedback?: () => void;
   /** Who is looking. Their id is what a file they attach is uploaded as,
    *  and their role is what lets an Admin or Manager remove anybody's. */
   currentUser?: { id: string; name: string; role?: string };
@@ -80,7 +87,8 @@ export interface CustomerSheetProps {
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", onSave, onClose }: CustomerSheetProps) {
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", onSave, onClose, feedbackRequests, onRequestFeedback,
+}: CustomerSheetProps) {
   const [f, setF] = useState<Customer>({ ...customer, notes: customer.notes ?? [], customFields: customer.customFields ?? {} });
   const set = <K extends keyof Customer>(k: K) => (e: { target: { value: string } }) =>
     setF((cur) => ({ ...cur, [k]: e.target.value }));
@@ -328,6 +336,23 @@ export function CustomerSheet({
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </Field>
+            {/* WHO ALREADY ASKED THEM, on the record itself. The Customers
+                list carries the same fact in a column, but somebody who
+                opened the customer first should not have to go back to the
+                list to find out whether a colleague has already asked. */}
+            {onRequestFeedback ? (
+              <Field
+                label="Review request"
+                hint={(() => {
+                  const last = lastRequest(feedbackRequests ?? [], f.id);
+                  if (!last) return "Nobody has asked this customer for a Google or Trustpilot review yet.";
+                  const who = users.find((u) => u.id === last.sentBy)?.name ?? "someone";
+                  return `Feedback requested ${agoLabel(last.sentAt)} by ${who}.`;
+                })()}
+              >
+                <Button type="button" tone="default" onClick={onRequestFeedback}>Request feedback</Button>
+              </Field>
+            ) : null}
           </div>
 
           {/* WHAT THIS DEAL IS REPORTED AS, and whether the paperwork

@@ -135,13 +135,13 @@ describe("the message that gets sent", () => {
 describe("guessing what they bought", () => {
   const doc = (over: Record<string, unknown>) => ({
     customerId: "c1", status: "Accepted", updatedAt: 0,
-    items: [{ description: "Microsoft 365 Business Premium" }], ...over,
+    items: [{ desc: "Microsoft 365 Business Premium" }], ...over,
   });
 
   it("names the product on the most recent won document", () => {
     expect(productFor("c1", [
-      doc({ updatedAt: 1, items: [{ description: "Veeam Backup" }] }),
-      doc({ updatedAt: 9, items: [{ description: "Microsoft 365 Business Premium" }] }),
+      doc({ updatedAt: 1, items: [{ desc: "Veeam Backup" }] }),
+      doc({ updatedAt: 9, items: [{ desc: "Microsoft 365 Business Premium" }] }),
     ])).toBe("Microsoft 365 Business Premium");
   });
 
@@ -159,8 +159,8 @@ describe("guessing what they bought", () => {
   it("joins two products and gives up on three", () => {
     /* "your A, B, C, D and E" is not a sentence anybody wants to read
        about themselves; the caller shows the general phrase instead. */
-    expect(productFor("c1", [doc({ items: [{ description: "A" }, { description: "B" }] })])).toBe("A and B");
-    expect(productFor("c1", [doc({ items: [{ description: "A" }, { description: "B" }, { description: "C" }] })])).toBe("");
+    expect(productFor("c1", [doc({ items: [{ desc: "A" }, { desc: "B" }] })])).toBe("A and B");
+    expect(productFor("c1", [doc({ items: [{ desc: "A" }, { desc: "B" }, { desc: "C" }] })])).toBe("");
   });
 
   it("falls back to the general phrase when there is nothing to go on", () => {

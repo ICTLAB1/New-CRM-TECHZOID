@@ -15,10 +15,26 @@ import type { SalesDocument } from "../../domain/documents/create";
 import { findDuplicate } from "../../domain/customers/duplicates";
 import { cascadeReassign, type Workspace } from "../../domain/customers/cascade";
 import { ReassignDialog } from "./ReassignDialog";
+import { FeedbackDialog } from "./FeedbackDialog";
+import { loadFeedbackRequests } from "../../data/feedback";
+import { sendFeedbackRequests } from "../../data/feedbackSend";
+import { agoLabel, askedRecently, lastRequest, type FeedbackRequest } from "../../domain/feedback/history";
+import { DEFAULT_TEMPLATE, type FeedbackTemplate } from "../../domain/feedback/template";
 import { STAGES, stageOf } from "../../domain/pipeline/stages";
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate, isOverdue } from "../../domain/dates";
 import { CustomerSheet } from "./CustomerSheet";
+
+/* A star, for asking somebody to leave one. Drawn here in the same 24px
+   grid and 1.8 stroke every other icon in this product uses, rather than
+   pulled from a set whose weight would not match the row it sits in. */
+const G = {
+  width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+  strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true,
+};
+const IconStar = () => (
+  <svg {...G}><path d="m12 3.5 2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83L6.62 20.2l1.03-6L3.3 9.9l6-.9Z" /></svg>
+);
 import { nextCustomerCode } from "../../data/customerCode";
 import { DuplicateWarning } from "./DuplicateWarning";
 import type { IntegrationsApi } from "../../integrations/api";
@@ -45,6 +61,11 @@ export interface CustomersScreenProps {
   /** Read for `confirmBeforeSave` and passed to the sheet. */
   settings?: Record<string, unknown>;
   onChange: (customers: Customer[], workspace: Workspace) => void;
+  /** Take them to the mailbox connection screen. Offered when a review
+   *  request cannot be sent because this person has not connected theirs:
+   *  "could not send", with nowhere to go, teaches somebody that the
+   *  button is broken. */
+  onConnectMailbox?: () => void;
   /** Open a customer, or start a new one, on arrival. */
   intent?: Intent | null;
   /**
@@ -62,7 +83,7 @@ type Pending = { customer: Customer; duplicate: ReturnType<typeof findDuplicate<
 
 export function CustomersScreen({
   documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, intent,
-  companyId, onSendProfile }: CustomersScreenProps) {
+  companyId, onSendProfile, onConnectMailbox }: CustomersScreenProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
@@ -103,6 +124,96 @@ export function CustomersScreen({
   /* The customer whose owner is being changed from the list, as opposed
      to from the sheet. Both end up in `commit`. */
   const [reassigning, setReassigning] = useState<Customer | null>(null);
+  const [feedbackFilter, setFeedbackFilter] = useState<"all" | "never" | "recent">("all");
+
+  /* ── asking for a review ──────────────────────────────────────────────
+     The history is read once per visit rather than per row: the badge, the
+     filter and the ninety-day guard are three questions about the same
+     list, and asking the database three times per customer would be a
+     query per row on a screen built to show a hundred and sixty. */
+  const [requests, setRequests] = useState<FeedbackRequest[]>([]);
+  const [asking, setAsking] = useState<Customer[]>([]);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [feedbackProgress, setFeedbackProgress] = useState<{ done: number; total: number } | null>(null);
+  const [mailbox, setMailbox] = useState<{ email: string } | null | undefined>(undefined);
+  /* Which customers are ticked for a bulk send. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let live = true;
+    void loadFeedbackRequests(companyId).then((r) => { if (live) setRequests(r); });
+    return () => { live = false; };
+  }, [companyId]);
+
+  /* Looked up when the dialog opens rather than on every visit to the
+     screen: it is a network call, and nobody who never asks for a review
+     should pay for it. */
+  useEffect(() => {
+    if (asking.length === 0 || !api) return;
+    let live = true;
+    setMailbox(undefined);
+    void api.mailbox()
+      .then((m) => { if (live) setMailbox(m); })
+      .catch(() => { if (live) setMailbox(null); });
+    return () => { live = false; };
+  }, [asking.length, api]);
+
+  const feedbackTemplate: FeedbackTemplate = useMemo(() => {
+    const stored = settings?.["feedbackTemplate"] as Partial<FeedbackTemplate> | undefined;
+    return {
+      subject: String(stored?.subject ?? "").trim() || DEFAULT_TEMPLATE.subject,
+      body: String(stored?.body ?? "").trim() || DEFAULT_TEMPLATE.body,
+    };
+  }, [settings]);
+
+  /* Everything the customer has that could name a product. */
+  const wonDocs = useMemo(
+    () => [...(documents?.quotations ?? []), ...(documents?.invoices ?? [])],
+    [documents],
+  );
+
+  const sendFeedback = async (
+    recipients: { customerId: string; to: string; cc?: string; product: string }[],
+  ) => {
+    if (!api || !companyId) return;
+    setSendingFeedback(true);
+    setFeedbackProgress({ done: 0, total: recipients.length });
+    try {
+      const outcomes = await sendFeedbackRequests(
+        recipients.map((r) => {
+          const c = customers.find((x) => x.id === r.customerId);
+          return { ...r, company: c?.company, contact: c?.contact };
+        }),
+        {
+          api,
+          companyId,
+          sentBy: currentUser.id,
+          replyTo: currentUser.email,
+          template: feedbackTemplate,
+        },
+        (done, total) => setFeedbackProgress({ done, total }),
+      );
+
+      const failed = outcomes.filter((o) => !o.ok);
+      const ok = outcomes.length - failed.length;
+      if (failed.length === 0) {
+        toast(ok === 1 ? "Feedback requested." : `Feedback requested from ${ok} customers.`, "good");
+      } else {
+        /* THE REASON, NOT JUST THE COUNT. "2 failed" tells somebody to try
+           again; "mailbox not connected" tells them what to do. */
+        toast(
+          `${ok} sent, ${failed.length} failed — ${failed[0]!.error ?? "unknown error"}`,
+          "bad",
+        );
+      }
+      setRequests(await loadFeedbackRequests(companyId));
+      setPicked(new Set());
+      setAsking([]);
+    } finally {
+      setSendingFeedback(false);
+      setFeedbackProgress(null);
+    }
+  };
   const ownerName = (id: string): string => users.find((u) => u.id === id)?.name ?? "Unassigned";
 
   const shown = useMemo(() => {
@@ -110,10 +221,12 @@ export function CustomersScreen({
     return customers.filter((c) => {
       if (stageFilter !== "all" && (c.stage ?? "lead") !== stageFilter) return false;
       if (owner !== "all" && c.ownerId !== owner) return false;
+      if (feedbackFilter === "never" && lastRequest(requests, c.id)) return false;
+      if (feedbackFilter === "recent" && !askedRecently(requests, c.id)) return false;
       if (!q) return true;
       return [c.company, c.contact, c.email, c.gstin, c.city].some((v) => (v ?? "").toLowerCase().includes(q));
     });
-  }, [customers, query, stageFilter, owner]);
+  }, [customers, query, stageFilter, owner, feedbackFilter, requests]);
 
   /** Commit a save, cascading ownership if the owner changed. */
   const commit = async (raw: Customer) => {
@@ -222,6 +335,22 @@ export function CustomersScreen({
           />
         </div>
 
+        {/* THE BULK BAR APPEARS ONLY WHEN SOMETHING IS TICKED, so a screen
+            nobody is selecting on looks exactly as it did before. */}
+        {picked.size > 0 ? (
+          <div className="row wrap bulk-bar" style={{ padding: "var(--gap) var(--gap-wide)" }}>
+            <strong>{picked.size} selected</strong>
+            <Button
+              size="sm"
+              tone="primary"
+              onClick={() => setAsking(customers.filter((c) => picked.has(c.id)))}
+            >
+              <IconStar /> Request feedback
+            </Button>
+            <Button size="sm" tone="quiet" onClick={() => setPicked(new Set())}>Clear</Button>
+          </div>
+        ) : null}
+
         <div className="row wrap" style={{ padding: "var(--gap) var(--gap-wide)" }}>
           <Input
             style={{ maxWidth: 280 }}
@@ -232,6 +361,11 @@ export function CustomersScreen({
           <Select style={{ maxWidth: 180 }} value={owner} onChange={(e) => setOwner(e.target.value)}>
             <option value="all">Any owner</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </Select>
+          <Select style={{ maxWidth: 210 }} value={feedbackFilter} onChange={(e) => setFeedbackFilter(e.target.value as typeof feedbackFilter)} aria-label="Feedback">
+            <option value="all">Any feedback status</option>
+            <option value="never">Feedback not requested yet</option>
+            <option value="recent">Requested in last 90 days</option>
           </Select>
           <span className="grow" />
           <span className="field-hint">{shown.length} shown</span>
@@ -252,6 +386,16 @@ export function CustomersScreen({
               <thead>
                 <tr>
                   <th style={{ width: 4 }} />
+                  {/* The tick column, for a bulk request. */}
+                  <th style={{ width: 30 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select every customer shown"
+                      checked={picked.size > 0 && picked.size === shown.length}
+                      ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < shown.length; }}
+                      onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((c) => c.id)) : new Set())}
+                    />
+                  </th>
                   <th>Company</th>
                   <th>Contact</th>
                   <th>Location</th>
@@ -259,6 +403,7 @@ export function CustomersScreen({
                   <th>Owner</th>
                   <th>Follow-up</th>
                   <th className="num">Value</th>
+                  <th>Feedback</th>
                   <th />
                 </tr>
               </thead>
@@ -286,6 +431,18 @@ export function CustomersScreen({
                       style={{ cursor: "pointer" }}
                     >
                       <td className="edge-cell" />
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${customerLabel(c)}`}
+                          checked={picked.has(c.id)}
+                          onChange={(e) => setPicked((cur) => {
+                            const next = new Set(cur);
+                            if (e.target.checked) next.add(c.id); else next.delete(c.id);
+                            return next;
+                          })}
+                        />
+                      </td>
                       <td data-head className="strong">
                         <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setIsNew(false); setFocusFiles(false); setEditing(c); }}>
                           {customerLabel(c)}
@@ -299,6 +456,16 @@ export function CustomersScreen({
                         {fmtDate(c.nextFollowUp)}
                       </td>
                       <td data-label="Value" className="num strong">{Number(c.value) > 0 ? moneyList(c.value, c.currency) : "—"}</td>
+                      {/* WHETHER ANYBODY HAS ASKED THEM, visible without
+                          opening the record — which is the only way the
+                          second salesperson finds out before asking too. */}
+                      <td data-label="Feedback" className="muted">
+                        {(() => {
+                          const last = lastRequest(requests, c.id);
+                          if (!last) return "—";
+                          return <Chip tone={askedRecently(requests, c.id) ? "warn" : "neutral"}>{agoLabel(last.sentAt)}</Chip>;
+                        })()}
+                      </td>
                       {/* STRAIGHT TO THE PAPERWORK. Files have always been
                           attachable to a customer, at the bottom of a long
                           sheet nobody scrolled to — which is the same thing
@@ -320,6 +487,23 @@ export function CustomersScreen({
                             Reassign
                           </Button>
                         ) : null}
+                        {/* ANYONE SIGNED IN MAY ASK — Sales and Admin
+                            alike, which is what the business wanted. The
+                            ninety-day guard, not a role, is what stops a
+                            customer being asked twice. */}
+                        <Button
+                          size="sm"
+                          tone="quiet"
+                          title={(() => {
+                            const last = lastRequest(requests, c.id);
+                            return last
+                              ? `Ask for a Google or Trustpilot review — last requested ${agoLabel(last.sentAt)}`
+                              : "Ask for a Google or Trustpilot review";
+                          })()}
+                          onClick={(e) => { e.stopPropagation(); setAsking([c]); }}
+                        >
+                          <IconStar /> Feedback
+                        </Button>
                         <Button
                           size="sm"
                           tone="quiet"
@@ -371,6 +555,8 @@ export function CustomersScreen({
           users={users}
           customFields={customFields}
           canReassign={canReassign}
+          feedbackRequests={requests}
+          onRequestFeedback={() => { if (editing) setAsking([editing]); }}
           currentUser={currentUser}
           settings={settings}
           /* So a won deal can be checked against its own paperwork. This
@@ -400,6 +586,21 @@ export function CustomersScreen({
       {/* Same `commit` the sheet saves through, so the ownership cascade,
           the toast that reports it and the customer-code allocation all
           behave identically whichever way the owner was changed. */}
+      <FeedbackDialog
+        open={asking.length > 0}
+        customers={asking}
+        requests={requests}
+        documents={wonDocs}
+        template={feedbackTemplate}
+        mailbox={mailbox}
+        checkingMailbox={mailbox === undefined}
+        sending={sendingFeedback}
+        progress={feedbackProgress}
+        onSend={(r) => { void sendFeedback(r); }}
+        onConnectMailbox={onConnectMailbox}
+        onClose={() => { if (!sendingFeedback) setAsking([]); }}
+      />
+
       <ReassignDialog
         open={!!reassigning}
         customer={reassigning}
