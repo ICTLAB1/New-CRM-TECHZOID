@@ -14,6 +14,7 @@ import { loadCustomer360, type Customer360 } from "../../data/customer360";
 import type { SalesDocument } from "../../domain/documents/create";
 import { findDuplicate } from "../../domain/customers/duplicates";
 import { cascadeReassign, type Workspace } from "../../domain/customers/cascade";
+import { ReassignDialog } from "./ReassignDialog";
 import { STAGES, stageOf } from "../../domain/pipeline/stages";
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate, isOverdue } from "../../domain/dates";
@@ -99,6 +100,9 @@ export function CustomersScreen({
   }, [intent?.n]);
 
   const canReassign = currentUser.role === "Admin" || currentUser.role === "Manager";
+  /* The customer whose owner is being changed from the list, as opposed
+     to from the sheet. Both end up in `commit`. */
+  const [reassigning, setReassigning] = useState<Customer | null>(null);
   const ownerName = (id: string): string => users.find((u) => u.id === id)?.name ?? "Unassigned";
 
   const shown = useMemo(() => {
@@ -301,6 +305,21 @@ export function CustomersScreen({
                           as not having the feature. This opens the record
                           with the documents in view. */}
                       <td data-actions>
+                        {/* ADMINS AND MANAGERS ONLY, and the database says so
+                            too — see the note in ReassignDialog. Shown here
+                            because the Owner column is here: changing it
+                            meant opening the record and scrolling past the
+                            GSTIN checks and the address to a select near the
+                            bottom of the sheet. */}
+                        {canReassign ? (
+                          <Button
+                            size="sm"
+                            tone="quiet"
+                            onClick={(e) => { e.stopPropagation(); setReassigning(c); }}
+                          >
+                            Reassign
+                          </Button>
+                        ) : null}
                         <Button
                           size="sm"
                           tone="quiet"
@@ -377,6 +396,18 @@ export function CustomersScreen({
         />
       ) : null}
       <ShareLinkDialog open={sharing} user={currentUser} api={api} settings={settings} onClose={() => setSharing(false)} />
+
+      {/* Same `commit` the sheet saves through, so the ownership cascade,
+          the toast that reports it and the customer-code allocation all
+          behave identically whichever way the owner was changed. */}
+      <ReassignDialog
+        open={!!reassigning}
+        customer={reassigning}
+        users={users}
+        workspace={workspace}
+        onReassign={(next) => { void commit(next); }}
+        onClose={() => setReassigning(null)}
+      />
     </main>
   );
 }
