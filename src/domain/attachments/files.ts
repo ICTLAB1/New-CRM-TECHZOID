@@ -37,10 +37,22 @@ export const ALLOWED_TYPES: Readonly<Record<string, string>> = {
 };
 
 /** What a file can be attached to. `order` is a sales order — the record a
- *  customer's own PO, delivery proof and acceptance note hang off. */
+ *  customer's own PO, delivery proof and acceptance note hang off.
+ *
+ *  `payment_bill` is a Payment Tracker bill, and it is the one kind whose
+ *  file is not supporting paperwork but the document itself: a bill added
+ *  by uploading an invoice raised outside the CRM has no drawn PDF of its
+ *  own, so this attachment IS the invoice the customer is being chased
+ *  for. `attachments.record_type` is a plain text column with no check
+ *  constraint, so a new kind needs no migration — and `payment_bills`
+ *  already carries the same row-level security as `attachments`
+ *  (is_member AND (owner_id = auth.uid() OR is_privileged_in)), which is
+ *  what makes the file visible to exactly the people who can see the bill
+ *  and to nobody else. */
 export type AttachableType =
   | "customer" | "order"
-  | "quotation" | "proforma" | "purchase_order" | "invoice";
+  | "quotation" | "proforma" | "purchase_order" | "invoice"
+  | "payment_bill";
 
 export interface Attachment {
   id: string;

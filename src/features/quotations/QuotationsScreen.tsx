@@ -28,6 +28,7 @@ import {
   OUTCOME_LABEL, outcomesFor, stageAfterOutcome, statusAfterOutcome, wonValueFor, type Outcome,
 } from "../../domain/documents/outcome";
 import { LostReasonModal } from "../pipeline/LostReasonModal";
+import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { cancelFollowUps } from "../../data/followups";
 import { customerLabel } from "../../domain/customers/customer";
 import { DEFAULT_PREFIX, buildDocNumber, fyLabel } from "../../domain/numbering/docNumber";
@@ -128,6 +129,9 @@ export function QuotationsScreen({
   /* A win earns the obvious next question, which is the whole point of
      recording it here rather than in a dropdown. */
   const [wonNext, setWonNext] = useState<SalesDocument | null>(null);
+  /* "We already have the invoice" — the third answer to a win, and the
+     commonest one for a reseller whose billing is done in Tally. */
+  const [uploadingFor, setUploadingFor] = useState<SalesDocument | null>(null);
   const saving = useRef(false);
 
   /* The document editor fills the screen, so Back has to mean "close it"
@@ -800,6 +804,17 @@ export function QuotationsScreen({
         footer={
           <>
             <Button tone="quiet" onClick={() => setWonNext(null)}>Skip for now</Button>
+            {/* THE ANSWER FOR AN INVOICE THAT ALREADY EXISTS, which for a
+                reseller billing out of Tally is most of them. Without it
+                the only ways out were to retype a document that exists or
+                to skip — and skipping left the money owed with nothing
+                chasing it. */}
+            <Button
+              tone="default"
+              onClick={() => { const d = wonNext; setWonNext(null); setUploadingFor(d); }}
+            >
+              Upload invoice
+            </Button>
             {onCreateInvoice ? (
               <Button
                 tone="default"
@@ -826,12 +841,44 @@ export function QuotationsScreen({
           </p>
           <p className="muted" style={{ margin: 0 }}>
             Raise the proforma now if they are paying in advance. If they have given you a purchase order and will
-            pay against the bill, raise the tax invoice instead — both carry these lines across. Skipping changes
-            nothing: the win is already recorded, and either document can be raised from this row whenever you want
-            it.
+            pay against the bill, raise the tax invoice instead — both carry these lines across. If the invoice has
+            already been raised somewhere else, upload it instead and the Payment Tracker will chase it. Skipping
+            changes nothing: the win is already recorded, and any of these can be done from this row whenever you
+            want.
           </p>
         </div>
       </Modal>
+
+      {/* The invoice somebody already has. Mounted outside the modal above
+          because that one is closed on the way in — the win is recorded
+          either way, and leaving it open behind a second dialog is how a
+          stale "what next?" ends up being answered twice. */}
+      {uploadingFor ? (
+        <UploadInvoiceFlow
+          open
+          deal={{
+            customerId: customerOf(uploadingFor)?.id ?? null,
+            customerName: (() => {
+              const c = customerOf(uploadingFor);
+              return c ? customerLabel(c) : (uploadingFor.billName || "");
+            })(),
+            number: uploadingFor.number,
+            amount: computeDocument(uploadingFor, sellerState).grand,
+            currency: uploadingFor.currency,
+            contactName: customerOf(uploadingFor)?.contact ?? "",
+            email: customerOf(uploadingFor)?.email ?? "",
+            phone: customerOf(uploadingFor)?.phone ?? "",
+          }}
+          customers={customers}
+          currentUser={{ id: currentUser.id, name: currentUser.name }}
+          companyId={companyId ?? null}
+          sellerNames={[
+            String((settings["company"] as { name?: string })?.name ?? "").trim(),
+            "TechZoid Technologies",
+          ].filter(Boolean)}
+          onClose={() => setUploadingFor(null)}
+        />
+      ) : null}
 
       <Presence value={receiving}>
         {(order, open) => (

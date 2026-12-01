@@ -508,6 +508,7 @@ export function PaymentTrackerScreen({ currentUser, users, customers, companyId 
             settings={settings}
             today={today}
             ownerName={nameOf.get(bill.ownerId) ?? ""}
+            currentUser={{ id: currentUser.id, name: currentUser.name }}
             onClose={() => setOpenId(null)}
             onEdit={() => { setOpenId(null); setEditing(bill); }}
             onSave={quickSave}

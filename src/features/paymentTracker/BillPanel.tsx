@@ -17,6 +17,7 @@ import {
   type PaymentBill, type ReminderLog, type TrackerSettings,
 } from "../../data/paymentTracker";
 import { StandingChip } from "./StandingChip";
+import { BillInvoice } from "./BillInvoice";
 
 const TONE_LABEL: Record<string, string> = {
   upcoming: "Friendly heads-up", due: "Due today", overdue: "Overdue reminder", firm: "Firm reminder", final: "Final reminder",
@@ -27,7 +28,8 @@ const stepLabel = (offset: number) =>
 
 /** One bill: what is owed, what was received, and every reminder. */
 export function BillPanel({
-  open, bill, logs, settings, today, ownerName, onClose, onEdit, onSave, onDeleted, onReminderSent,
+  open, bill, logs, settings, today, ownerName, currentUser,
+  onClose, onEdit, onSave, onDeleted, onReminderSent,
 }: {
   open: boolean;
   bill: PaymentBill;
@@ -35,6 +37,8 @@ export function BillPanel({
   settings: TrackerSettings;
   today: string;
   ownerName: string;
+  /** Who is looking, for attaching a file as themselves. */
+  currentUser: { id: string; name: string };
   onClose: () => void;
   onEdit: () => void;
   onSave: (bill: PaymentBill, message: string) => Promise<void>;
@@ -461,6 +465,12 @@ export function BillPanel({
         ) : (
           <Button size="sm" tone="quiet" onClick={() => void onSave({ ...bill, status: "open" }, `${bill.invoiceNo} reopened`)}>Reopen bill</Button>
         )}
+
+        {/* The document the customer is holding. A bill raised outside the
+            CRM has no PDF of its own to redraw, so this upload is the only
+            copy there will ever be — and the person taking a call about a
+            disputed reminder is looking at this panel. */}
+        <BillInvoice billId={bill.id} ownerId={bill.ownerId} currentUser={currentUser} />
 
         {bill.notes ? (
           <>
