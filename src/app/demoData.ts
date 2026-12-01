@@ -117,11 +117,27 @@ export const SETTINGS: Record<string, unknown> = {
   ],
 };
 
-/** Brand logos for the items table, keyed by the brand name on a line. */
+/**
+ * Brand logos for the items table, keyed by BRAND, not by what somebody
+ * typed. `brandKeyFor` in domain/documents/brandLogo.ts turns a cell like
+ * "Microsoft 365 E3" into the key; this map says what to draw for it.
+ *
+ * The key is a brand, the value is artwork — and the two are not always
+ * named the same. `cisco` is drawn with the Cisco Partner artwork because
+ * that is the Cisco asset the company supplied; the key stays "cisco"
+ * because that is the brand on the line.
+ *
+ * EVERY KEY IN BRAND_ALIASES MUST APPEAR HERE AND IN DOC_IMAGES.brands
+ * BELOW, or the screen and the printed PDF disagree about which lines
+ * carry a logo. brandLogo.test.ts fails if they drift apart.
+ */
 export const BRAND_LOGOS: Record<string, { src: string }> = {
   hp: { src: BRAND_ASSETS.hp.src },
   acer: { src: BRAND_ASSETS.acer.src },
   cisco: { src: BRAND_ASSETS.ciscoPartner.src },
+  microsoft: { src: BRAND_ASSETS.microsoft.src },
+  adobe: { src: BRAND_ASSETS.adobe.src },
+  autodesk: { src: BRAND_ASSETS.autodesk.src },
 };
 
 /** The same artwork for the PDF, which needs the pixel dimensions in order
@@ -132,6 +148,9 @@ export const DOC_IMAGES: DocImages = {
     hp: BRAND_ASSETS.hp,
     acer: BRAND_ASSETS.acer,
     cisco: BRAND_ASSETS.ciscoPartner,
+    microsoft: BRAND_ASSETS.microsoft,
+    adobe: BRAND_ASSETS.adobe,
+    autodesk: BRAND_ASSETS.autodesk,
   },
 };
 

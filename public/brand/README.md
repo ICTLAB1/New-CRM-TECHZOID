@@ -225,6 +225,20 @@ Microsoft and Adobe files came with transparent backgrounds, and the
 Autodesk one on a light grey card, which was lifted to white so it does not
 print as a grey patch on a white email.
 
+**They are also the brand logos on quotation lines.** Copies live in
+`brand-assets/` as `Microsoft_Logo.png`, `Adobe_Logo.png` and
+`Autodesk_Logo.png`, from where `scripts/build-brand-assets.mjs` embeds
+them for the PDF. The copies are byte-identical; if one of these files is
+replaced, copy it across and re-run that script, or the email and the
+quotation show different artwork for the same company.
+
+A line carries the MAKER'S OWN MARK, never a partner badge. "Microsoft
+Solutions Partner" says what TechZoid is, which belongs on the letterhead;
+beside a product row it makes a claim about a relationship in the one place
+nobody is making one. Cisco is the exception and not by choice — the only
+Cisco artwork supplied is the partner badge, so that is what its lines
+draw. A plain Cisco mark, if one is ever supplied, replaces it.
+
 ## No ISO badge files
 
 The three ISO certification marks were committed here and drawn at the foot

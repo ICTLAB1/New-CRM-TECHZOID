@@ -8,6 +8,7 @@ import { BASE_FONT_PT, PADDING_MM } from "../../domain/documents/columns";
 import { splitClause } from "../../domain/documents/clauses";
 import { scanMatrix } from "../../domain/documents/scanCode";
 import { hexToRgb, pdfSafeText } from "./text";
+import { brandLogoFor } from "../../domain/documents/brandLogo";
 
 /**
  * The quotation / proforma PDF, per the approved TechZoid design.
@@ -504,8 +505,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         }
 
         if (column.index !== brandIndex) return;
-        const name = (cell.text.join(" ") || "").trim().toLowerCase();
-        const asset = brands[name];
+        /* The same resolver the preview uses, so the screen and the page
+           the customer receives agree about which lines carry a logo. */
+        const asset = brandLogoFor(cell.text.join(" ") || "", brands);
         if (!asset) return;
         const box = fitBox(asset, cell.width - 4, cell.height - 3);
         pdf.setFillColor(255, 255, 255);

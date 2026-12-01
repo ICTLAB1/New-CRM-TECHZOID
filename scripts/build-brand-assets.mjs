@@ -29,6 +29,19 @@ const USE = {
   "Cisco_Partner_Supplied_Reference.png": "ciscoPartner",
   "HP_Logo.png": "hp",
   "Acer_Logo.png": "acer",
+  /* THE VENDORS' OWN MARKS, as distinct from the partner badges above, and
+     the distinction is the point. A line on a quotation says what was
+     sold, so it carries the maker's logo. A partner badge says what
+     TechZoid IS — that belongs on the letterhead, and printing "Microsoft
+     Solutions Partner" beside a product row makes a claim about a
+     relationship in the one place nobody is making one.
+
+     These three are copies of public/brand/vendor-*.png, supplied by the
+     company that holds those relationships; nothing is drawn, traced or
+     reconstructed. See public/brand/README.md. */
+  "Microsoft_Logo.png": "microsoft",
+  "Adobe_Logo.png": "adobe",
+  "Autodesk_Logo.png": "autodesk",
   /* The three ISO certification marks, supplied as artwork. They were
      previously drawn as text because the earlier PNGs overflowed their own
      ring; these are clean, so the real marks are used. */

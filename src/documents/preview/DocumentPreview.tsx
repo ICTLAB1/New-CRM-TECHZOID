@@ -5,6 +5,7 @@ import type { ComputedRow } from "../../domain/tax/types";
 import { CONTENT_WIDTH_MM, splitDescription } from "../../domain/documents/columns";
 import { splitClause } from "../../domain/documents/clauses";
 import { scanMatrix } from "../../domain/documents/scanCode";
+import { brandLogoFor } from "../../domain/documents/brandLogo";
 
 /**
  * The on-screen document.
@@ -274,7 +275,10 @@ export function DocumentPreview({ model: m, rows, brandLogos = {}, scale = 1 }: 
                     );
                   }
                   if (c.key === "brand") {
-                    const logo = brandLogos[value.trim().toLowerCase()];
+                    /* Resolved, not looked up: "Microsoft 365 E3" has to
+                       find Microsoft, and "HPE" must not find HP. See
+                       domain/documents/brandLogo.ts. */
+                    const logo = brandLogoFor(value, brandLogos);
                     return (
                       <td key={c.key} className={cls}>
                         {logo ? <img className="doc-brand-logo" src={logo.src} alt={value} /> : value}

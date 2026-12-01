@@ -5,6 +5,7 @@ import { buildDocumentModel, STRIP_TITLES } from "../../domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../../domain/documents/template";
 import { DOMESTIC_TERMS } from "../../domain/documents/terms";
 import { computeDocument } from "../../domain/tax/compute";
+import { BRAND_LOGOS } from "../../app/demoData";
 
 /**
  * THE DRIFT GUARD.
@@ -275,5 +276,77 @@ describe("the strip headings", () => {
     // never granted is a false statement on a document that binds.
     expect(STRIP_TITLES.designations).not.toBe(STRIP_TITLES.partners);
     expect(STRIP_TITLES.partners.toUpperCase()).not.toContain("PARTNER");
+  });
+});
+
+/**
+ * THE BRAND LOGO ON AN ITEM ROW.
+ *
+ * These are other companies' trademarks on a document a customer reads, so
+ * the cases that matter most are the ones that draw NOTHING. A missing
+ * logo is a row that prints its text, which is what the document did
+ * before logos existed; a wrong one is TechZoid putting one company's mark
+ * against another's product.
+ */
+describe("brand logos on the items table", () => {
+  const withBrands = (items: { id: string; desc: string; brand: string }[]) => {
+    const doc = {
+      ...DOC,
+      items: items.map((i) => ({
+        ...i, sku: i.id, qty: 1, unit: "Nos.", rate: 1000, disc: 0, gst: 18,
+      })),
+    };
+    const totals = computeDocument(doc, "Delhi");
+    const model = buildDocumentModel({
+      doc, settings: SETTINGS, totals, docType: "quotation" as const,
+      template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+    });
+    return renderToStaticMarkup(
+      <DocumentPreview model={model} rows={totals.rows} brandLogos={BRAND_LOGOS} />,
+    );
+  };
+
+  /** The alt text of every brand logo drawn, in row order. */
+  const drawn = (html: string): string[] =>
+    [...html.matchAll(/<img[^>]*class="doc-brand-logo"[^>]*alt="([^"]*)"/g)].map((m) => m[1]!);
+
+  it("DRAWS A LOGO FOR A BRAND NAMED INSIDE A PRODUCT NAME", () => {
+    /* The complaint this came from: an HP row showed its logo and a
+       Microsoft row showed the words, because the lookup was exact and
+       nobody types a brand column the same way twice. */
+    const html = withBrands([
+      { id: "1", desc: "Microsoft 365 Business Premium", brand: "Microsoft 365" },
+      { id: "2", desc: "Adobe Acrobat Pro", brand: "Adobe Acrobat" },
+      { id: "3", desc: "AutoCAD LT", brand: "Autodesk" },
+      { id: "4", desc: "HP EliteBook", brand: "Hewlett-Packard" },
+    ]);
+    expect(drawn(html)).toEqual(["Microsoft 365", "Adobe Acrobat", "Autodesk", "Hewlett-Packard"]);
+  });
+
+  it("PRINTS THE WORDS, NOT A LOGO, FOR A BRAND NOBODY SUPPLIED ARTWORK FOR", () => {
+    const html = withBrands([{ id: "1", desc: "ThinkPad X1", brand: "Lenovo" }]);
+    expect(drawn(html)).toEqual([]);
+    expect(html).toContain("Lenovo");
+  });
+
+  it("DOES NOT PUT HP'S LOGO ON AN HPE LINE", () => {
+    /* Separate companies since 2015, and the shared first word is exactly
+       what makes it easy to get wrong. */
+    const html = withBrands([{ id: "1", desc: "ProLiant DL380", brand: "HPE ProLiant" }]);
+    expect(drawn(html)).toEqual([]);
+    expect(html).toContain("HPE ProLiant");
+  });
+
+  it("draws nothing when one cell names two brands", () => {
+    const html = withBrands([{ id: "1", desc: "Bundle", brand: "Adobe for Microsoft 365" }]);
+    expect(drawn(html)).toEqual([]);
+  });
+
+  it("keeps the brand text as the logo's alt, so it survives pictures-off", () => {
+    /* A printed quotation read in a mail client with images blocked still
+       has to say which brand the line is. */
+    const html = withBrands([{ id: "1", desc: "Catalyst 9200", brand: "Cisco Systems" }]);
+    expect(drawn(html)).toEqual(["Cisco Systems"]);
   });
 });
