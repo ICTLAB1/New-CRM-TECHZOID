@@ -248,12 +248,16 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
            order every other template here uses, so "Hi {{1}}" reads the
            way the rest of the CRM's messages do. */
         customer: customerName,
-        /* AND THE SECOND BLANK IS NEVER EMPTY. Meta rejects a template
-           parameter that is blank, failing the whole message, and a
-           customer record with a contact but no company name is ordinary
-           rather than exceptional. Repeating the name is a worse sentence
-           than it could be and a far better outcome than nothing arriving. */
-        company: text(customer?.data?.company) || text(customer?.customer_name) || customerName,
+        /* AND NOTHING ELSE. The approved wording names TechZoid in the
+           sentence itself rather than through a blank, so there is no
+           second one to fill — see the spec in whatsappTemplates.mjs,
+           where this was briefly written as two and caught by
+           checkTemplate before any message went out.
+
+           An extra fact here would not be harmless padding: buildParams
+           fills Meta's blanks by position from the spec's param list, so
+           a fact with no blank to go in is exactly what makes the two
+           counts disagree and the send refuse. */
       };
 
     default:

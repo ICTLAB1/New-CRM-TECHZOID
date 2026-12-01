@@ -238,12 +238,14 @@ describe("the templates, as a set", () => {
     expect(order("proforma_sent")).toEqual(["customer", "proformaNo", "amount", "validTill"]);
     expect(order("proforma_followup")).toEqual(["customer", "proformaNo", "product", "sharedOn"]);
     expect(order("proforma_advance_reminder")).toEqual(["customer", "proformaNo", "amount", "sharedOn"]);
-    /* TWO BLANKS, NAME THEN COMPANY, which is how the approved wording in
-       this WhatsApp account is written. Meta fixes the count at approval;
-       checkTemplate compares this list against it and refuses the send
-       rather than letting Meta reject the message, so if the approved
-       template ever changes shape the preview says so. */
-    expect(order("customer_review_request")).toEqual(["customer", "company"]);
+    /* ONE BLANK — the name, and nothing else. The approved wording in this
+       WhatsApp account names TechZoid in the sentence rather than through
+       a blank. This list said two until the live preview refused the send
+       with "the approved wording uses 1 blank and the CRM fills 2", which
+       is checkTemplate doing the job it exists for. Meta fixes the count
+       at approval, so this line follows the approved wording and never
+       leads it. */
+    expect(order("customer_review_request")).toEqual(["customer"]);
     expect(order("company_profile")).toEqual(["customer", "senderCompany"]);
     expect(order("order_delivered")).toEqual(["customer", "orderNo", "items", "deliveredOn"]);
     expect(order("licence_delivered")).toEqual(["customer", "product", "orderNo", "sentTo"]);

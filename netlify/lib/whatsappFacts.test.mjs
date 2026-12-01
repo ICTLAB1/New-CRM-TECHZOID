@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkRecordType, daysBetween, factsFor, nameOf } from "./whatsappFacts.mjs";
-import { buildParams } from "./whatsappTemplates.mjs";
+import { checkRecordType, daysBetween, factsFor, nameOf, RECORD_FOR } from "./whatsappFacts.mjs";
+import { buildParams, TEMPLATES, TEMPLATE_NAMES } from "./whatsappTemplates.mjs";
 
 const customer = { id: "c1", data: { company: "Acme Industries", contact: "Ravi Sharma", email: "ravi@acme.example" } };
 
@@ -199,5 +199,85 @@ describe("asking for the wrong kind of record", () => {
 
   it("refuses a template that does not exist", () => {
     expect(checkRecordType("made_up", "bill")).toMatch(/no WhatsApp template/);
+  });
+});
+
+/**
+ * EVERY DECLARED BLANK GETS A VALUE.
+ *
+ * buildParams walks the spec's param list and takes `facts[key]` for each
+ * one. A key the facts do not supply becomes an empty string, and Meta
+ * rejects a template parameter that is empty — so the whole message fails,
+ * for one missing fact, on a template that otherwise reads perfectly.
+ * Nothing else compares these two lists, and a renamed key breaks them
+ * silently.
+ *
+ * WHAT THIS DOES NOT CATCH, said plainly so nobody trusts it for more than
+ * it is worth: a spec declaring blanks that Meta's approved wording does
+ * not have. The review request was specced with a `company` blank the
+ * wording never had, and factsFor dutifully supplied a company name for
+ * it — the two sides agreed with each other and the pair was wrong. Only
+ * checkTemplate, which asks Meta for the real count, can see that, and it
+ * is what caught it: "the approved wording uses 1 blank and the CRM fills
+ * 2", on the preview, before a single message went out.
+ *
+ * AN EXTRA FACT IS HARMLESS, and in one place deliberate: the due and
+ * overdue payment reminders share a branch, so the due one is handed a
+ * daysOverdue it does not declare. buildParams never looks at it, and
+ * forcing the two branches apart to satisfy a neater assertion would be
+ * changing working code to suit a test.
+ */
+describe("the facts and the blanks they fill", () => {
+  /* ONE FIXTURE PER KIND OF RECORD, because they are genuinely different
+     rows. A quotation is a documents row whose facts live under `data`; a
+     bill is a flat payment_bills row with its own column names. Feeding a
+     document to a payment reminder would make this test fail on the
+     fixture rather than on the code — which is how a real assertion gets
+     quietly weakened until it passes. */
+  const doc = {
+    id: "r1", number: "TZ/26-27/0151", customer_id: "c1",
+    data: {
+      number: "TZ/26-27/0151", date: "2026-11-10", sentAt: "2026-11-12",
+      validUntil: "2026-11-22", validTill: "2026-11-22", deliveredOn: "2026-11-18",
+      grand: 141600, sentTo: "ravi@acme.example",
+      items: [{ desc: "Microsoft 365 E3", qty: 10 }],
+    },
+  };
+  const bill = {
+    id: "b1", customer_id: "c1", customer_name: "Acme Industries",
+    invoice_no: "TZ/26-27/0151", due_date: "2026-12-10",
+    amount: 141600, amount_paid: 0,
+  };
+  const subscription = {
+    id: "s1", customer_id: "c1",
+    /* `expiryDate` is the field a subscription actually carries — see
+       domain/subscriptions. Guessing "renewsOn" from the blank's name gave
+       a fixture that failed against correct code. */
+    data: { product: "Microsoft 365 E3", expiryDate: "2027-01-01" },
+  };
+  const RECORDS = { quote: doc, proforma: doc, order: doc, invoice: doc, bill, subscription, customer };
+
+  /* The extras a real caller passes in. Several templates name a figure
+     that only exists where the document is drawn — a proforma's total, the
+     day a reminder is being sent — so the record alone cannot fill them and
+     is not meant to. Supplying them is what a sender does; it is not a
+     fixture bent to make the assertion pass. */
+  const extra = {
+    amount: 141600, today: "2026-12-01", against: "TZ/26-27/0151",
+    sentTo: "ravi@acme.example", senderCompany: "TechZoid Technologies",
+  };
+
+  it("SUPPLIES EVERY BLANK THE TEMPLATE DECLARES", () => {
+    for (const name of TEMPLATE_NAMES) {
+      const declared = TEMPLATES[name].params.map((p) => p.key);
+      const facts = factsFor(name, { record: RECORDS[RECORD_FOR[name]] ?? doc, customer, extra });
+      const unfilled = declared.filter((k) => String(facts[k] ?? "").trim() === "" && !Array.isArray(facts[k]));
+      expect(unfilled, `${name} declares blanks nothing fills: ${unfilled.join(", ")}`).toEqual([]);
+    }
+  });
+
+  it("fills the review request with the name alone", () => {
+    /* The approved wording says "Hi {{1}}" and names TechZoid itself. */
+    expect(sent("customer_review_request", { record: doc, customer })).toEqual(["Ravi Sharma"]);
   });
 });

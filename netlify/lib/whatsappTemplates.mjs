@@ -329,11 +329,21 @@ export const TEMPLATES = {
      not exist, and nothing would arrive while the template list looked
      perfect in WhatsApp Manager.
 
-     TWO BLANKS, in this order: the person's name, then their company.
-     Meta fixes the count when it approves the wording, and checkTemplate
-     compares it against this list before anything is sent — so if the
-     approved template turns out to take a different number, the preview
-     says which and the send is refused rather than failing at Meta. */
+     ONE BLANK: the person's name, and nothing else.
+
+     It was written here as two — name, then company — and the guard caught
+     it before a single message went out. The preview came back "the
+     approved wording uses 1 blank and the CRM fills 2" and refused the
+     send. The approved wording names TechZoid in the sentence itself
+     rather than through a blank, so there is no second one to fill.
+
+     That is exactly what checkTemplate is for: Meta fixes the count when
+     it approves the wording, and this list is compared against it before
+     anything is sent. Without that comparison every send would have been
+     rejected at Meta's end, in a log nobody reads, while this list and the
+     template in WhatsApp Manager each looked perfectly reasonable on their
+     own. If the approved wording is ever edited to take the company back,
+     this list changes with it — not the other way round. */
   customer_review_request: {
     name: "customer_review_request",
     fresh: true,
@@ -342,7 +352,6 @@ export const TEMPLATES = {
     manual: true,
     params: [
       { key: "customer", label: "Customer name" },
-      { key: "company", label: "Company name" },
     ],
   },
 };

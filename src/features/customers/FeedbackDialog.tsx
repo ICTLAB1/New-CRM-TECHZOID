@@ -282,7 +282,7 @@ export function FeedbackDialog({
             ) : null}
             <Field
               label={many ? "Sample — the approved wording, as the first recipient receives it" : "The approved wording, as WhatsApp will send it"}
-              hint="Set by the template Meta approved. The CRM fills the name and the company; it cannot change the words."
+              hint="Set by the template Meta approved. The CRM fills in the customer's name; it cannot change the words."
             >
               <div className="mail-preview">
                 <div className="mail-preview-body">

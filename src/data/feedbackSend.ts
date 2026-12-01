@@ -66,7 +66,7 @@ const reason = (err: unknown): string => {
  *
  * THE BROWSER DOES NOT WRITE THIS MESSAGE. It names the template and the
  * customer; the server reads the record, checks that this customer agreed
- * to be contacted on WhatsApp, fills the two blanks from facts it reads
+ * to be contacted on WhatsApp, fills the blank from facts it reads
  * itself, and sends. Every word the customer sees is wording Meta approved
  * — see netlify/lib/whatsappSender.mjs. That is why there is no `html` or
  * `message` here to match the email path: there is nothing for this side
