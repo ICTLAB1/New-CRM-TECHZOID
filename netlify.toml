@@ -42,6 +42,12 @@
 [functions."website-pull"]
   schedule = "* * * * *"
 
+# Keeps the website's copy of every sent quotation current. The CRM makes and
+# sends quotations; the website mirrors them for its staff and for the customer
+# in their account. State-based, so a lost delivery is simply sent again.
+[functions."website-quotes-push"]
+  schedule = "* * * * *"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
