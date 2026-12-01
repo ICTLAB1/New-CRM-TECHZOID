@@ -26,6 +26,7 @@ import { stageOf } from "../pipeline/stages";
  */
 
 export type EventKind =
+  | "lead.new"
   | "customer.created"
   | "customer.assigned"
   | "customer.stage"
@@ -49,6 +50,10 @@ export interface EventSources {
   customers: readonly Customer[];
   quotations: readonly SalesDocument[];
 }
+
+/** The website files its leads under `web-<enquiry reference>` (see inboundMap). */
+const isWebsiteLead = (c: Pick<Customer, "id" | "stage">): boolean =>
+  c.id.startsWith("web-") && (c.stage ?? "lead") === "lead";
 
 const label = (c: Pick<Customer, "company" | "contact">): string =>
   (c.company ?? "").trim() || (c.contact ?? "").trim() || "a customer";
@@ -74,6 +79,22 @@ export function detectEvents(
 
   for (const c of next.customers) {
     const before = beforeCustomers.get(c.id);
+
+    if (!before && isWebsiteLead(c)) {
+      /* An enquiry that just landed on the website. Loud for everybody who can
+         see it — a lead answered in minutes is worth far more than one found at
+         the end of the day — which is why this is not the "owned by you" rule
+         that governs an ordinary new customer. */
+      const source = (c.source ?? "").trim();
+      events.push({
+        id: `lead.new:${c.id}`,
+        kind: "lead.new",
+        text: `New website lead — ${label(c)}${source && source !== "Website" ? ` · ${source}` : ""}`,
+        at: now,
+        loud: true,
+      });
+      continue;
+    }
 
     if (!before) {
       events.push({

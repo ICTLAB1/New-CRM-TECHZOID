@@ -21,6 +21,33 @@ describe("a first load", () => {
   });
 });
 
+describe("a lead from the website", () => {
+  const before = sources([c({ id: "existing" })], []);
+
+  it("interrupts, for everyone, and says where it came from", () => {
+    const events = at(before, sources([
+      c({ id: "existing" }),
+      c({ id: "web-ENQ-2026-ABC123", company: "Acme Pvt Ltd", stage: "lead", source: "Google Ads – IN | Search | Licensing" }),
+    ]));
+    expect(events).toHaveLength(1);
+    expect(events[0]!.kind).toBe("lead.new");
+    expect(events[0]!.text).toBe("New website lead — Acme Pvt Ltd · Google Ads – IN | Search | Licensing");
+    expect(events[0]!.loud).toBe(true);
+  });
+
+  it("does not repeat the source when it is only 'Website'", () => {
+    const events = at(before, sources([c({ id: "existing" }), c({ id: "web-ENQ-1", company: "Northline", source: "Website" })]));
+    expect(events[0]!.text).toBe("New website lead — Northline");
+  });
+
+  it("is not announced twice, or for a customer that merely arrived at a later stage", () => {
+    const lead = c({ id: "web-ENQ-1", company: "Northline", stage: "lead" });
+    expect(at(sources([c({ id: "existing" }), lead]), sources([c({ id: "existing" }), lead]))).toEqual([]);
+    const late = at(before, sources([c({ id: "existing" }), c({ id: "web-ENQ-2", company: "Orbit", stage: "won" })]));
+    expect(late[0]!.kind).toBe("customer.created");
+  });
+});
+
 describe("customers", () => {
   const before = sources([c({ id: "existing" })], []);
 
