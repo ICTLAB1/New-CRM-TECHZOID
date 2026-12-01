@@ -29,9 +29,15 @@ describe("the functions directory", () => {
     expect(existsSync(FUNCTIONS_DIR)).toBe(true);
   });
 
-  it("finds all forty handlers", () => {
+  it("finds all forty-three handlers", () => {
     const names = functionNames();
-    expect(names).toHaveLength(40);
+    expect(names).toHaveLength(43);
+    /* The website link: the address the website posts events to, the one it
+       asks for a customer's portal link, and the two the timer drives. */
+    expect(names).toContain("webhook-receive");
+    expect(names).toContain("portal-link");
+    expect(names).toContain("website-pull");
+    expect(names).toContain("website-quotes-push");
     /* One message per recipient, with the stored company profile attached. */
     expect(names).toContain("profile-send");
     /* WhatsApp: the address Meta calls, the one the browser calls, and the
@@ -79,6 +85,13 @@ describe("the functions directory", () => {
     expect(SCHEDULED["followups-run"]).toBe("0 0 4 * * *");
     expect(SCHEDULED["outreach-run"]).toBe("0 */2 * * * *");
     expect(SCHEDULED["indiamart-pull"]).toBe("0 */5 * * * *");
+    /* THE WEBSITE LINK RUNS EVERY MINUTE, at second zero. Netlify had
+       "* * * * *" for both; the same five fields here mean every SECOND,
+       which is sixty runs a minute against the website and the database.
+       Pinned explicitly rather than left to the six-field check above,
+       because that check passes for "* * * * * *" too. */
+    expect(SCHEDULED["website-pull"]).toBe("0 * * * * *");
+    expect(SCHEDULED["website-quotes-push"]).toBe("0 * * * * *");
   });
 });
 
@@ -152,9 +165,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(40);
+    expect(names).toHaveLength(43);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(40 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(43 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */

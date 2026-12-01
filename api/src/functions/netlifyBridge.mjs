@@ -88,6 +88,22 @@ export const SCHEDULED = {
      action. 04:30 UTC is 10:00 in India, which is what the business asked
      for: a reminder about money that lands at 03:12 reads as a machine. */
   "whatsapp-reminders-run": "0 30 4 * * *",
+
+  /* THE WEBSITE LINK, BOTH DIRECTIONS, EVERY MINUTE.
+     "0 * * * * *" — at second zero of every minute. Netlify's own schedule
+     for these was "* * * * *", five fields, and copying that across would
+     read as "every second" here, which is the exact trap the comment above
+     this table warns about. Sixty runs a minute against the website and
+     the database, costing money and achieving nothing.
+
+     A MINUTE IS THE POINT, not a default. The pull is the safety net under
+     the website's own push: an enquiry the push lost — a redeploy, a blip,
+     a secret rotated mid-day — is otherwise lost silently, and a lead
+     answered in minutes is worth far more than one found at the end of the
+     day. The push back is what makes a quotation visible in the customer's
+     account while they are still reading the email that announced it. */
+  "website-pull": "0 * * * * *",
+  "website-quotes-push": "0 * * * * *",
 };
 
 /** Every function file present, by name. */
