@@ -45,6 +45,18 @@ export const DEFAULT_TECHNOLOGY_PARTNERS = [
   asset(BRAND_ASSETS.acer, "Acer"),
   { label: "Dell" },
   { label: "Lenovo" },
+  { label: "Seagate" },
+  /* NAMES HERE DOES NOT MEAN NAMES EVERYWHERE. This strip is one thing;
+     the logo on an item row is another, and they are fed separately.
+     Autodesk draws its logo on an item row — the vendor's artwork is in
+     BRAND_ASSETS — while printing its name in this strip, which is a
+     deliberate difference nobody should have to deduce.
+
+     Dell, Lenovo and Seagate have no artwork anywhere: both places print
+     their names, which is a true statement about what this company sells.
+     Upload the vendor's own file in Settings → Document and both places
+     start drawing it, with no code change — see uploadedBrandLogos in
+     domain/documents/brandLogo.ts. */
   { label: "Autodesk" },
   { label: "Zoho" },
   { label: "Kaspersky" },

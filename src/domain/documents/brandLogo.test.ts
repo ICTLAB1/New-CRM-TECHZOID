@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRAND_ALIASES, brandKeyFor, brandLogoFor, normaliseBrand } from "./brandLogo";
+import { BRAND_ALIASES, brandKeyFor, brandLogoFor, normaliseBrand, uploadedBrandLogos } from "./brandLogo";
 import { BRAND_LOGOS, DOC_IMAGES } from "../../app/demoData";
 
 /**
@@ -163,5 +163,91 @@ describe("handing back the caller's own artwork", () => {
        fewer logos than the list knows about — the demo workspace does. */
     expect(brandLogoFor("Adobe Acrobat", { hp: { src: "hp.png" } })).toBeUndefined();
     expect(brandLogoFor("Lenovo", { hp: { src: "hp.png" } })).toBeUndefined();
+  });
+});
+
+/**
+ * BRANDS AN ADMIN ADDS, with no code change.
+ *
+ * This is the answer to "add Lenovo, Dell and Seagate": the artwork is a
+ * trademark and has to come from the vendor, but once somebody uploads it
+ * in Settings → Document the line should draw it. Nobody should need a
+ * developer and a deploy to sell a new brand.
+ */
+describe("brands uploaded in Settings", () => {
+  const uploaded = (label: string, over: Record<string, unknown> = {}) =>
+    uploadedBrandLogos([{ label, data: "data:image/png;base64,AAAA", w: 200, h: 80, ...over }]);
+
+  it("RESOLVES A BRAND THAT IS NOT IN THE BUILT-IN LIST", () => {
+    const logos = uploaded("Dell");
+    expect(brandLogoFor("Dell PowerEdge R760", logos)).toBeTruthy();
+    expect(brandLogoFor("Seagate IronWolf 8TB", uploaded("Seagate"))).toBeTruthy();
+    expect(brandLogoFor("Lenovo ThinkPad X1", uploaded("Lenovo"))).toBeTruthy();
+  });
+
+  it("matches a two-word brand as two words", () => {
+    const logos = uploaded("Quick Heal");
+    expect(brandLogoFor("Quick Heal Total Security", logos)).toBeTruthy();
+    expect(brandLogoFor("Quick fix", logos)).toBeUndefined();
+  });
+
+  it("STILL REFUSES A BRAND NAME BURIED IN ANOTHER WORD", () => {
+    /* The upload path must not be a way round the rule that keeps a logo
+       off a line that has nothing to do with that company. */
+    expect(brandLogoFor("Adelle Sans licence", uploaded("Dell"))).toBeUndefined();
+    expect(brandLogoFor("Seagateway", uploaded("Seagate"))).toBeUndefined();
+  });
+
+  it("SKIPS AN ENTRY WITH A NAME BUT NO ARTWORK", () => {
+    /* Most of the strip is names only, because a logo is a trademark and
+       goes in when the vendor supplies the file. Those lines print their
+       text, exactly as any unknown brand does. */
+    expect(uploadedBrandLogos([{ label: "Dell" }])).toEqual({});
+    expect(uploadedBrandLogos([{ label: "", data: "data:image/png;base64,AAAA" }])).toEqual({});
+  });
+
+  it("is not thrown by a settings value that is not a list", () => {
+    expect(uploadedBrandLogos(undefined)).toEqual({});
+    expect(uploadedBrandLogos("nonsense")).toEqual({});
+    expect(uploadedBrandLogos([null, 7, "x"])).toEqual({});
+  });
+
+  it("REPLACES A KNOWN BRAND'S ARTWORK when the label IS that brand", () => {
+    /* How an admin puts a newer HP logo on their documents: upload it
+       under any spelling the CRM already knows. */
+    expect(Object.keys(uploaded("Hewlett-Packard"))).toEqual(["hp"]);
+    expect(Object.keys(uploaded("HP"))).toEqual(["hp"]);
+  });
+
+  it("DOES NOT COLLAPSE A SUB-BRAND INTO THE BRAND IT NAMES", () => {
+    /* "Microsoft Surface" contains Microsoft but is not Microsoft.
+       Collapsing it would put the Surface logo on every Microsoft 365
+       line — a helpful upload breaking lines it was never about. Same for
+       "Cisco Partner", which is a badge, not the Cisco brand. */
+    expect(Object.keys(uploaded("Microsoft Surface"))).toEqual(["microsoft surface"]);
+    expect(Object.keys(uploaded("Cisco Partner"))).toEqual(["cisco partner"]);
+  });
+
+  it("LETS A MORE EXACT UPLOAD BEAT THE BUILT-IN BRAND", () => {
+    /* Uploading a Microsoft Surface logo must not make every Surface line
+       ambiguous and logo-less. The longer name accounts for more of the
+       cell, so it wins outright. */
+    const logos = { ...BRAND_LOGOS, ...uploaded("Microsoft Surface") };
+    expect(brandLogoFor("Microsoft Surface Pro 10", logos)).toEqual(
+      expect.objectContaining({ src: "data:image/png;base64,AAAA" }),
+    );
+    /* And a plain Microsoft line still gets Microsoft. */
+    expect(brandLogoFor("Microsoft 365 E3", logos)).toEqual(BRAND_LOGOS["microsoft"]);
+  });
+
+  it("still draws nothing when two brands tie", () => {
+    const logos = { ...BRAND_LOGOS, ...uploaded("Dell") };
+    expect(brandLogoFor("Dell and Acer bundle", logos)).toBeUndefined();
+  });
+
+  it("carries dimensions through for the PDF, and falls back rather than vanishing", () => {
+    /* jsPDF given a zero dimension draws nothing at all. */
+    expect(uploaded("Dell")["dell"]).toEqual({ src: "data:image/png;base64,AAAA", w: 200, h: 80 });
+    expect(uploaded("Dell", { w: 0, h: 0 })["dell"]).toMatchObject({ w: 100, h: 100 });
   });
 });

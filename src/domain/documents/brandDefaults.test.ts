@@ -28,7 +28,7 @@ describe("supplied partner assets", () => {
     // statement about what this company sells and prints perfectly well.
     const nameOnly = DEFAULT_TECHNOLOGY_PARTNERS.filter((a) => !("data" in a));
     expect(nameOnly.map((a) => a.label)).toEqual([
-      "Dell", "Lenovo", "Autodesk", "Zoho", "Kaspersky", "Quick Heal",
+      "Dell", "Lenovo", "Seagate", "Autodesk", "Zoho", "Kaspersky", "Quick Heal",
     ]);
     for (const a of nameOnly) {
       expect(a, a.label).not.toHaveProperty("data");

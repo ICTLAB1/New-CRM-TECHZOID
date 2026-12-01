@@ -29,6 +29,7 @@ import {
 } from "../../domain/documents/outcome";
 import { LostReasonModal } from "../pipeline/LostReasonModal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
+import { uploadedBrandLogos } from "../../domain/documents/brandLogo";
 import { cancelFollowUps } from "../../data/followups";
 import { customerLabel } from "../../domain/customers/customer";
 import { DEFAULT_PREFIX, buildDocNumber, fyLabel } from "../../domain/numbering/docNumber";
@@ -295,11 +296,31 @@ export function QuotationsScreen({
      real round trip below — see components/SaveFlow.tsx. */
   const [flow, setFlow] = useState<SaveFlowState>({ phase: "idle" });
 
+  /* BRAND ARTWORK AN ADMIN UPLOADED, folded in over the artwork that ships
+     with the build.
+
+     The strip at the foot of a document already let anybody add a brand
+     and upload the vendor's own logo, with no code change. Those uploads
+     never reached the ITEM ROWS, so a company that had added Dell's logo
+     still got "Dell" in words on every Dell line — and the only way to fix
+     that was a developer and a deploy, for artwork already sitting in
+     their settings.
+
+     Spread LAST, so settings beats the shipped seed: an admin who uploads
+     a newer HP logo has said what HP looks like on their documents, and a
+     build-time constant quietly winning over that is the bug. */
+  const uploaded = useMemo(() => uploadedBrandLogos(settings["brandingLogos"]), [settings]);
+  const logos = useMemo(() => ({ ...brandLogos, ...uploaded }), [brandLogos, uploaded]);
+  const images = useMemo(
+    () => ({ ...docImages, brands: { ...(docImages?.brands ?? {}), ...uploaded } }),
+    [docImages, uploaded],
+  );
+
   /* Through the editor's own model builder, so what the preview shows and
      what the editor showed cannot differ. */
   const previewSaved = (d: SalesDocument) => {
     const { totals, model } = documentModelFor(d, settings, docType);
-    previewPdf({ model, rows: totals.rows, images: docImages });
+    previewPdf({ model, rows: totals.rows, images });
   };
 
   const save = async (draft: SalesDocument) => {
@@ -549,8 +570,8 @@ export function QuotationsScreen({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={brandLogos}
-          docImages={docImages}
+          brandLogos={logos}
+          docImages={images}
           api={api}
           currentUser={currentUser}
           companyId={companyId}
