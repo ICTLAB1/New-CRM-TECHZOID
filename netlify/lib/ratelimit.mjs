@@ -36,6 +36,9 @@ export const LIMITS = {
   "domain-health": { limit: 60, windowSeconds: 3600 },
   "portal": { limit: 60, windowSeconds: 600 },
   "portal-respond": { limit: 10, windowSeconds: 600 },
+  /* The website asks on behalf of a customer who is signed in there. One click
+     is one request; this stops a loop, not a person. */
+  "portal-link": { limit: 120, windowSeconds: 3600 },
   /* Each one is a billed call to a government register. A salesperson
      checks a handful of GSTINs a day; a loop checks a thousand. */
   "verify-tax-id": { limit: 40, windowSeconds: 3600 },

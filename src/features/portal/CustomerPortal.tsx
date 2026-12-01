@@ -3,6 +3,7 @@ import { Button, Card, Chip, Empty, Field, Input, Textarea } from "../../compone
 import { computeDocument } from "../../domain/tax/compute";
 import { money } from "../../domain/currency/format";
 import { readPortalToken } from "../../domain/portal/token";
+import { accountQuotesUrl } from "../../domain/portal/accountLink";
 import type { LineItem } from "../../domain/tax/types";
 
 /**
@@ -473,6 +474,7 @@ function RespondCard({ doc, token, onAnswered }: { doc: PortalDocument; token: s
 /* ── chrome ─────────────────────────────────────────────────────────── */
 
 function Frame({ company, children }: { company?: PortalData["company"]; children: ReactNode }) {
+  const accountUrl = accountQuotesUrl(company?.website);
   return (
     <main className="public-form">
       <div className="public-panel">
@@ -484,6 +486,12 @@ function Frame({ company, children }: { company?: PortalData["company"]; childre
           </div>
         </header>
         {children}
+        {accountUrl ? (
+          <p className="muted" style={{ marginTop: 20, fontSize: 13 }}>
+            These quotations are also in your account on our website —{" "}
+            <a href={accountUrl} target="_blank" rel="noopener noreferrer">sign in to see them there</a>.
+          </p>
+        ) : null}
       </div>
     </main>
   );
