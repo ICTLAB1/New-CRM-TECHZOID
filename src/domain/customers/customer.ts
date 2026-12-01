@@ -73,6 +73,12 @@ export interface Customer {
   shipPhone?: string;
   segment?: string;
   source?: string;
+  /** The enquiry reference the website filed this lead under, when it came
+   *  from there. Written by netlify/lib/websiteApply.mjs; declared here so
+   *  the Customers search can match on it — pasting a reference from the
+   *  website admin is the obvious way to look a lead up, and it found
+   *  nothing until this was searchable. */
+  websiteReference?: string;
   stage?: StageId;
   value?: number | string;
   nextFollowUp?: string;
@@ -187,5 +193,23 @@ export function applyCountry(customer: Customer, country: string): Customer {
   };
 }
 
-/** Display name for a customer with nothing filled in yet. */
-export const customerLabel = (c: Customer): string => c.company?.trim() || "Untitled customer";
+/**
+ * Display name for a customer.
+ *
+ * FALLS BACK TO THE CONTACT before giving up, and that is not cosmetic. A
+ * lead arriving from the website often carries a person and no company —
+ * somebody filling in an enquiry form types their name. This used to show
+ * such a record as "Untitled customer" everywhere: the Customers table,
+ * the pipeline card, the won/lost dialogs.
+ *
+ * Meanwhile the new-lead popup has always said `company || contact`, so a
+ * website enquiry announced itself as "New website lead — Pratik Kumar"
+ * and then sat in the table as "Untitled customer". The first real test
+ * enquiry was reported as a lead that arrived and could not be found; it
+ * was there all along, under a name nobody was looking for.
+ *
+ * The two now agree, which is the point — see `label` in
+ * domain/notifications/events.ts.
+ */
+export const customerLabel = (c: Customer): string =>
+  c.company?.trim() || c.contact?.trim() || "Untitled customer";

@@ -316,3 +316,56 @@ describe("asking for the review on WhatsApp instead", () => {
     expect(within(dialog).getByText("9333333333")).toBeTruthy();
   });
 });
+
+/**
+ * FINDING A LEAD THAT HAS JUST ARRIVED.
+ *
+ * A website enquiry announced itself with a "New website lead" popup and
+ * then could not be found in the table. Nothing was wrong with the sync —
+ * the popup is computed in the browser from the same list the table draws,
+ * so the record was already there. Three things between it and the eye,
+ * each of which is tested below.
+ */
+describe("a website lead in the Customers list", () => {
+  const lead = (over: Partial<Customer> = {}): Customer => customer({
+    id: "web-ENQ-2026-ABC123", company: "", contact: "Pratik Kumar",
+    email: "", stage: "lead", source: "Google Ads - IN | Search | Licensing",
+    createdAt: Date.now(), ...over,
+  });
+
+  it("IS NAMED AFTER THE PERSON WHEN THERE IS NO COMPANY", async () => {
+    /* The popup said "New website lead — Pratik Kumar" while the table said
+       "Untitled customer", so the name somebody was scanning for was not
+       on screen anywhere. */
+    show([lead()]);
+    expect(await screen.findByRole("button", { name: "Pratik Kumar" })).toBeTruthy();
+    expect(screen.queryByText("Untitled customer")).toBeNull();
+  });
+
+  it("SORTS THE NEWEST FIRST, so an arrival is at the top and not in the middle", async () => {
+    /* The list had no order at all; rows came back in whatever order the
+       database returned them. */
+    show([
+      customer({ id: "old-1", company: "Ancient Traders", createdAt: 1_000 }),
+      customer({ id: "old-2", company: "Older Still", createdAt: 2_000 }),
+      lead({ createdAt: 9_999_999_999_999 }),
+    ]);
+    const rows = await screen.findAllByRole("button", { name: /Pratik Kumar|Ancient Traders|Older Still/ });
+    expect(rows[0]!.textContent).toBe("Pratik Kumar");
+  });
+
+  it("IS FOUND BY ITS WEBSITE REFERENCE, which is what you have to hand", async () => {
+    /* The search read only the fields a person types, so pasting the
+       reference from the website admin matched nothing. */
+    show([customer({ id: "c9", company: "Someone Else" }), lead()]);
+    await screen.findByRole("button", { name: "Pratik Kumar" });
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: "ENQ-2026-ABC123" } });
+    expect(screen.getByRole("button", { name: "Pratik Kumar" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Someone Else" })).toBeNull();
+  });
+
+  it("still prefers the company name when there is one", async () => {
+    show([lead({ company: "Bagrrys India Pvt Ltd" })]);
+    expect(await screen.findByRole("button", { name: "Bagrrys India Pvt Ltd" })).toBeTruthy();
+  });
+});

@@ -222,14 +222,35 @@ export function CustomersScreen({
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return customers.filter((c) => {
+    const matches = customers.filter((c) => {
       if (stageFilter !== "all" && (c.stage ?? "lead") !== stageFilter) return false;
       if (owner !== "all" && c.ownerId !== owner) return false;
       if (feedbackFilter === "never" && lastRequest(requests, c.id)) return false;
       if (feedbackFilter === "recent" && !askedRecently(requests, c.id)) return false;
       if (!q) return true;
-      return [c.company, c.contact, c.email, c.gstin, c.city].some((v) => (v ?? "").toLowerCase().includes(q));
+      /* THE ID AND THE WEBSITE REFERENCE ARE SEARCHABLE. A lead from the
+         website is filed under `web-<reference>`, and the obvious way to
+         look one up is to paste that reference from the website admin —
+         which matched nothing at all until it was added here, because the
+         search only read the fields a person types. */
+      return [c.company, c.contact, c.email, c.gstin, c.city, c.id, c.websiteReference]
+        .some((v) => (v ?? "").toLowerCase().includes(q));
     });
+
+    /* NEWEST FIRST. This list had no order at all: rows appeared in
+       whatever order the database returned them, so a record that had just
+       arrived was somewhere in the middle of a few hundred. That is how a
+       website lead can announce itself with a popup and then be impossible
+       to find — it was never at the top, because there was no top.
+
+       Sorted by when the record was created rather than when it last
+       changed, so editing an old customer does not throw it to the front
+       and push the new arrivals down. Anything without a timestamp sorts
+       last rather than to an arbitrary place. */
+    return matches
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => (Number(b.c.createdAt) || 0) - (Number(a.c.createdAt) || 0) || a.i - b.i)
+      .map((x) => x.c);
   }, [customers, query, stageFilter, owner, feedbackFilter, requests]);
 
   /** Commit a save, cascading ownership if the owner changed. */
