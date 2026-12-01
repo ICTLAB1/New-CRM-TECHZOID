@@ -34,6 +34,14 @@
 [functions."outreach-run"]
   schedule = "*/2 * * * *"
 
+# Asks the website for new enquiries every minute. The website also pushes each
+# one the moment it lands; this is what makes sure none is missed when a push
+# fails. Declared here as well as described in the function file, for the same
+# reason as the others: a schedule that silently is not scheduled looks exactly
+# like a website with nothing new.
+[functions."website-pull"]
+  schedule = "* * * * *"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
