@@ -23,3 +23,26 @@ alter table public.website_sync_state enable row level security;
 drop policy if exists "website_sync_state_select_privileged" on public.website_sync_state;
 create policy "website_sync_state_select_privileged" on public.website_sync_state for select
   using (public.is_privileged());
+
+/* ── WHO MAY TOUCH THIS TABLE ─────────────────────────────────────────
+ *
+ * SERVICE ROLE ONLY. The bootstrap carries
+ *   alter default privileges in schema public grant all on tables to
+ *   anon, authenticated, service_role
+ * so a new table arrives with INSERT, UPDATE and DELETE already granted to
+ * every signed-in user and to anonymous callers. Row-level security does
+ * block them — a command with no policy is denied — but that leaves one
+ * mistake between a stranger and the pull's cursor:
+ * disable RLS for a moment, or add a permissive policy, and the grants are
+ * already open. Privileges are checked before policies, so revoking is the
+ * outer lock and RLS the inner one.
+ *
+ * THE SELECT POLICY BELOW IS NOW UNREACHABLE and is kept deliberately.
+ * `authenticated` has no table privilege at all, so an Admin reading this
+ * table gets "permission denied" rather than rows — which means Settings
+ * cannot show how the link is doing. If that display is wanted, the policy
+ * is already correct and the whole change is one line:
+ *   grant select on public.website_sync_state to authenticated;
+ */
+revoke all on public.website_sync_state from anon;
+revoke all on public.website_sync_state from authenticated;

@@ -16,3 +16,16 @@ tsconfig.tsbuildinfo
 migration-*/
 crm-migration-*/
 supabase/azure/*.raw
+
+# `npm run typecheck` is `tsc -b --noEmit false`, which EMITS a .js beside
+# every .ts and .tsx it compiles — 449 files across src/ and scripts/. They
+# are build output that happens to land in the source tree, and a `git add
+# -A` after a typecheck sweeps all of them into the commit. That happened
+# once; the commit was 468 files instead of 19.
+#
+# Scoped to the two directories tsc emits into, and to .js alone, because
+# both were measured rather than assumed: the repository tracks no .js file
+# at all, so nothing real is hidden, and .d.ts is deliberately NOT listed —
+# src/types/v1-reference.d.ts is hand-written.
+src/**/*.js
+scripts/**/*.js
