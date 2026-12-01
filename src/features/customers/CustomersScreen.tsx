@@ -17,6 +17,7 @@ import { cascadeReassign, type Workspace } from "../../domain/customers/cascade"
 import { ReassignDialog } from "./ReassignDialog";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { loadFeedbackRequests } from "../../data/feedback";
+import { previewWhatsApp, sendWhatsApp } from "../../data/whatsapp";
 import { sendFeedbackRequests } from "../../data/feedbackSend";
 import { agoLabel, askedRecently, lastRequest, type FeedbackRequest } from "../../domain/feedback/history";
 import { DEFAULT_TEMPLATE, type FeedbackTemplate } from "../../domain/feedback/template";
@@ -174,6 +175,7 @@ export function CustomersScreen({
 
   const sendFeedback = async (
     recipients: { customerId: string; to: string; cc?: string; product: string }[],
+    channel: "email" | "whatsapp" = "email",
   ) => {
     if (!api || !companyId) return;
     setSendingFeedback(true);
@@ -190,8 +192,10 @@ export function CustomersScreen({
           sentBy: currentUser.id,
           replyTo: currentUser.email,
           template: feedbackTemplate,
+          sendWhatsApp: (t) => sendWhatsApp(t),
         },
         (done, total) => setFeedbackProgress({ done, total }),
+        channel,
       );
 
       const failed = outcomes.filter((o) => !o.ok);
@@ -596,7 +600,8 @@ export function CustomersScreen({
         checkingMailbox={mailbox === undefined}
         sending={sendingFeedback}
         progress={feedbackProgress}
-        onSend={(r) => { void sendFeedback(r); }}
+        onSend={(r, channel) => { void sendFeedback(r, channel); }}
+        previewWhatsApp={companyId ? (customerId) => previewWhatsApp({ companyId, template: "customer_review_request", customerId }) : undefined}
         onConnectMailbox={onConnectMailbox}
         onClose={() => { if (!sendingFeedback) setAsking([]); }}
       />

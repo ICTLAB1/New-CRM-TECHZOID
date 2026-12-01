@@ -8,7 +8,7 @@ const NOW = new Date("2026-11-30T10:00:00Z");
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
 
 const req = (over: Partial<FeedbackRequest>): FeedbackRequest => ({
-  id: "r", customerId: "c1", contactEmail: "someone@example.invalid",
+  id: "r", customerId: "c1", sentTo: "someone@example.invalid", channel: "email",
   sentBy: "u1", sentAt: daysAgo(10), status: "sent", ...over,
 });
 

@@ -9,10 +9,19 @@
 
 export type FeedbackStatus = "sending" | "sent" | "failed";
 
+export type FeedbackChannel = "email" | "whatsapp";
+
 export interface FeedbackRequest {
   id: string;
   customerId: string;
-  contactEmail: string;
+  /** The address or number it went to. Named for what it holds rather
+   *  than for email, which is all it could hold when 066 created it. */
+  sentTo: string;
+  /** Which route. Recorded so a screen can say which; never so the
+   *  ninety-day guard can be dodged — a customer emailed on Monday and
+   *  messaged on Tuesday has been asked twice, and that the two arrived
+   *  by different routes is our business, not theirs. */
+  channel: FeedbackChannel;
   sentBy: string;
   /** ISO timestamp. */
   sentAt: string;

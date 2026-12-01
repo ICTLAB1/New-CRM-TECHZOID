@@ -242,6 +242,20 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
         renewsOn: text(d.expiryDate),
       };
 
+    case "customer_review_request":
+      return {
+        /* nameOf is contact-first, falling back to the company — the same
+           order every other template here uses, so "Hi {{1}}" reads the
+           way the rest of the CRM's messages do. */
+        customer: customerName,
+        /* AND THE SECOND BLANK IS NEVER EMPTY. Meta rejects a template
+           parameter that is blank, failing the whole message, and a
+           customer record with a contact but no company name is ordinary
+           rather than exceptional. Repeating the name is a worse sentence
+           than it could be and a far better outcome than nothing arriving. */
+        company: text(customer?.data?.company) || text(customer?.customer_name) || customerName,
+      };
+
     default:
       return {};
   }

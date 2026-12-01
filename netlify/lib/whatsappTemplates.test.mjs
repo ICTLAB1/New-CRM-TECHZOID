@@ -187,7 +187,48 @@ describe("the templates, as a set", () => {
       "company_profile",
       "order_delivered", "licence_delivered",
       "payment_due_reminder", "payment_overdue_reminder", "payment_received", "renewal_reminder",
+      /* The review request, added last and deliberately at the end: it is
+         the only template here that no automatic job may fire. */
+      "customer_review_request",
     ]);
+  });
+
+  /* THE NAME THAT GOES ON THE WIRE, pinned for every template.
+     metaName is DERIVED, not written: a template without `fresh: true` is
+     asked for as `<key>_v2`, because those twelve were resubmitted to Meta
+     under new names. Nothing tested that derivation, and getting it wrong
+     is the quietest failure this file can produce — Meta answers "no such
+     template", the send fails, and the template list in WhatsApp Manager
+     looks perfect, because the template it shows is the one we never
+     asked for.
+
+     So this is a table, not a rule: each line says what Meta is actually
+     asked for. Changing a `fresh` flag has to change a line here, which is
+     the argument being had on purpose rather than by accident. */
+  it("asks Meta for the name Meta actually has", () => {
+    const wire = Object.fromEntries(
+      TEMPLATE_NAMES.map((n) => [n, [TEMPLATES[n].metaName, TEMPLATES[n].legacyName]]),
+    );
+    expect(wire).toEqual({
+      /* Resubmitted as _v2, with the original kept to fall back to. */
+      quotation_sent: ["quotation_sent_v2", "quotation_sent"],
+      quotation_followup: ["quotation_followup_v2", "quotation_followup"],
+      order_delivered: ["order_delivered_v2", "order_delivered"],
+      licence_delivered: ["licence_delivered_v2", "licence_delivered"],
+      payment_due_reminder: ["payment_due_reminder_v2", "payment_due_reminder"],
+      payment_overdue_reminder: ["payment_overdue_reminder_v2", "payment_overdue_reminder"],
+      payment_received: ["payment_received_v2", "payment_received"],
+      renewal_reminder: ["renewal_reminder_v2", "renewal_reminder"],
+      /* Created once, under their own names: no _v2 exists to prefer and
+         no older name to fall back to. */
+      proforma_sent: ["proforma_sent", ""],
+      proforma_followup: ["proforma_followup", ""],
+      proforma_advance_reminder: ["proforma_advance_reminder", ""],
+      company_profile: ["company_profile", ""],
+      /* The review request is approved in this account under exactly this
+         name. `customer_review_request_v2` does not exist. */
+      customer_review_request: ["customer_review_request", ""],
+    });
   });
 
   it("has the parameter order the business wrote down", () => {
@@ -197,6 +238,12 @@ describe("the templates, as a set", () => {
     expect(order("proforma_sent")).toEqual(["customer", "proformaNo", "amount", "validTill"]);
     expect(order("proforma_followup")).toEqual(["customer", "proformaNo", "product", "sharedOn"]);
     expect(order("proforma_advance_reminder")).toEqual(["customer", "proformaNo", "amount", "sharedOn"]);
+    /* TWO BLANKS, NAME THEN COMPANY, which is how the approved wording in
+       this WhatsApp account is written. Meta fixes the count at approval;
+       checkTemplate compares this list against it and refuses the send
+       rather than letting Meta reject the message, so if the approved
+       template ever changes shape the preview says so. */
+    expect(order("customer_review_request")).toEqual(["customer", "company"]);
     expect(order("company_profile")).toEqual(["customer", "senderCompany"]);
     expect(order("order_delivered")).toEqual(["customer", "orderNo", "items", "deliveredOn"]);
     expect(order("licence_delivered")).toEqual(["customer", "product", "orderNo", "sentTo"]);

@@ -78,7 +78,12 @@ describe("the name each message is sent as at Meta", () => {
     /* Renaming these would turn every company's switches off and orphan
        every message ever logged. */
     expect(Object.keys(WHATSAPP_LABELS).sort()).toEqual([
-      "company_profile", "licence_delivered", "order_delivered", "payment_due_reminder",
+      "company_profile",
+      /* Added for the review request. Unlike every other name here it is
+         MANUAL ONLY — no daily job may fire it — because asking a customer
+         for a favour is a judgement about that customer, not a schedule. */
+      "customer_review_request",
+      "licence_delivered", "order_delivered", "payment_due_reminder",
       "payment_overdue_reminder", "payment_received", "proforma_advance_reminder",
       "proforma_followup", "proforma_sent", "quotation_followup",
       "quotation_sent", "renewal_reminder",

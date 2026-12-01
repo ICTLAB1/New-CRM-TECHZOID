@@ -1,5 +1,9 @@
 -- Proof for 066_feedback_requests.sql. Raises on anything untrue.
 --
+-- Reads `sent_to`, which 067 renamed from `contact_email` once a request
+-- could also go by WhatsApp. Proofs are run against the schema as it ends
+-- up, not as each migration left it.
+--
 -- Run on a throwaway copy of the schema, never on the live database: it
 -- writes a fixture.
 --
@@ -85,7 +89,7 @@ begin
   set local role authenticated;
 
   insert into public.feedback_requests
-    (id, company_id, customer_id, contact_email, sent_by, product, status)
+    (id, company_id, customer_id, sent_to, sent_by, product, status)
   values
     ('fbreq-1', 'f0000000-0000-0000-0000-0000000000c1', 'cust-1',
      'someone@example.invalid', 'f0000000-0000-0000-0000-00000000fb01',
@@ -103,7 +107,7 @@ begin
   blocked := false;
   begin
     insert into public.feedback_requests
-      (id, company_id, customer_id, contact_email, sent_by, status)
+      (id, company_id, customer_id, sent_to, sent_by, status)
     values
       ('fbreq-forged', 'f0000000-0000-0000-0000-0000000000c1', 'cust-1',
        'someone@example.invalid', 'f0000000-0000-0000-0000-00000000fb02', 'sent');

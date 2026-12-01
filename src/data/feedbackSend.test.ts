@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { sendFeedbackRequest, sendFeedbackRequests, type SendDeps } from "./feedbackSend";
+import { sendFeedbackOnWhatsApp, sendFeedbackRequest, sendFeedbackRequests, type SendDeps } from "./feedbackSend";
 import { DEFAULT_TEMPLATE } from "../domain/feedback/template";
 
 /* Invented addresses throughout. */
@@ -110,5 +110,61 @@ describe("sending to several", () => {
     const seen: string[] = [];
     await sendFeedbackRequests([who(), who({ customerId: "c2" })], d, (done, total) => seen.push(`${done}/${total}`));
     expect(seen).toEqual(["1/2", "2/2"]);
+  });
+});
+
+describe("sending it on WhatsApp instead", () => {
+  it("NAMES THE TEMPLATE AND THE CUSTOMER, AND COMPOSES NOTHING", async () => {
+    /* The wording is Meta's and the facts are the server's. A browser that
+       could compose this message could send a customer an invented one. */
+    const sentWa: unknown[] = [];
+    const claimed: unknown[] = [];
+    const { d } = deps();
+    const out = await sendFeedbackOnWhatsApp(who({ to: "+919990000000" }), {
+      ...d,
+      claim: vi.fn(async (c) => { claimed.push(c); }),
+      sendWhatsApp: vi.fn(async (t) => { sentWa.push(t); }),
+    } as never);
+
+    expect(out.ok).toBe(true);
+    expect(sentWa).toEqual([{ companyId: "co1", template: "customer_review_request", customerId: "c1" }]);
+    /* Logged as WhatsApp, against the number, so the ninety-day rule and
+       the screen both know which route it took. */
+    expect(claimed[0]).toMatchObject({ channel: "whatsapp", sentTo: "+919990000000" });
+  });
+
+  it("REPORTS THE SERVER'S REFUSAL rather than swallowing it", async () => {
+    /* No consent, no number, a template Meta has not approved — all of
+       these come back as an error from the one door that checks them. */
+    const { d } = deps();
+    const out = await sendFeedbackOnWhatsApp(who(), {
+      ...d,
+      sendWhatsApp: vi.fn(async () => { throw new Error("This customer has not agreed to WhatsApp."); }),
+    } as never);
+    expect(out.ok).toBe(false);
+    expect(out.error).toBe("This customer has not agreed to WhatsApp.");
+  });
+
+  it("marks it failed so a refusal does not count against the ninety days", async () => {
+    const settled: unknown[] = [];
+    const { d } = deps();
+    await sendFeedbackOnWhatsApp(who(), {
+      ...d,
+      settle: vi.fn(async (id, status, error) => { settled.push({ id, status, error }); }),
+      sendWhatsApp: vi.fn(async () => { throw new Error("no consent"); }),
+    } as never);
+    expect(settled).toEqual([{ id: "fb-fixed", status: "failed", error: "no consent" }]);
+  });
+
+  it("sends one message per customer in a bulk WhatsApp send", async () => {
+    const sentWa: { customerId: string }[] = [];
+    const { d } = deps();
+    await sendFeedbackRequests(
+      [who(), who({ customerId: "c2" })],
+      { ...d, sendWhatsApp: vi.fn(async (t: { customerId: string }) => { sentWa.push(t); }) } as never,
+      undefined,
+      "whatsapp",
+    );
+    expect(sentWa.map((t) => t.customerId)).toEqual(["c1", "c2"]);
   });
 });

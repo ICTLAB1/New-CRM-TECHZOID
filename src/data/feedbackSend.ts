@@ -61,6 +61,68 @@ const reason = (err: unknown): string => {
   return String(m ?? err ?? "").trim() || "The message could not be sent.";
 };
 
+/**
+ * The same request, over WhatsApp.
+ *
+ * THE BROWSER DOES NOT WRITE THIS MESSAGE. It names the template and the
+ * customer; the server reads the record, checks that this customer agreed
+ * to be contacted on WhatsApp, fills the two blanks from facts it reads
+ * itself, and sends. Every word the customer sees is wording Meta approved
+ * — see netlify/lib/whatsappSender.mjs. That is why there is no `html` or
+ * `message` here to match the email path: there is nothing for this side
+ * to compose.
+ *
+ * CONSENT IS NOT CHECKED HERE EITHER, and must not be: the server refuses
+ * a customer who never ticked the box, and a second opinion in the browser
+ * would be a second place to get it wrong. The dialog shows the refusal it
+ * gets back rather than predicting one.
+ *
+ * THE ROW IS STILL CLAIMED FIRST, for the same reason as email: a message
+ * that went with no record is a customer who gets asked again next month.
+ */
+export async function sendFeedbackOnWhatsApp(
+  who: FeedbackRecipient,
+  deps: SendDeps & { sendWhatsApp: (t: { companyId: string; template: string; customerId: string }) => Promise<unknown> },
+): Promise<SendOutcome> {
+  const claim = deps.claim ?? claimFeedbackRequest;
+  const id = (deps.newId ?? defaultId)();
+  const settleRaw = deps.settle ?? settleFeedbackRequest;
+  const settle = async (rid: string, status: "sent" | "failed", error?: string) => {
+    try { await settleRaw(rid, status, error); } catch (err) {
+      console.error("feedback request status could not be updated:", err);
+    }
+  };
+
+  try {
+    await claim({
+      id,
+      companyId: deps.companyId,
+      customerId: who.customerId,
+      sentTo: who.to,
+      channel: "whatsapp",
+      sentBy: deps.sentBy,
+      product: who.product,
+    });
+  } catch (err) {
+    return { customerId: who.customerId, to: who.to, ok: false, error: reason(err) };
+  }
+
+  try {
+    await deps.sendWhatsApp({
+      companyId: deps.companyId,
+      template: "customer_review_request",
+      customerId: who.customerId,
+    });
+  } catch (err) {
+    const error = reason(err);
+    await settle(id, "failed", error);
+    return { customerId: who.customerId, to: who.to, ok: false, error };
+  }
+
+  await settle(id, "sent");
+  return { customerId: who.customerId, to: who.to, ok: true };
+}
+
 /** Send to one customer. Never throws: the outcome is the answer. */
 export async function sendFeedbackRequest(
   who: FeedbackRecipient,
@@ -87,7 +149,8 @@ export async function sendFeedbackRequest(
       id,
       companyId: deps.companyId,
       customerId: who.customerId,
-      contactEmail: who.to,
+      sentTo: who.to,
+      channel: "email",
       sentBy: deps.sentBy,
       product: who.product,
     });
@@ -135,12 +198,17 @@ export async function sendFeedbackRequest(
  */
 export async function sendFeedbackRequests(
   recipients: readonly FeedbackRecipient[],
-  deps: SendDeps,
+  deps: SendDeps & { sendWhatsApp?: (t: { companyId: string; template: string; customerId: string }) => Promise<unknown> },
   onProgress?: (done: number, total: number) => void,
+  channel: "email" | "whatsapp" = "email",
 ): Promise<SendOutcome[]> {
   const out: SendOutcome[] = [];
   for (const who of recipients) {
-    out.push(await sendFeedbackRequest(who, deps));
+    out.push(
+      channel === "whatsapp" && deps.sendWhatsApp
+        ? await sendFeedbackOnWhatsApp(who, deps as never)
+        : await sendFeedbackRequest(who, deps),
+    );
     onProgress?.(out.length, recipients.length);
   }
   return out;

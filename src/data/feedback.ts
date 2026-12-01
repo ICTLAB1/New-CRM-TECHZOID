@@ -1,5 +1,5 @@
 import { getDb } from "./backend";
-import type { FeedbackRequest, FeedbackStatus } from "../domain/feedback/history";
+import type { FeedbackChannel, FeedbackRequest, FeedbackStatus } from "../domain/feedback/history";
 
 /**
  * Reading and writing the record of who has been asked for a review.
@@ -25,7 +25,8 @@ const TABLE = "feedback_requests";
 interface Row {
   id: string;
   customer_id: string;
-  contact_email: string;
+  sent_to: string;
+  channel: string;
   sent_by: string;
   sent_at: string;
   product: string | null;
@@ -36,7 +37,8 @@ interface Row {
 const toRequest = (r: Row): FeedbackRequest => ({
   id: String(r.id),
   customerId: String(r.customer_id),
-  contactEmail: String(r.contact_email ?? ""),
+  sentTo: String(r.sent_to ?? ""),
+  channel: (r.channel === "whatsapp" ? "whatsapp" : "email") as FeedbackChannel,
   sentBy: String(r.sent_by ?? ""),
   sentAt: String(r.sent_at ?? ""),
   product: String(r.product ?? ""),
@@ -62,7 +64,7 @@ const toRequest = (r: Row): FeedbackRequest => ({
  */
 export async function loadFeedbackRequests(companyId?: string | null): Promise<FeedbackRequest[]> {
   try {
-    const q = getDb().from(TABLE).select("id, customer_id, contact_email, sent_by, sent_at, product, status, error");
+    const q = getDb().from(TABLE).select("id, customer_id, sent_to, channel, sent_by, sent_at, product, status, error");
     const { data, error } = await (companyId ? q.eq("company_id", companyId) : q);
     if (error) throw error;
     return ((data as Row[] | null) ?? []).map(toRequest);
@@ -78,7 +80,8 @@ export async function claimFeedbackRequest(input: {
   id: string;
   companyId: string;
   customerId: string;
-  contactEmail: string;
+  sentTo: string;
+  channel: FeedbackChannel;
   sentBy: string;
   product: string;
 }): Promise<void> {
@@ -86,7 +89,8 @@ export async function claimFeedbackRequest(input: {
     id: input.id,
     company_id: input.companyId,
     customer_id: input.customerId,
-    contact_email: input.contactEmail,
+    sent_to: input.sentTo,
+    channel: input.channel,
     sent_by: input.sentBy,
     product: input.product,
     status: "sending",

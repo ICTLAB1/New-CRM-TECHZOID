@@ -313,6 +313,38 @@ export const TEMPLATES = {
       { key: "renewsOn", label: "Renewal date", kind: "date" },
     ],
   },
+
+  /* ── asking for a review ────────────────────────────────────────────
+     MANUAL ONLY, AND DELIBERATELY SO. Every other template here can be
+     fired by the daily job; this one cannot and must not. A review is a
+     favour asked of somebody who already paid us, and the judgement of
+     whether this particular customer is in the mood to be asked is the
+     salesperson's, not a cron schedule's. The ninety-day history in
+     feedback_requests is the second guard behind that one.
+
+     `fresh: true` is load-bearing: the loop below names a non-fresh
+     template `<key>_v2` in Meta, and the template approved in this WhatsApp
+     account is called customer_review_request exactly. Without this flag
+     every send would ask Meta for customer_review_request_v2, which does
+     not exist, and nothing would arrive while the template list looked
+     perfect in WhatsApp Manager.
+
+     TWO BLANKS, in this order: the person's name, then their company.
+     Meta fixes the count when it approves the wording, and checkTemplate
+     compares it against this list before anything is sent — so if the
+     approved template turns out to take a different number, the preview
+     says which and the send is refused rather than failing at Meta. */
+  customer_review_request: {
+    name: "customer_review_request",
+    fresh: true,
+    label: "Review request",
+    when: "A salesperson asks a customer for a Google or Trustpilot review",
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "company", label: "Company name" },
+    ],
+  },
 };
 
 /** Every template name, in the order the settings screen lists them. */

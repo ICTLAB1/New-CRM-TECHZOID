@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal } from "../../components/Modal";
-import { Button, Field, Input } from "../../components/primitives";
+import { Button, Field, Input, Tabs } from "../../components/primitives";
+import type { WhatsAppPreview } from "../../data/whatsapp";
 import type { Customer } from "../../domain/customers/customer";
 import {
   DEFAULT_PRODUCT, DEFAULT_TEMPLATE, productFor, renderFeedbackEmail,
@@ -44,14 +45,20 @@ export interface FeedbackDialogProps {
   sending?: boolean;
   /** How far through a bulk send, for the progress line. */
   progress?: { done: number; total: number } | null;
-  onSend: (recipients: { customerId: string; to: string; cc?: string; product: string }[]) => void;
+  onSend: (
+    recipients: { customerId: string; to: string; cc?: string; product: string }[],
+    channel: "email" | "whatsapp",
+  ) => void;
+  /** Ask the server what the WhatsApp message would say, and whether it
+   *  may be sent at all. Absent where WhatsApp is not configured. */
+  previewWhatsApp?: (customerId: string) => Promise<WhatsAppPreview>;
   onConnectMailbox?: () => void;
   onClose: () => void;
 }
 
 export function FeedbackDialog({
   open, customers, requests, documents = [], template = DEFAULT_TEMPLATE,
-  mailbox, checkingMailbox, sending, progress, onSend, onConnectMailbox, onClose,
+  mailbox, checkingMailbox, sending, progress, onSend, onConnectMailbox, onClose, previewWhatsApp,
 }: FeedbackDialogProps) {
   const many = customers.length > 1;
   const one = customers[0];
@@ -63,12 +70,17 @@ export function FeedbackDialog({
      choice to include them in a bulk send. Both reset per opening. */
   const [acknowledged, setAcknowledged] = useState(false);
   const [includeRecent, setIncludeRecent] = useState(false);
+  const [channel, setChannel] = useState<"email" | "whatsapp">("email");
+  /* What the server says the WhatsApp message would be, for the sample
+     recipient. undefined while it is being asked. */
+  const [waPreview, setWaPreview] = useState<WhatsAppPreview | null | undefined>(undefined);
 
   useEffect(() => {
     if (!open) return;
     setAcknowledged(false);
     setIncludeRecent(false);
     setCc("");
+    setChannel("email");
     setTo(String(one?.email ?? "").trim());
     setProduct(one ? productFor(one.id, documents) || DEFAULT_PRODUCT : DEFAULT_PRODUCT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,17 +93,61 @@ export function FeedbackDialog({
     [customers, requests, includeRecent],
   );
 
-  /* Who would actually be written to, with an address. A customer with no
-     email cannot be asked, and saying so here beats a failure per row. */
+  /* Who could actually be reached, WHICH DEPENDS ON THE CHANNEL. An email
+     needs an email address; a WhatsApp message needs a number, and the
+     number is `whatsappPhone` or, when that is empty, `phone` — the same
+     two fields in the same order that the server reads (whatsappNumberOf
+     in netlify/lib/whatsappConsent.mjs).
+
+     Filtering a WhatsApp send by email address — which this did, because
+     email was the only channel when it was written — dropped every
+     customer who is on WhatsApp but has no email on file, and then told
+     the sender those customers "have no email address and cannot be
+     asked". For a reseller whose smaller trade customers are reachable on
+     WhatsApp and nowhere else, that is most of the reason to have the
+     channel at all.
+
+     CONSENT IS STILL NOT JUDGED HERE, and must not be. Having a number is
+     not permission to use it — the tick is, and only the server reads it.
+     This answers the narrower question of whether there is anywhere to
+     send, so the sender is not handed a list that is wrong on its face.
+     Refusals come back per row from the server, which is the only side
+     that can give them. */
+  const addressOf = useCallback(
+    (c: Customer) => (channel === "whatsapp"
+      ? (String(c.whatsappPhone ?? "").trim() || String(c.phone ?? "").trim())
+      : String(c.email ?? "").trim()),
+    [channel],
+  );
+
   const bulkRecipients = useMemo(
     () => bulk.send
       .map((id) => customers.find((c) => c.id === id))
       .filter((c): c is Customer => !!c)
-      .map((c) => ({ customer: c, to: String(c.email ?? "").trim() })),
-    [bulk.send, customers],
+      .map((c) => ({ customer: c, to: addressOf(c) })),
+    [bulk.send, customers, addressOf],
   );
   const bulkSendable = bulkRecipients.filter((r) => r.to);
-  const bulkNoEmail = bulkRecipients.filter((r) => !r.to);
+  const bulkUnreachable = bulkRecipients.filter((r) => !r.to);
+
+  /* THE WORDING COMES FROM META, NOT FROM HERE. A WhatsApp template is
+     approved text with numbered blanks; this side knows its name and
+     nothing else. Asking the server means the preview shows the sentence
+     the customer will actually read, and shows the refusal — no consent,
+     no number, blanks that do not match the approved count — in the same
+     place and before anybody presses Send. */
+  const sampleId = many ? customers.find((c) => bulk.send.includes(c.id))?.id : one?.id;
+  useEffect(() => {
+    if (!open || channel !== "whatsapp" || !previewWhatsApp || !sampleId) { setWaPreview(undefined); return; }
+    let live = true;
+    setWaPreview(undefined);
+    previewWhatsApp(sampleId)
+      .then((result) => { if (live) setWaPreview(result); })
+      .catch(() => { if (live) setWaPreview(null); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, channel, sampleId]);
+
 
   /* The preview. Built by the renderer that builds the message, from the
      same inputs, so the two cannot drift. For a bulk send it is the first
@@ -110,10 +166,21 @@ export function FeedbackDialog({
 
   if (!open || !one) return null;
 
-  const noMailbox = !checkingMailbox && !mailbox;
+  const onWhatsApp = channel === "whatsapp";
+  /* Only the email path needs a mailbox; WhatsApp goes from the company's
+     own number on the server. */
+  const noMailbox = !onWhatsApp && !checkingMailbox && !mailbox;
+  /* The server's own reason, shown verbatim rather than guessed at. */
+  const waBlocked = onWhatsApp
+    ? (waPreview === null
+        ? "WhatsApp could not be reached to check this message."
+        : waPreview?.blocked || waPreview?.wordingProblem || "")
+    : "";
   const blockedByRecent = !!recent && !acknowledged;
-  const nothingToSend = many ? bulkSendable.length === 0 : !to.trim();
-  const canSend = !noMailbox && !sending && !blockedByRecent && !nothingToSend;
+
+  const canSend = !noMailbox && !waBlocked && !sending && !blockedByRecent
+    && !(onWhatsApp && waPreview === undefined)
+    && !(many ? bulkSendable.length === 0 : (onWhatsApp ? !sampleId : !to.trim()));
 
   const send = () => {
     if (!canSend) return;
@@ -123,9 +190,19 @@ export function FeedbackDialog({
         to: r.to,
         cc: cc.trim() || undefined,
         product: productFor(r.customer.id, documents) || DEFAULT_PRODUCT,
-      })));
+      })), channel);
     } else {
-      onSend([{ customerId: one.id, to: to.trim(), cc: cc.trim() || undefined, product: product.trim() || DEFAULT_PRODUCT }]);
+      onSend(
+        [{
+          customerId: one.id,
+          /* On WhatsApp the number is the server's to know; what is
+             recorded is what it reports back. */
+          to: onWhatsApp ? String(waPreview?.to ?? "") : to.trim(),
+          cc: onWhatsApp ? undefined : (cc.trim() || undefined),
+          product: product.trim() || DEFAULT_PRODUCT,
+        }],
+        channel,
+      );
     }
   };
 
@@ -182,6 +259,45 @@ export function FeedbackDialog({
           </div>
         ) : null}
 
+        {/* THE CHOICE, AND IT IS NOT A PREFERENCE. Email goes from this
+            person's own Microsoft mailbox and says whatever the template
+            in Settings says; WhatsApp goes from the company's number and
+            says only what Meta has approved. They are different messages
+            with different rules, so the dialog shows which one is being
+            sent rather than hiding it behind a setting. */}
+        {previewWhatsApp ? (
+          <Tabs
+            tabs={[{ id: "email", label: "Email" }, { id: "whatsapp", label: "WhatsApp" }]}
+            active={channel}
+            onChange={(id) => setChannel(id)}
+          />
+        ) : null}
+
+        {onWhatsApp ? (
+          <>
+            {waBlocked ? (
+              <div className="notice notice-warn" role="status">
+                <strong>This cannot be sent on WhatsApp.</strong> {waBlocked}
+              </div>
+            ) : null}
+            <Field
+              label={many ? "Sample — the approved wording, as the first recipient receives it" : "The approved wording, as WhatsApp will send it"}
+              hint="Set by the template Meta approved. The CRM fills the name and the company; it cannot change the words."
+            >
+              <div className="mail-preview">
+                <div className="mail-preview-body">
+                  {waPreview === undefined
+                    ? "Asking WhatsApp what this message says…"
+                    : (waPreview?.body || waPreview?.values?.join(" · ") || "The wording could not be read from WhatsApp.")}
+                </div>
+              </div>
+            </Field>
+            {waPreview?.to ? (
+              <p className="field-hint" style={{ marginTop: 0 }}>Sending to {waPreview.to}.</p>
+            ) : null}
+          </>
+        ) : null}
+
         {many ? (
           <>
             {bulk.skipped.length > 0 ? (
@@ -200,14 +316,27 @@ export function FeedbackDialog({
               </div>
             ) : null}
 
-            {bulkNoEmail.length > 0 ? (
+            {/* NAMES THE THING THAT IS ACTUALLY MISSING. On the WhatsApp
+                tab these customers have no number, not no email address,
+                and telling a sender to go and find an email for somebody
+                they are about to message on WhatsApp sends them to fix the
+                wrong field. */}
+            {bulkUnreachable.length > 0 ? (
               <div className="notice notice-warn" role="status">
-                <strong>{bulkNoEmail.length} have no email address</strong> and cannot be asked:{" "}
-                {bulkNoEmail.map((r) => r.customer.company).filter(Boolean).join(", ")}
+                <strong>
+                  {bulkUnreachable.length} have no {onWhatsApp ? "phone number" : "email address"}
+                </strong>{" "}
+                and cannot be asked:{" "}
+                {bulkUnreachable.map((r) => r.customer.company).filter(Boolean).join(", ")}
               </div>
             ) : null}
 
-            <Field label={`Recipients (${bulkSendable.length})`} hint="One separate email each — nobody is put in the same To or Cc as another customer.">
+            <Field
+              label={`Recipients (${bulkSendable.length})`}
+              hint={onWhatsApp
+                ? "One message each, from the company's WhatsApp number. Anyone who has not agreed to WhatsApp updates is refused by WhatsApp itself and reported back."
+                : "One separate email each — nobody is put in the same To or Cc as another customer."}
+            >
               <div className="scroll" style={{ maxHeight: 150 }}>
                 <ul className="plain-list">
                   {bulkSendable.map((r) => (
@@ -220,7 +349,7 @@ export function FeedbackDialog({
               </div>
             </Field>
           </>
-        ) : (
+        ) : onWhatsApp ? null : (
           <>
             <Field label="To" hint="The contact on this customer's record. Change it to write to somebody else there.">
               <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
@@ -231,16 +360,20 @@ export function FeedbackDialog({
           </>
         )}
 
-        <Field label="Cc" hint="Optional. Added to every message in this send.">
-          <Input type="email" value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Cc" />
-        </Field>
+        {onWhatsApp ? null : (
+          <>
+            <Field label="Cc" hint="Optional. Added to every message in this send.">
+              <Input type="email" value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Cc" />
+            </Field>
 
-        <Field label={many ? "Sample — this is what the first recipient receives" : "This is the email that will be sent"}>
-          <div className="mail-preview">
-            <div className="mail-preview-subject"><strong>Subject:</strong> {preview.subject}</div>
-            <div className="mail-preview-body">{preview.text}</div>
-          </div>
-        </Field>
+            <Field label={many ? "Sample — this is what the first recipient receives" : "This is the email that will be sent"}>
+              <div className="mail-preview">
+                <div className="mail-preview-subject"><strong>Subject:</strong> {preview.subject}</div>
+                <div className="mail-preview-body">{preview.text}</div>
+              </div>
+            </Field>
+          </>
+        )}
       </div>
     </Modal>
   );
