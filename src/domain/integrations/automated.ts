@@ -32,6 +32,8 @@ export type AutomatedKind =
   | "follow-up"
   /** A payment reminder from the tracker's schedule. */
   | "payment-reminder"
+  /** A renewal reminder, 60/30/7 days before a subscription expires. */
+  | "renewal-reminder"
   /** The acknowledgement sent when a payment is recorded. */
   | "payment-receipt"
   /** Anything that goes to our own people rather than a customer. */
@@ -47,6 +49,15 @@ export const AUTOMATED_NOTICE: Record<AutomatedKind, string> = {
     "This reminder was sent automatically by %s, and our records may not have caught up with a "
     + "payment made in the last day or two. If you have already paid, reply with the payment "
     + "reference and we will match it — replies to this email reach a person.",
+  /* WHY THIS ONE EXCUSES ITSELF TWO WAYS. A renewal notice can be wrong in
+     two directions the CRM cannot see: the customer may have renewed
+     through somebody else, or may have decided to drop the product. Both
+     make an automatic "your licences expire soon" read as a supplier who is
+     not paying attention, and the reply is the only way we find out. */
+  "renewal-reminder":
+    "This reminder was sent automatically by %s because these licences are approaching their "
+    + "renewal date — nobody typed it today. If you have already renewed, or have decided not "
+    + "to renew, reply to this email and a person will read it.",
   "payment-receipt":
     "This acknowledgement was sent automatically by %s when your payment was recorded. "
     + "Nothing is needed from you. Replies to this email reach a person.",

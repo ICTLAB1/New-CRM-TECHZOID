@@ -1,7 +1,10 @@
 import { daysBetween } from "./whatsappFacts.mjs";
 
 /**
- * Which of the four time-based messages is due today.
+ * Which of the time-based messages is due today.
+ *
+ * Renewals are not among them any more — see the note where
+ * renewalDueToday used to be, below.
  *
  * ALL OF THEM ARE "EXACTLY ON THE DAY" RULES, not "on or after". A rule
  * that fires on or after would send a reminder every single day until the
@@ -37,8 +40,12 @@ export function paymentOverdueToday(dueDate, today) {
   return (days - 1) % 7 === 0;
 }
 
-/** Thirty days before the subscription runs out. */
-export const renewalDueToday = (expiryDate, today) => daysBetween(expiryDate, today) === -30;
+/* RENEWALS ARE NOT DECIDED HERE. `renewalDueToday` lived here and fired
+   once, thirty days out, on WhatsApp only. It is replaced by
+   renewalSchedule.mjs, which answers all three steps — 60, 30 and 7 — for
+   both channels at once. Nothing is re-exported from here on purpose: two
+   places answering "is a renewal due today" is how the email and the
+   WhatsApp message start disagreeing. */
 
 /** Three days after the quotation was sent, with no answer. */
 export const followUpDueToday = (sentOn, today) => daysBetween(sentOn, today) === 3;

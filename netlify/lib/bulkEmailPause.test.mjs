@@ -25,6 +25,11 @@ const NOT_BULK = [
   "outreach-run.mjs",
   "followups-run.mjs",
   "payment-reminders-run.mjs",
+  /* NOT BULK, by the line stated above — volume per send. A renewal
+     reminder is one customer, one licence, no attachment, and the steps
+     are "exactly on the day", so a handful a morning. It also carries the
+     account owner's digest, which goes to one of our own staff. */
+  "renewal-reminders-run.mjs",
 ];
 
 describe("the pause on automated email", () => {

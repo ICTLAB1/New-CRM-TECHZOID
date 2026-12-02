@@ -303,8 +303,8 @@ export const TEMPLATES = {
   },
   renewal_reminder: {
     name: "renewal_reminder",
-    label: "Renewal in 30 days",
-    when: "Thirty days before a subscription renews",
+    label: "Renewal reminder",
+    when: "60, 30 and 7 days before a subscription renews",
     auto: "renewalReminder",
     manual: true,
     params: [

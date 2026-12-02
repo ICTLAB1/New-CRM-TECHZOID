@@ -84,10 +84,17 @@ export const SCHEDULED = {
   /* Five minutes is IndiaMART's floor, not a preference: closer together
      earns 429, and more than five in a minute disables the key for fifteen. */
   "indiamart-pull": "0 */5 * * * *",
-  /* The four WhatsApp messages that go out on a date rather than on an
+  /* The WhatsApp messages that go out on a date rather than on an
      action. 04:30 UTC is 10:00 in India, which is what the business asked
      for: a reminder about money that lands at 03:12 reads as a machine. */
   "whatsapp-reminders-run": "0 30 4 * * *",
+  /* Renewal reminders, 60/30/7 days before a licence's term ends: the
+     customer's email and WhatsApp and the account owner's note, from one
+     job. 04:40 UTC is 10:10 in India — ten minutes after the WhatsApp
+     chases, so the two never contend for the same mailbox or the same
+     WhatsApp rate limit, and a salesperson's renewal digest arrives after
+     the money chases rather than in the middle of them. */
+  "renewal-reminders-run": "0 40 4 * * *",
 
   /* THE WEBSITE LINK, BOTH DIRECTIONS, EVERY MINUTE.
      "0 * * * * *" — at second zero of every minute. Netlify's own schedule

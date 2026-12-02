@@ -29,9 +29,9 @@ describe("the functions directory", () => {
     expect(existsSync(FUNCTIONS_DIR)).toBe(true);
   });
 
-  it("finds all forty-three handlers", () => {
+  it("finds all forty-four handlers", () => {
     const names = functionNames();
-    expect(names).toHaveLength(43);
+    expect(names).toHaveLength(44);
     /* The website link: the address the website posts events to, the one it
        asks for a customer's portal link, and the two the timer drives. */
     expect(names).toContain("webhook-receive");
@@ -46,6 +46,9 @@ describe("the functions directory", () => {
     expect(names).toContain("whatsapp-notify");
     expect(names).toContain("whatsapp-profile-send");
     expect(names).toContain("whatsapp-reminders-run");
+    /* Renewals, 60/30/7 days out: one job for the customer's email, the
+       customer's WhatsApp and the account owner's note. */
+    expect(names).toContain("renewal-reminders-run");
     expect(names).toContain("submit-lead");
     expect(names).toContain("portal");
     /* The customer's own download of the document they were sent. */
@@ -165,9 +168,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(43);
+    expect(names).toHaveLength(44);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(43 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(44 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */

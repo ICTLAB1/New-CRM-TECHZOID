@@ -5,6 +5,7 @@ import { BankAccountsPanel } from "./BankAccountsPanel";
 import { SignaturePanel } from "./SignaturePanel";
 import { FeedbackTemplatePanel } from "./FeedbackTemplatePanel";
 import { WhatsAppPanel } from "./WhatsAppPanel";
+import { RenewalRemindersPanel } from "./RenewalRemindersPanel";
 import type { IntegrationsApi } from "../../integrations/api";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
@@ -48,7 +49,7 @@ export interface SettingsScreenProps {
   companyId?: string | null;
 }
 
-type Tab = "company" | "document" | "numbering" | "terms" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "feedback";
+type Tab = "company" | "document" | "numbering" | "terms" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback";
 
 const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -73,6 +74,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
           { id: "terms", label: "Default terms" },
           { id: "followups", label: "Follow-ups" },
           { id: "whatsapp", label: "WhatsApp" },
+          { id: "renewals", label: "Renewal reminders" },
           { id: "feedback", label: "Review request" },
           { id: "incentives", label: "Incentives" },
           { id: "fields", label: "Custom fields" },
@@ -92,6 +94,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
         {tab === "terms" ? <TermsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "followups" ? <FollowUpPanel settings={settings} canEdit={canEdit} api={api} onChange={onChange} /> : null}
         {tab === "whatsapp" ? <WhatsAppPanel settings={settings} canEdit={canEdit} companyId={companyId ?? null} onChange={onChange} /> : null}
+        {tab === "renewals" ? <RenewalRemindersPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "feedback" ? <FeedbackTemplatePanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "incentives" ? <IncentivesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "fields" ? <FieldsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}

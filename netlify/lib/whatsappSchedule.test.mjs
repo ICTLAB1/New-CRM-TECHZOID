@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   awaitingAnswer, daysOverdue, followUpDueToday, paymentDueToday, paymentOverdueToday,
-  remindersAllowed, renewalDueToday, stillOwed, todayInIndia,
+  remindersAllowed, stillOwed, todayInIndia,
 } from "./whatsappSchedule.mjs";
 
 /**
@@ -69,17 +69,9 @@ describe("payment overdue", () => {
   });
 });
 
-describe("a renewal in thirty days", () => {
-  it("fires thirty days before, and on no other day", () => {
-    expect(renewalDueToday("2026-12-15", "2026-11-15")).toBe(true);
-    expect(renewalDueToday("2026-12-15", "2026-11-14")).toBe(false);
-    expect(renewalDueToday("2026-12-15", "2026-11-16")).toBe(false);
-  });
-
-  it("does not fire for something that has already expired", () => {
-    expect(renewalDueToday("2026-01-01", "2026-11-15")).toBe(false);
-  });
-});
+/* A RENEWAL IS NO LONGER DECIDED HERE. The three steps — 60, 30 and 7 days
+   — are tested in renewalSchedule.test.mjs, which also proves that each
+   fires on its day and on no other. */
 
 describe("chasing a quotation", () => {
   it("fires three days after it was sent", () => {

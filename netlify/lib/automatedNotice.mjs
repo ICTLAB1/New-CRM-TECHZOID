@@ -21,6 +21,10 @@ export const AUTOMATED_NOTICE = {
     "This reminder was sent automatically by %s, and our records may not have caught up with a "
     + "payment made in the last day or two. If you have already paid, reply with the payment "
     + "reference and we will match it — replies to this email reach a person.",
+  "renewal-reminder":
+    "This reminder was sent automatically by %s because these licences are approaching their "
+    + "renewal date — nobody typed it today. If you have already renewed, or have decided not "
+    + "to renew, reply to this email and a person will read it.",
   "payment-receipt":
     "This acknowledgement was sent automatically by %s when your payment was recorded. "
     + "Nothing is needed from you. Replies to this email reach a person.",

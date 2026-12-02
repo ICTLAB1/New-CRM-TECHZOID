@@ -2,11 +2,17 @@ import { adminClient } from "../lib/auth.mjs";
 import { sendMessage } from "../lib/whatsappSender.mjs";
 import {
   awaitingAnswer, daysOverdue, followUpDueToday, paymentDueToday, paymentOverdueToday,
-  remindersAllowed, renewalDueToday, stillOwed, todayInIndia,
+  remindersAllowed, stillOwed, todayInIndia,
 } from "../lib/whatsappSchedule.mjs";
 
 /**
- * The four WhatsApp messages that go out on a date rather than on an action.
+ * The WhatsApp messages that go out on a date rather than on an action.
+ *
+ * RENEWALS ARE NOT HERE ANY MORE. They moved to renewal-reminders-run.mjs,
+ * which owns both channels at 60, 30 and 7 days: the customer's email, the
+ * customer's WhatsApp and the account owner's note now come from one
+ * decision about what is due, so the three cannot disagree. This job keeps
+ * the quotation, proforma and payment chases.
  *
  * Runs once a day at 10:00 in India — see SCHEDULED in
  * api/src/functions/netlifyBridge.mjs, where the time is set in UTC. Ten in
@@ -54,7 +60,6 @@ export async function handler() {
     await chaseQuotations(admin, company.id, today, tally);
     await chaseProformas(admin, company.id, today, tally);
     await chasePayments(admin, company.id, today, tally);
-    await chaseRenewals(admin, company.id, today, tally);
   }
 
   console.log("whatsapp reminders:", JSON.stringify(tally));
@@ -159,32 +164,6 @@ async function chasePayments(admin, companyId, today, tally) {
         extra: { today, daysOverdue: daysOverdue(due, today) },
       });
     }
-  }
-}
-
-/* ── a subscription coming up for renewal ────────────────────────────── */
-
-async function chaseRenewals(admin, companyId, today, tally) {
-  const { data: subs, error } = await admin
-    .from("subscriptions").select("id, customer_id, data").eq("company_id", companyId);
-  if (error) {
-    console.error("whatsapp reminders: subscriptions unreadable —", error.message);
-    return;
-  }
-
-  for (const sub of subs ?? []) {
-    if (tally.sent >= MAX_PER_RUN) return;
-    const d = sub.data ?? {};
-    /* A perpetual licence has no renewal, whatever date is sitting on the
-       row — see src/domain/subscriptions/expiry.ts for why both fields can
-       say so. */
-    if (d.type === "Perpetual" || d.status === "Perpetual License") continue;
-    if (!renewalDueToday(String(d.expiryDate ?? "").slice(0, 10), today)) continue;
-
-    await attempt(admin, tally, {
-      companyId, template: "renewal_reminder", recordType: "subscription", recordId: sub.id,
-      customerId: sub.customer_id, trigger: "daily:renewal", extra: { today },
-    });
   }
 }
 

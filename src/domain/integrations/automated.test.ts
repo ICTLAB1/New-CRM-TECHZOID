@@ -11,7 +11,16 @@ import {
  * reminders — and the two must say exactly the same thing.
  */
 
-const KINDS: AutomatedKind[] = ["follow-up", "payment-reminder", "payment-receipt", "internal"];
+/* DERIVED, NOT LISTED. This was a hand-written list, which meant a new kind
+   of automatic message could be added and skip every check below — the one
+   thing this file exists to prevent. Reading the keys makes each new kind
+   prove the same things the four originals do. */
+const KINDS = Object.keys(AUTOMATED_NOTICE) as AutomatedKind[];
+
+/* The ones that go to a CUSTOMER, and so must say a person is reachable.
+   "internal" is excluded on purpose: it goes to our own staff, who do not
+   need telling they may reply to their own CRM. */
+const CUSTOMER_FACING = KINDS.filter((k) => k !== "internal");
 
 describe("the automatic-message line", () => {
   it("names the company, so it does not read as a stranger's machine", () => {
@@ -35,7 +44,7 @@ describe("the automatic-message line", () => {
       expect(line.toLowerCase(), kind).not.toContain("noreply");
     }
     /* What it must say instead: that there is somebody on the other end. */
-    for (const kind of ["follow-up", "payment-reminder", "payment-receipt"] as const) {
+    for (const kind of CUSTOMER_FACING) {
       expect(automatedNotice(kind, "TechZoid").toLowerCase(), kind).toContain("person");
     }
   });

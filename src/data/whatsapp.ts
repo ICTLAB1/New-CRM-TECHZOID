@@ -329,7 +329,7 @@ export const WHATSAPP_LABELS: Record<string, string> = {
   payment_due_reminder: "Payment due in 3 days",
   payment_overdue_reminder: "Payment overdue",
   payment_received: "Payment received",
-  renewal_reminder: "Renewal in 30 days",
+  renewal_reminder: "Renewal reminder",
   customer_review_request: "Review request",
 };
 

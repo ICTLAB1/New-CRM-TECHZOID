@@ -234,5 +234,5 @@ const FALLBACK_ROWS: WhatsAppTemplateStatus[] = [
   { name: "payment_due_reminder", label: "Payment due in 3 days", when: "Three days before an invoice falls due", autoKey: "paymentDue", blanks: 4, approved: false, problem: "" },
   { name: "payment_overdue_reminder", label: "Payment overdue", when: "The day after the due date, then every seven days", autoKey: "paymentOverdue", blanks: 5, approved: false, problem: "" },
   { name: "payment_received", label: "Payment received", when: "A payment is recorded", autoKey: "paymentReceived", blanks: 3, approved: false, problem: "" },
-  { name: "renewal_reminder", label: "Renewal in 30 days", when: "Thirty days before a subscription renews", autoKey: "renewalReminder", blanks: 3, approved: false, problem: "" },
+  { name: "renewal_reminder", label: "Renewal reminder", when: "60, 30 and 7 days before a subscription renews", autoKey: "renewalReminder", blanks: 3, approved: false, problem: "" },
 ];
