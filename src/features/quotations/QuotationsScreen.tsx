@@ -28,6 +28,7 @@ import {
   OUTCOME_LABEL, outcomesFor, stageAfterOutcome, statusAfterOutcome, wonValueFor, type Outcome,
 } from "../../domain/documents/outcome";
 import { LostReasonModal } from "../pipeline/LostReasonModal";
+import { cancelledNote, mergeBlockers, mergeQuotations } from "../../domain/documents/merge";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { uploadedBrandLogos } from "../../domain/documents/brandLogo";
 import { cancelFollowUps } from "../../data/followups";
@@ -133,6 +134,46 @@ export function QuotationsScreen({
   /* "We already have the invoice" — the third answer to a win, and the
      commonest one for a reseller whose billing is done in Tally. */
   const [uploadingFor, setUploadingFor] = useState<SalesDocument | null>(null);
+  /* Ticked rows, for merging. Quotations only: a proforma or an invoice is
+     a demand for money against a number somebody may already have paid
+     against, and consolidating those is an accounting decision, not a
+     tidy-up. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const canPick = docType === "quotation";
+  const pickedDocs = useMemo(
+    () => documents.filter((d) => picked.has(d.id)),
+    [documents, picked],
+  );
+
+  /**
+   * Several quotations into one draft.
+   *
+   * THE ORIGINALS ARE CANCELLED, and that is the point rather than tidiness:
+   * two live quotations beside a merged third means the customer can accept
+   * whichever suits them, and all three are offers. Each keeps its number
+   * and gains a note saying where it went.
+   */
+  const mergePicked = async () => {
+    const why = mergeBlockers(pickedDocs);
+    if (why.length) { toast(why[0]!, "bad"); return; }
+
+    const allocated = await allocateNumber(mergeQuotations(pickedDocs, settings as DocSettings, TODAY()));
+    if (!allocated) return;
+    const { doc: merged, seq } = allocated;
+
+    const note = cancelledNote(merged.number);
+    const sourceIds = new Set(pickedDocs.map((d) => d.id));
+    onChange(
+      [merged, ...documents.map((d) => (sourceIds.has(d.id)
+        ? { ...d, status: "Cancelled", notes: [d.notes?.trim(), note].filter(Boolean).join("\n"), updatedAt: Date.now() }
+        : d))],
+      settings,
+    );
+    noteSequence(seq);
+    setPicked(new Set());
+    toast(`Merged ${pickedDocs.length} quotations into ${merged.number}. The originals are cancelled.`, "good");
+    setEditing(merged);
+  };
   const saving = useRef(false);
 
   /* The document editor fills the screen, so Back has to mean "close it"
@@ -600,7 +641,21 @@ export function QuotationsScreen({
       <PageHead
         title={isPo ? "Purchase orders" : isInvoice ? "Tax invoices" : docType === "proforma" ? "Proforma invoices" : "Quotations"}
         sub={`${documents.length} document${documents.length === 1 ? "" : "s"} this financial year.`}
-        actions={<Button tone="primary" onClick={create}>New {label.toLowerCase()}</Button>}
+        actions={
+          <>
+            {/* APPEARS ONLY WITH SOMETHING TICKED, and says how many, so
+                nobody presses it wondering what it will take. The reasons a
+                set cannot be merged are in the toast rather than in a
+                disabled button: "why is this greyed out" is a worse
+                question than being told the currencies differ. */}
+            {picked.size > 0 ? (
+              <Button tone="default" onClick={() => void mergePicked()}>
+                Merge {picked.size} quotation{picked.size === 1 ? "" : "s"}
+              </Button>
+            ) : null}
+            <Button tone="primary" onClick={create}>New {label.toLowerCase()}</Button>
+          </>
+        }
       />
 
       {/* Quotations only. A purchase order is raised against a supplier's
@@ -681,6 +736,16 @@ export function QuotationsScreen({
               <thead>
                 <tr>
                   <th style={{ width: 4 }} />
+                  {canPick ? (
+                    <th style={{ width: 28 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select every quotation shown"
+                        checked={shown.length > 0 && shown.every((d) => picked.has(d.id))}
+                        onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((d) => d.id)) : new Set())}
+                      />
+                    </th>
+                  ) : null}
                   <th>Number</th>
                   <th>{isPo ? "Supplier" : "Customer"}</th>
                   <th>Date</th>
@@ -706,6 +771,20 @@ export function QuotationsScreen({
                       className={stale ? "needs-warn" : undefined}
                     >
                       <td className="edge-cell" />
+                      {canPick ? (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${d.number}`}
+                            checked={picked.has(d.id)}
+                            onChange={(e) => setPicked((cur) => {
+                              const next = new Set(cur);
+                              if (e.target.checked) next.add(d.id); else next.delete(d.id);
+                              return next;
+                            })}
+                          />
+                        </td>
+                      ) : null}
                       <td data-head className="mono strong">
                         <button type="button" className="row-open" onClick={() => setEditing(d)}>{d.number}</button>
                       </td>
