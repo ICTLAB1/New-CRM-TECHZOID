@@ -35,6 +35,52 @@ interface WhatsAppSettings {
   alertEmail?: string;
 }
 
+type MetaState = "checking" | "unreachable" | "answered";
+
+/**
+ * What to say under a template's name about where it stands at Meta.
+ *
+ * ── THE SENTENCE THIS REPLACES ───────────────────────────────────────
+ *
+ * It read "Neither {metaName} nor {legacyName} is ready at Meta" whenever
+ * neither was approved — and it was WRONG TWICE over when Meta could not be
+ * reached at all.
+ *
+ *   IT ASSERTED SOMETHING NOBODY HAD CHECKED. A failed connection is not an
+ *   unapproved template. Telling somebody their message is not ready at
+ *   Meta, when the truth is that Meta was never asked, sends them into the
+ *   WhatsApp Manager hunting for a problem that may not exist.
+ *
+ *   AND IT PRINTED TWO EMPTY GAPS. The rows shown while Meta is unreachable
+ *   carry no names — the `_v2` name is derived on the server — so the
+ *   sentence rendered as "Neither  nor  is ready at Meta.", which reads as
+ *   a broken screen and undermines everything else on it.
+ *
+ * So the three states are now distinct, and a name is never printed as an
+ * empty <code> box.
+ */
+function templateNote(t: WhatsAppTemplateStatus, state: MetaState) {
+  if (state === "checking") return <>Asking Meta what it holds for this message…</>;
+  if (state === "unreachable") {
+    /* SHORT, because it repeats on every row. The Connection card above
+       says once, at length, that the check failed; what this line has to do
+       is stop the row ASSERTING that the message is not ready. */
+    return <>Not known — Meta could not be reached.</>;
+  }
+  if (t.approved) {
+    return <>Sending as <code>{t.metaName}</code>{t.carriesPdf ? ", with the quotation PDF attached" : ""}.</>;
+  }
+  if (t.legacyApproved) {
+    return <><code>{t.metaName}</code> is not approved yet — sending <code>{t.legacyName}</code> for now{t.carriesPdf ? ", without the PDF" : ""}.</>;
+  }
+  /* Meta answered and has neither. Name them when they are known, because
+     that is what somebody types into the WhatsApp Manager to find them. */
+  if (t.metaName || t.legacyName) {
+    return <>Neither <code>{t.metaName || t.name}</code> nor <code>{t.legacyName || t.name}</code> is ready at Meta.</>;
+  }
+  return <>Meta does not have this message approved under either name.</>;
+}
+
 export function WhatsAppPanel({
   settings, canEdit, companyId, onChange,
 }: {
@@ -68,6 +114,11 @@ export function WhatsAppPanel({
   const toggle = (key: string, on: boolean) => {
     save({ auto: { ...auto, [key]: on } });
   };
+
+  /* WHAT WE ACTUALLY KNOW about Meta, which is not the same as what Meta
+     holds. Separating "still asking" from "could not ask" from "asked and
+     this is the answer" is the whole point — see templateNote. */
+  const metaState: MetaState = checking ? "checking" : status ? "answered" : "unreachable";
 
   const webhookUrl = fnUrl("whatsapp-webhook");
   const anyOn = Object.values(auto).some((v) => v === true);
@@ -157,13 +208,7 @@ export function WhatsAppPanel({
                           that name as soon as Meta has it, falling back to
                           the old one until then — with nothing for anybody
                           to switch over. This line is how that is visible. */}
-                      <div className="field-hint">
-                        {t.approved
-                          ? <>Sending as <code>{t.metaName}</code>{t.carriesPdf ? ", with the quotation PDF attached" : ""}.</>
-                          : t.legacyApproved
-                            ? <><code>{t.metaName}</code> is not approved yet — sending <code>{t.legacyName}</code> for now{t.carriesPdf ? ", without the PDF" : ""}.</>
-                            : <>Neither <code>{t.metaName}</code> nor <code>{t.legacyName}</code> is ready at Meta.</>}
-                      </div>
+                      <div className="field-hint">{templateNote(t, metaState)}</div>
                       <div className="muted" style={{ fontSize: 12 }}>{t.name}</div>
                     </td>
                     <td className="muted">
