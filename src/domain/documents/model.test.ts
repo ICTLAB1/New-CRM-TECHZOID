@@ -90,10 +90,23 @@ describe("totals", () => {
     expect(m.money.rows.map((r) => r.label)).not.toContain("CGST @ 9%");
   });
 
-  it("prints no tax row at all for an exempt document", () => {
+  it("says a non-taxable document is nil, rather than printing nothing", () => {
+    // CHANGED DELIBERATELY. This pinned "no tax row at all", which left
+    // Taxable Value sitting next to the grand total with no way to tell
+    // nil-on-purpose from forgotten. The figures are untouched -- only the
+    // wording -- and the grand total below proves it.
     const m = build({ taxType: "none" });
-    expect(m.money.rows.map((r) => r.label)).toEqual(["Subtotal", "Total Discount", "Taxable Value"]);
+    expect(m.money.rows.map((r) => r.label)).toEqual(["Subtotal", "Total Discount", "Taxable Value", "Tax"]);
+    expect(m.money.rows.at(-1)!.value).toBe("Nil");
     expect(m.money.grandValue).toBe("Rs. 24,000.00");
+  });
+
+  it("calls it a zero-rated export only when the customer is abroad", () => {
+    // The default fixture bills to India, so the row above reads "Tax".
+    // An export earns the wording that matches INTERNATIONAL_TERMS, and a
+    // domestic document must never claim one.
+    const m = build({ taxType: "none", billCountry: "United States" });
+    expect(m.money.rows.map((r) => r.label)).toContain("GST (zero-rated export)");
   });
 
   it("shows only the tax rows that apply — never a zero IGST beside CGST", () => {

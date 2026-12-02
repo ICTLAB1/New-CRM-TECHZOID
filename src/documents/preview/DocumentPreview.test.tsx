@@ -206,12 +206,19 @@ describe("document variants", () => {
     expect(text).toContain("Kindly make the payment as per the bank details mentioned.");
   });
 
-  it("renders an exempt export with no tax row", () => {
+  it("renders an export with its zero-rating named, not with silence", () => {
+    // CHANGED DELIBERATELY. This asserted that an exempt export printed NO
+    // tax row at all, which is what it did -- and that was the defect: with
+    // nothing between Taxable Value and the total, a reader could not tell
+    // tax that was nil on purpose from tax somebody forgot. An export from
+    // India is zero-rated under the IGST Act, and the document now says so.
     const { model, text } = build({ taxType: "none", currency: "AED", billCountry: "United Arab Emirates", billGstin: "" });
-    // Round-off is on for this document, so it earns a row; no tax row does.
-    expect(model.money.rows.map((r) => r.label)).toEqual(["Subtotal", "Total Discount", "Taxable Value", "Round Off"]);
+    expect(model.money.rows.map((r) => r.label))
+      .toEqual(["Subtotal", "Total Discount", "Taxable Value", "GST (zero-rated export)", "Round Off"]);
     expect(text).toContain("(AED)");
+    // Still no GST CHARGED -- the figures are unchanged, only the wording.
     expect(text).not.toContain("CGST");
+    expect(model.money.rows.find((r) => r.label.startsWith("GST"))!.value).toBe("Nil");
   });
 
   it("survives a legacy document with almost nothing on it", () => {
@@ -348,5 +355,51 @@ describe("brand logos on the items table", () => {
        has to say which brand the line is. */
     const html = withBrands([{ id: "1", desc: "Catalyst 9200", brand: "Cisco Systems" }]);
     expect(drawn(html)).toEqual(["Cisco Systems"]);
+  });
+});
+
+/**
+ * WHAT A NON-TAXABLE DOCUMENT SAYS ABOUT TAX.
+ *
+ * It used to say nothing at all: with `taxType: "none"` the totals block
+ * emitted no tax row, so Taxable Value sat next to Grand Total and a
+ * reader could not tell nil-on-purpose from forgotten.
+ */
+describe("the tax line on a document that carries no tax", () => {
+  const totals = (over = {}) => {
+    const doc = { ...DOC, taxType: "none", ...over };
+    const t = computeDocument(doc, "Delhi");
+    const model = buildDocumentModel({
+      doc, settings: SETTINGS, totals: t, docType: "quotation" as const,
+      template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+    });
+    return model.money.rows.map((r) => `${r.label}=${r.value}`);
+  };
+
+  it("NAMES THE ZERO-RATING on an export, instead of printing nothing", () => {
+    expect(totals({ billCountry: "United States", currency: "USD" }))
+      .toContain("GST (zero-rated export)=Nil");
+  });
+
+  it("DOES NOT CLAIM AN EXPORT on a domestic non-taxable document", () => {
+    /* `taxType: "none"` covers every reason a document carries no tax.
+       Announcing an export from India that is not happening would be a
+       false statement on a document that binds. */
+    const rows = totals({ billCountry: "India" });
+    expect(rows).toContain("Tax=Nil");
+    expect(rows.join(" ")).not.toContain("export");
+  });
+
+  it("still prints the GST rows on a taxable document", () => {
+    const t = computeDocument(DOC, "Delhi");
+    const model = buildDocumentModel({
+      doc: DOC, settings: SETTINGS, totals: t, docType: "quotation" as const,
+      template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+    });
+    const labels = model.money.rows.map((r) => r.label).join(" ");
+    expect(labels).toMatch(/GST @|IGST @|CGST @/);
+    expect(labels).not.toContain("Nil");
   });
 });

@@ -32,6 +32,7 @@ import type { Customer } from "../../domain/customers/customer";
 import { forCompany, termsSetsFor, suggestTermsSet, LEGAL_NOTICE } from "../../domain/documents/terms";
 import { CURRENCIES } from "../../domain/currency/currencies";
 import { TAX_TYPES } from "../../domain/tax/types";
+import { exportPosture } from "../../domain/tax/exportTax";
 import { STATE_NAMES } from "../../domain/geo/states";
 import type { CatalogProduct } from "../../domain/catalog/types";
 import { readActiveCompany } from "../../data/companies";
@@ -153,6 +154,8 @@ export function DocumentEditor({
 
   const isIndia = !doc.billCountry || doc.billCountry === "India";
   const showTax = doc.taxType !== "none";
+  /* Warned about, never resolved — see domain/tax/exportTax.ts. */
+  const taxMismatch = exportPosture(doc.billCountry, doc.currency).mismatch;
   const isPo = docType === "purchase_order";
   /* "As specified" is what every document starts with, so it is a
      placeholder and not somebody's decision. Only a term actually typed
@@ -626,6 +629,20 @@ export function DocumentEditor({
                         </Select>
                       </Field>
                     </div>
+                    {/* THE TWO FACTS THAT DECIDE AN EXPORT, WHEN THEY
+                        DISAGREE. The currency and the customer's country
+                        both suggest whether this is a zero-rated export,
+                        and either alone can lie — a licence priced in
+                        dollars and billed in India is an ordinary domestic
+                        supply that still attracts GST. Nothing is changed
+                        automatically: the person writing the quotation
+                        knows which of the two fields is wrong, and this
+                        code does not. */}
+                    {taxMismatch ? (
+                      <div className="notice notice-warn" role="status" style={{ marginTop: 10 }}>
+                        <strong>Check the tax on this one.</strong> {taxMismatch}
+                      </div>
+                    ) : null}
                     <label className="row-tight" style={{ fontSize: "var(--t-body)" }}>
                       <input type="checkbox" checked={!!doc.roundOff} onChange={(e) => setDoc((d) => ({ ...d, roundOff: e.target.checked }))} />
                       Round the grand total to the nearest unit

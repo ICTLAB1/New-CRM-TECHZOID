@@ -1,6 +1,7 @@
 import { amountInWordsForCurrency } from "../words/amountInWords";
 import { fmtCurrencyPdf } from "../currency/format";
 import { taxTypeLabel } from "../tax/types";
+import { nilTaxRow } from "../tax/exportTax";
 import type { DocumentTotals } from "../tax/types";
 import { stateNameForCode, STATES } from "../geo/states";
 import { partitionClauses } from "./clauses";
@@ -526,7 +527,11 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
           ]
         : [{ label: "IGST @ " + gstPct + "%", value: money(t.igst) }]
       : taxType === "none"
-        ? []
+        /* NOT an empty list. A document with no tax used to print no tax
+           row at all, so Taxable Value sat next to Grand Total and a reader
+           could not tell nil-on-purpose from forgotten. `nilTaxRow` says
+           which, and only calls it an export when the country agrees. */
+        ? [nilTaxRow(billCountry)]
         : [{ label: taxTypeLabel(taxType) + " @ " + gstPct + "%", value: money(t.taxTotal) }];
 
   const totalRows: TotalRow[] = [
