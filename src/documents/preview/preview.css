@@ -77,7 +77,12 @@
 /* ── items ── */
 .doc-items { width: 100%; border-collapse: collapse; margin-top: 5mm; table-layout: fixed; }
 .doc-items th { background: #16304D; color: #fff; font-size: 2.2mm; font-weight: 700; text-align: center; padding: 1.4mm 0.8mm; vertical-align: middle; white-space: pre-line; }
-.doc-items td { border: 0.15mm solid #DEDEDC; padding: 1.4mm 0.8mm; vertical-align: middle; }
+/* `overflow-wrap: anywhere` because the table is `table-layout: fixed`:
+   a word wider than its column does not widen the column, it prints
+   across the one beside it. A long unit or part number can do that at
+   any type size. Breaking the word is ugly; printing two numbers on
+   top of each other on a priced document is worse. */
+.doc-items td { border: 0.15mm solid #DEDEDC; padding: 1.4mm 0.8mm; vertical-align: middle; overflow-wrap: anywhere; }
 .doc-items tbody tr:nth-child(odd) td { background: #FAFBFC; }
 .doc-items .a-left { text-align: left; }
 .doc-items .a-center { text-align: center; }

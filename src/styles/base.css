@@ -3,6 +3,45 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* ── SELECTING AND COPYING TEXT, ON EVERY PLATFORM ───────────────────
+ *
+ * Stated outright rather than left to each platform's default, because the
+ * defaults disagree. A desktop browser lets you select almost anything; an
+ * Android WebView -- which is what the CRM app is -- suppresses selection
+ * and the long-press callout on a good deal of it unless told otherwise.
+ * The CRM never blocked copying on purpose: there was no `user-select:
+ * none` anywhere to remove, so the fix is to say yes explicitly.
+ *
+ * WHY IT MATTERS HERE. Half of what this CRM holds is meant to be copied
+ * out of it -- a GSTIN into a portal, an invoice number into an email, a
+ * part number into a distributor's search, the figure a customer is
+ * querying. Somebody who cannot select the GSTIN retypes fifteen
+ * characters and gets one wrong.
+ *
+ * `-webkit-touch-callout: default` is the half that matters on a phone:
+ * without it a long press does nothing, so there is no way to reach
+ * Copy at all. */
+*, *::before, *::after {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* The exceptions, and they are narrow: a control's own label is not
+   content. Dragging across a button to select the word "Delete" is never
+   what anybody meant, and on a phone a long press on a button that pops a
+   text-selection menu instead of pressing it reads as broken. */
+button, .btn, .chip, [role="tab"], [role="button"], label.check, .eyebrow {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* ...except where the "button" is really a value, such as the row-opening
+   name in a table: that is a company name somebody will want to copy. */
+.row-open, .row-open * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 html, body, #root { height: 100%; }
 
 body {
