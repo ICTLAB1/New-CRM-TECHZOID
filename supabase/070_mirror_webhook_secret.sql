@@ -37,6 +37,13 @@
  * invariant this file states is "both rows hold the `main` value", and a
  * migration that only acted once would let that quietly stop being true.
  *
+ * ALREADY APPLIED ON PRODUCTION, under this filename, by run 180 —
+ * infra/migrate.sh records each file in public.schema_migrations and skips
+ * anything already there, so neither this version nor the one it replaced
+ * will run again on that database. What is below therefore matters for a
+ * database built from scratch, and the `secret <> ''` guard is kept for
+ * exactly that case.
+ *
  * NOTHING HERE READS THE SECRET OUT. The value moves from row to row inside
  * the database and is never selected into a result, a notice or a log.
  */
