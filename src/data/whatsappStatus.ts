@@ -23,6 +23,10 @@ export interface WhatsAppTemplateStatus {
   /** The older name it falls back to while the `_v2` one is in review. */
   legacyName?: string;
   legacyApproved?: boolean;
+  /** What the footer at Meta should say. Static text, no blanks — it is
+   *  pasted into the WhatsApp Manager by hand, because Meta holds the
+   *  wording and the CRM only declares the blanks. */
+  footer?: string;
   /** Only the quotation message attaches the PDF. */
   carriesPdf?: boolean;
 }

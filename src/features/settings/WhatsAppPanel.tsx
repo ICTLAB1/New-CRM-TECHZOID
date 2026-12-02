@@ -166,7 +166,20 @@ export function WhatsAppPanel({
                       </div>
                       <div className="muted" style={{ fontSize: 12 }}>{t.name}</div>
                     </td>
-                    <td className="muted">{t.when}</td>
+                    <td className="muted">
+                      <div>{t.when}</div>
+                      {/* WHAT THE FOOTER AT META SHOULD SAY. The CRM cannot
+                          write it there — Meta holds the wording — so it is
+                          shown here to be copied into the WhatsApp Manager.
+                          A footer carries no blanks, so adding it cannot
+                          change the count this CRM fills and cannot stop the
+                          message sending. */}
+                      {t.footer ? (
+                        <div className="field-hint" style={{ marginTop: 6 }}>
+                          Footer: <code>{t.footer}</code>
+                        </div>
+                      ) : null}
+                    </td>
                     <td>
                       {!status ? <span className="muted">—</span>
                         : t.approved ? <Chip tone="good">ready</Chip>
@@ -226,13 +239,22 @@ export function WhatsAppPanel({
 /* Shown before the check comes back, so the switches are usable even when
    Meta cannot be reached — somebody setting this up offline can still
    decide what they want on. */
+/* THE FOOTER EVERY APPROVED MESSAGE SHOULD CARRY.
+   A DELIBERATE SECOND COPY of FOOTER_NOTICE / FOOTER_REPLY in
+   netlify/lib/whatsappTemplates.mjs: the real one is server JavaScript and
+   this is the browser. whatsappTemplates.test.mjs reads this file and fails
+   if a word moves in one and not the other — the same arrangement as the
+   automatic-email line. */
+const FOOTER_NOTICE = "Automated message. No reply needed — ask your salesperson.";
+const FOOTER_REPLY = "Automated message. Reply here or ask your salesperson.";
+
 const FALLBACK_ROWS: WhatsAppTemplateStatus[] = [
-  { name: "quotation_sent", label: "Quotation sent", when: "A quotation is emailed to the customer", autoKey: "quotationSent", blanks: 4, approved: false, problem: "" },
-  { name: "quotation_followup", label: "Quotation follow-up", when: "A quotation has had no answer for three days", autoKey: "quotationFollowup", blanks: 4, approved: false, problem: "" },
-  { name: "order_delivered", label: "Order delivered", when: "An order is marked delivered", autoKey: "orderDelivered", blanks: 4, approved: false, problem: "" },
-  { name: "licence_delivered", label: "Licence keys sent", when: "Licence keys are marked as sent", autoKey: "licenceDelivered", blanks: 4, approved: false, problem: "" },
-  { name: "payment_due_reminder", label: "Payment due in 3 days", when: "Three days before an invoice falls due", autoKey: "paymentDue", blanks: 4, approved: false, problem: "" },
-  { name: "payment_overdue_reminder", label: "Payment overdue", when: "The day after the due date, then every seven days", autoKey: "paymentOverdue", blanks: 5, approved: false, problem: "" },
-  { name: "payment_received", label: "Payment received", when: "A payment is recorded", autoKey: "paymentReceived", blanks: 3, approved: false, problem: "" },
-  { name: "renewal_reminder", label: "Renewal reminder", when: "60, 30 and 7 days before a subscription renews", autoKey: "renewalReminder", blanks: 3, approved: false, problem: "" },
+  { name: "quotation_sent", label: "Quotation sent", when: "A quotation is emailed to the customer", autoKey: "quotationSent", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
+  { name: "quotation_followup", label: "Quotation follow-up", when: "A quotation has had no answer for three days", autoKey: "quotationFollowup", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
+  { name: "order_delivered", label: "Order delivered", when: "An order is marked delivered", autoKey: "orderDelivered", blanks: 4, approved: false, problem: "", footer: FOOTER_NOTICE },
+  { name: "licence_delivered", label: "Licence keys sent", when: "Licence keys are marked as sent", autoKey: "licenceDelivered", blanks: 4, approved: false, problem: "", footer: FOOTER_NOTICE },
+  { name: "payment_due_reminder", label: "Payment due in 3 days", when: "Three days before an invoice falls due", autoKey: "paymentDue", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
+  { name: "payment_overdue_reminder", label: "Payment overdue", when: "The day after the due date, then every seven days", autoKey: "paymentOverdue", blanks: 5, approved: false, problem: "", footer: FOOTER_REPLY },
+  { name: "payment_received", label: "Payment received", when: "A payment is recorded", autoKey: "paymentReceived", blanks: 3, approved: false, problem: "", footer: FOOTER_NOTICE },
+  { name: "renewal_reminder", label: "Renewal reminder", when: "60, 30 and 7 days before a subscription renews", autoKey: "renewalReminder", blanks: 3, approved: false, problem: "", footer: FOOTER_REPLY },
 ];

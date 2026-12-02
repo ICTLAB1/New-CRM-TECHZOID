@@ -105,6 +105,9 @@ export async function handler(event) {
           legacyApproved: !!legacyCheck.ok,
           /* Only the quotation message carries the PDF. */
           carriesPdf: !!spec.document,
+          /* What the footer at Meta should say. Sent so the panel can offer
+             it for copying — the CRM cannot write it there itself. */
+          footer: spec.footer,
         };
       }),
     });

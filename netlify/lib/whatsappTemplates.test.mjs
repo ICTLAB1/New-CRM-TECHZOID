@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   approvedTemplates, forgetApprovedTemplates,
+  FOOTER_NOTICE, FOOTER_REPLY,
   TEMPLATES, TEMPLATE_NAMES, buildParams, checkTemplate, fillBody, metaError,
   readApprovedTemplates, waDate, waList, waMoney, waText,
 } from "./whatsappTemplates.mjs";
@@ -510,6 +512,99 @@ describe("a template approved under the wrong language or header", () => {
       });
       expect(out.problem, name).toBe("");
       expect(out.ok, name).toBe(true);
+    }
+  });
+});
+
+describe("the line at the foot of every approved message", () => {
+  /* These strings are not sent by the CRM — Meta holds the wording. They
+     record what the footer must say, and Settings → WhatsApp shows them to
+     be pasted into the WhatsApp Manager. The tests are about the things
+     that would make a template REJECTED or STOP SENDING once pasted. */
+
+  it("FITS META'S 60-CHARACTER FOOTER LIMIT", () => {
+    /* Over 60 and Meta rejects the template outright, so the message simply
+       stops going out — and the only sign is a template stuck in review. */
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      expect(spec.footer, `${name} has no footer recorded`).toBeTruthy();
+      expect(spec.footer.length, `${name}: "${spec.footer}" is ${spec.footer.length} characters`)
+        .toBeLessThanOrEqual(60);
+    }
+  });
+
+  it("CONTAINS NO BLANK, so it cannot change the count the CRM fills", () => {
+    /* A {{1}} in the footer would make the approved wording take one more
+       blank than this file declares, and the CRM would refuse every send of
+       that template — which is how customer_review_request broke. */
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      expect(spec.footer, name).not.toMatch(/\{\{|\}\}/);
+    }
+  });
+
+  it("NEVER TELLS A CUSTOMER NOT TO REPLY", () => {
+    /* WhatsApp replies reach a person here, through whatsapp-webhook. "Do
+       not reply" on a message chasing money is how a supplier becomes
+       unreachable at the worst moment — the same rule the email notices
+       follow (src/domain/integrations/automated.ts). */
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      expect(spec.footer.toLowerCase(), name).not.toContain("do not reply");
+      expect(spec.footer.toLowerCase(), name).not.toContain("noreply");
+    }
+  });
+
+  it("SAYS A MACHINE SENT IT, and who to ask", () => {
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      expect(spec.footer.toLowerCase(), name).toContain("automated");
+      expect(spec.footer.toLowerCase(), name).toContain("salesperson");
+    }
+  });
+
+  it("ONLY SAYS 'NO REPLY NEEDED' WHERE NOTHING IS BEING ASKED", () => {
+    /* The distinction that matters. A delivery note wants nothing back; a
+       payment chase, a renewal question and a quotation all do, and telling
+       that customer no reply is needed contradicts the message above it and
+       loses the answer the business is waiting for. */
+    const NOTICES = new Set(["order_delivered", "licence_delivered", "payment_received"]);
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      const saysNoReply = /no reply needed/i.test(spec.footer);
+      expect(saysNoReply, `${name} is ${NOTICES.has(name) ? "a notice" : "a question"} but says ${saysNoReply ? "" : "nothing about"} "no reply needed"`)
+        .toBe(NOTICES.has(name));
+    }
+  });
+
+  it("asks for an answer on every message that wants one", () => {
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      if (["order_delivered", "licence_delivered", "payment_received"].includes(name)) continue;
+      expect(spec.footer.toLowerCase(), name).toContain("reply here");
+    }
+  });
+});
+
+describe("the footer the browser shows and the one recorded here", () => {
+  it("IS WORD-FOR-WORD THE SAME IN BOTH PLACES", () => {
+    /* The Settings panel cannot import this file — it is browser
+       TypeScript and this is server JavaScript — so the two strings are
+       written out there as well. Somebody pasting a footer into the
+       WhatsApp Manager reads the panel, so a word that moved in one and not
+       the other would put the wrong text on a customer's message. Same
+       arrangement as the automatic-email line in automated.ts. */
+    const panel = readFileSync("src/features/settings/WhatsAppPanel.tsx", "utf8");
+    for (const [label, value] of [["FOOTER_NOTICE", FOOTER_NOTICE], ["FOOTER_REPLY", FOOTER_REPLY]]) {
+      const found = new RegExp(`const ${label} = "([^"]+)"`).exec(panel)?.[1];
+      expect(found, `${label} is not declared in WhatsAppPanel.tsx`).toBeTruthy();
+      expect(found, `${label} differs between the panel and this file`).toBe(value);
+    }
+  });
+
+  it("is the same footer on the same templates in both places", () => {
+    /* A row that said FOOTER_NOTICE in the panel while this file said
+       FOOTER_REPLY would show somebody the wrong line to paste. */
+    const panel = readFileSync("src/features/settings/WhatsAppPanel.tsx", "utf8");
+    for (const [name, spec] of Object.entries(TEMPLATES)) {
+      const row = new RegExp(`name: "${name}".*?footer: (FOOTER_[A-Z]+)`).exec(panel);
+      if (!row) continue;  /* not every template has a fallback row */
+      const wanted = spec.footer === FOOTER_NOTICE ? "FOOTER_NOTICE" : "FOOTER_REPLY";
+      expect(row[1], `${name} shows the wrong footer in Settings`).toBe(wanted);
     }
   });
 });

@@ -188,6 +188,60 @@ describe("the switches", () => {
   });
 });
 
+describe("which mailbox it goes from", () => {
+  /* THE BUG THIS CATCHES. The job first read `settings.sendFromUserId`,
+     which lives in payment_tracker_settings and not in the company
+     `settings` table this job reads — so it was always undefined, sendMail
+     skipped both mailbox paths, and every reminder fell through to Resend.
+     That sends from a generic address with no copy in the salesperson's
+     Sent Items, and fails outright where no Resend key is set. Neither is
+     visible from here: the first would look like it had worked. */
+  it("SENDS FROM THE ACCOUNT OWNER'S MAILBOX, so the customer hears from their own rep", async () => {
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub({ owner_id: "user-rep" })], customers: [CUSTOMER],
+      profiles: [{ id: "user-rep", email: "rep@example.invalid" }],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.userId).toBe("user-rep");
+  });
+
+  it("NEVER SENDS A CUSTOMER REMINDER WITH NO MAILBOX AT ALL", async () => {
+    /* userId null is how it fell through to Resend. The owner is always on
+       the row, so there is always somebody to send as. */
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [CUSTOMER], profiles: [OWNER],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.userId).toBeTruthy();
+    expect(toCustomer.userId).not.toBeNull();
+  });
+
+  it("lets a company send everything from one mailbox instead", async () => {
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true, sendFromUserId: "user-accounts" } },
+      subscriptions: [sub({ owner_id: "user-rep" })], customers: [CUSTOMER],
+      profiles: [{ id: "user-rep", email: "rep@example.invalid" }],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.userId).toBe("user-accounts");
+  });
+
+  it("sends the owner their own digest from their own mailbox", async () => {
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [CUSTOMER], profiles: [OWNER],
+    });
+    await run(db);
+    const digest = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "sales@example.invalid");
+    expect(digest.userId).toBe("user-1");
+  });
+});
+
 describe("not twice", () => {
   const settings = { renewals: { emailOn: true } };
 

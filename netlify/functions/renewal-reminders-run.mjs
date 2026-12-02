@@ -52,6 +52,9 @@ const MAX_PER_RUN = 300;
 /** Where the renewal switches live in the company's settings row. */
 const KEY = "renewals";
 
+/** That block, however empty. */
+const renewalsBlock = (settings) => settings?.[KEY] ?? {};
+
 export async function handler() {
   let admin;
   try {
@@ -90,7 +93,7 @@ export async function handler() {
 
 async function runCompany(admin, companyId, today, tally, budget) {
   const settings = await settingsOf(admin, companyId);
-  const block = settings?.[KEY] ?? {};
+  const block = renewalsBlock(settings);
   /* TWO SWITCHES, ONE PER CHANNEL, both off until somebody turns them on.
      WhatsApp has a second gate inside sendMessage — the per-template switch
      and the customer's own consent — and both must pass. This one is the
@@ -195,7 +198,23 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
   try {
     const result = await sendMail({
       admin,
-      userId: settings.sendFromUserId || null,
+      /* FROM THE ACCOUNT OWNER'S OWN MAILBOX, like every other reminder this
+         CRM sends on somebody's behalf (see paymentSender.mjs, which uses
+         `settings.sendFromUserId || row.owner_id`).
+
+         THIS READ THE WRONG SETTINGS ROW AT FIRST. `sendFromUserId` lives in
+         payment_tracker_settings, not in the company `settings` table this
+         job reads, so it was always undefined — which made sendMail skip
+         both mailbox paths and fall through to Resend. Every renewal
+         reminder would have gone from a generic address with no copy in the
+         salesperson's Sent Items, and on a company with no Resend key,
+         every one would simply have failed. Neither is visible from here:
+         the first would look like it worked.
+
+         A company that wants all renewals from one mailbox sets
+         renewals.sendFromUserId; otherwise the customer hears from the
+         person whose account it is. */
+      userId: renewalsBlock(settings).sendFromUserId || sub.ownerId || null,
       to,
       subject: mail.subject,
       message: mail.text,
@@ -283,7 +302,7 @@ async function sendDigests(admin, { companyId, forOwner, today, settings, tally 
      goes to our own people about their own accounts, and the reason the
      business asked for renewal reminders at all is that renewals were being
      missed — telling the salesperson is half the feature. */
-  if (settings?.[KEY]?.ownerDigestOn === false) return;
+  if (renewalsBlock(settings).ownerDigestOn === false) return;
 
   for (const [ownerId, items] of forOwner) {
     if (!items.length) continue;
@@ -306,7 +325,12 @@ async function sendDigests(admin, { companyId, forOwner, today, settings, tally 
 
     try {
       const result = await sendMail({
-        admin, userId: settings.sendFromUserId || null, to,
+        admin,
+        /* The owner's own mailbox for their own digest: it is the one
+           address certain to accept it, and it puts the note in the same
+           mail account they read. */
+        userId: renewalsBlock(settings).sendFromUserId || ownerId || null,
+        to,
         subject: digest.subject, message: digest.text, html: digest.html,
       });
       if (result?.ok) tally.digests += 1;

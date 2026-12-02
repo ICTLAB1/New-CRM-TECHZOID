@@ -109,9 +109,43 @@ export function waList(items, max = 300) {
  *  approved, exactly. */
 export const SEND_LANGUAGE = "en";
 
+/**
+ * THE LINE AT THE FOOT OF EVERY APPROVED MESSAGE.
+ *
+ * WHAT THESE ARE AND ARE NOT. Meta holds the wording of every template;
+ * this file holds only the blanks the CRM fills. These two strings are
+ * therefore a RECORD OF WHAT THE FOOTER SHOULD SAY, to be pasted into the
+ * WhatsApp Manager when a template is created or edited — not something the
+ * CRM can send. Settings → WhatsApp shows each one so it can be copied
+ * without reading this file.
+ *
+ * WHY A FOOTER AND NOT A SENTENCE IN THE BODY. A footer is static text with
+ * no {{n}} in it, so adding one does not change how many blanks the approved
+ * wording takes. Editing the BODY to add this sentence risks changing that
+ * count, and the CRM refuses to send a template whose blank count disagrees
+ * with the list here — which is exactly how customer_review_request stopped
+ * sending ("the approved wording uses 1 blank and the CRM fills 2"). Meta
+ * caps a footer at 60 characters and allows no variables in it.
+ *
+ * WHY THERE ARE TWO. "No reply needed" is true of a delivery note and false
+ * of everything else here. Telling a customer no reply is needed on a
+ * message that asks them to pay an overdue invoice, confirm a renewal or
+ * accept a quotation would be the CRM contradicting its own message — and
+ * the reply is how the business finds out the answer. So the notices get one
+ * line and the questions get another, and neither ever says "do not reply":
+ * WhatsApp replies reach a person here, through whatsapp-webhook.
+ */
+
+/** For a message that tells the customer something and wants nothing back. */
+export const FOOTER_NOTICE = "Automated message. No reply needed — ask your salesperson.";
+
+/** For a message that asks the customer for an answer. */
+export const FOOTER_REPLY = "Automated message. Reply here or ask your salesperson.";
+
 export const TEMPLATES = {
   quotation_sent: {
     name: "quotation_sent",
+    footer: FOOTER_REPLY,
     label: "Quotation sent",
     when: "A quotation is emailed to the customer",
     auto: "quotationSent",
@@ -125,6 +159,7 @@ export const TEMPLATES = {
   },
   quotation_followup: {
     name: "quotation_followup",
+    footer: FOOTER_REPLY,
     label: "Quotation follow-up",
     when: "A quotation has had no answer for three days",
     auto: "quotationFollowup",
@@ -144,6 +179,7 @@ export const TEMPLATES = {
      and their own number, and none of them reuses the quotation's. */
   proforma_sent: {
     name: "proforma_sent",
+    footer: FOOTER_REPLY,
     fresh: true,
     label: "Proforma invoice sent",
     when: "A proforma invoice is sent to the customer",
@@ -158,6 +194,7 @@ export const TEMPLATES = {
   },
   proforma_followup: {
     name: "proforma_followup",
+    footer: FOOTER_REPLY,
     fresh: true,
     label: "Proforma follow-up",
     when: "A proforma has had no answer for three days",
@@ -179,6 +216,7 @@ export const TEMPLATES = {
   },
   proforma_advance_reminder: {
     name: "proforma_advance_reminder",
+    footer: FOOTER_REPLY,
     fresh: true,
     label: "Advance payment reminder",
     when: "Sent by hand from the proforma, to ask for the advance",
@@ -221,6 +259,7 @@ export const TEMPLATES = {
      purpose, so like the proforma it refuses rather than going bare. */
   company_profile: {
     name: "company_profile",
+    footer: FOOTER_REPLY,
     fresh: true,
     label: "Company profile",
     when: "Sent by hand to customers who have opted in, with the profile attached",
@@ -238,6 +277,7 @@ export const TEMPLATES = {
   },
   order_delivered: {
     name: "order_delivered",
+    footer: FOOTER_NOTICE,
     label: "Order delivered",
     when: "An order is marked delivered",
     auto: "orderDelivered",
@@ -251,6 +291,7 @@ export const TEMPLATES = {
   },
   licence_delivered: {
     name: "licence_delivered",
+    footer: FOOTER_NOTICE,
     label: "Licence keys sent",
     when: "Licence keys are marked as sent",
     auto: "licenceDelivered",
@@ -264,6 +305,7 @@ export const TEMPLATES = {
   },
   payment_due_reminder: {
     name: "payment_due_reminder",
+    footer: FOOTER_REPLY,
     label: "Payment due in 3 days",
     when: "Three days before an invoice falls due",
     auto: "paymentDue",
@@ -277,6 +319,7 @@ export const TEMPLATES = {
   },
   payment_overdue_reminder: {
     name: "payment_overdue_reminder",
+    footer: FOOTER_REPLY,
     label: "Payment overdue",
     when: "The day after the due date, then every seven days until paid",
     auto: "paymentOverdue",
@@ -291,6 +334,7 @@ export const TEMPLATES = {
   },
   payment_received: {
     name: "payment_received",
+    footer: FOOTER_NOTICE,
     label: "Payment received",
     when: "A payment is recorded",
     auto: "paymentReceived",
@@ -303,6 +347,7 @@ export const TEMPLATES = {
   },
   renewal_reminder: {
     name: "renewal_reminder",
+    footer: FOOTER_REPLY,
     label: "Renewal reminder",
     when: "60, 30 and 7 days before a subscription renews",
     auto: "renewalReminder",
@@ -346,6 +391,7 @@ export const TEMPLATES = {
      this list changes with it — not the other way round. */
   customer_review_request: {
     name: "customer_review_request",
+    footer: FOOTER_REPLY,
     fresh: true,
     label: "Review request",
     when: "A salesperson asks a customer for a Google or Trustpilot review",
