@@ -14,6 +14,10 @@ import { loadCustomer360, type Customer360 } from "../../data/customer360";
 import type { SalesDocument } from "../../domain/documents/create";
 import { findDuplicate } from "../../domain/customers/duplicates";
 import { cascadeReassign, type Workspace } from "../../domain/customers/cascade";
+import { canDelete as mayDelete, confirmDeleteMessage, deleteBlockers,
+  type RemoveWorkspace } from "../../domain/customers/remove";
+import { Confirm } from "../../components/Modal";
+import { removeAttachmentsFor } from "../../data/attachments";
 import { ReassignDialog } from "./ReassignDialog";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { loadFeedbackRequests } from "../../data/feedback";
@@ -125,6 +129,47 @@ export function CustomersScreen({
   /* The customer whose owner is being changed from the list, as opposed
      to from the sheet. Both end up in `commit`. */
   const [reassigning, setReassigning] = useState<Customer | null>(null);
+
+  /* ── deleting a customer ──────────────────────────────────────────────
+     ADMINS AND MANAGERS ONLY, the same gate as Reassign. A salesperson
+     deleting an account they happen to own takes shared history with it,
+     and the database's own policy lets an owner do exactly that — so the
+     narrower rule belongs here, where somebody can read it.
+
+     ONLY WHEN THE INVOICES ARE KNOWN. `documents` is an optional prop, and
+     a caller that omits it would make a customer with fourteen tax
+     invoices look perfectly clean to the guard below. Rather than trust
+     the caller, the button is simply not offered when there is nothing to
+     check against — refusing to show a delete is recoverable, deleting a
+     customer who has invoices is not. */
+  const invoicesKnown = Array.isArray(documents.invoices);
+  const canRemove = (currentUser.role === "Admin" || currentUser.role === "Manager") && invoicesKnown;
+  const [confirmRemove, setConfirmRemove] = useState<Customer | null>(null);
+
+  /* Built from both props: `workspace` is the narrow ownership projection
+     and carries orders and challans; `documents` carries the invoices the
+     projection leaves out. Purchase orders are on neither, and are left out
+     knowingly — a purchase order faces a SUPPLIER, so its customerId is
+     not this customer. */
+  const removeWorkspace: RemoveWorkspace = {
+    quotations: documents.quotations ?? workspace.quotes ?? [],
+    proformas: documents.proformas ?? workspace.proformas ?? [],
+    invoices: documents.invoices ?? [],
+    purchaseOrders: [],
+    orders: workspace.orders ?? [],
+    challans: workspace.challans ?? [],
+    subscriptions: workspace.subscriptions ?? [],
+  };
+
+  /* Checked on the click rather than in the dialog: a customer who cannot
+     be deleted should never see a confirmation at all, because a dialog
+     offering "Delete" next to a reason it cannot be deleted is a button
+     that lies. */
+  const askToRemove = (c: Customer) => {
+    const why = deleteBlockers(removeWorkspace, c);
+    if (why.length) { toast(why.join(" "), "warn"); return; }
+    setConfirmRemove(c);
+  };
   const [feedbackFilter, setFeedbackFilter] = useState<"all" | "never" | "recent">("all");
 
   /* ── asking for a review ──────────────────────────────────────────────
@@ -545,6 +590,21 @@ export function CustomersScreen({
                             Send profile
                           </Button>
                         ) : null}
+                        {/* LAST IN THE ROW, deliberately. It sits furthest
+                            from Reassign and Feedback, which are the two
+                            next to it that get used all day. */}
+                        {canRemove ? (
+                          <Button
+                            size="sm"
+                            tone="quiet"
+                            title={mayDelete(removeWorkspace, c)
+                              ? "Delete this customer"
+                              : "Cannot be deleted — this customer has documents against them"}
+                            onClick={(e) => { e.stopPropagation(); askToRemove(c); }}
+                          >
+                            Delete
+                          </Button>
+                        ) : null}
                       </td>
                     </motion.tr>
                   );
@@ -554,6 +614,36 @@ export function CustomersScreen({
           </div>
         )}
       </Card>
+
+      <Confirm
+        open={!!confirmRemove}
+        title={confirmRemove ? `Delete ${customerLabel(confirmRemove)}?` : "Delete customer?"}
+        body={confirmDeleteMessage(confirmRemove ? customerLabel(confirmRemove) : "")}
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={() => {
+          const gone = confirmRemove;
+          if (!gone) return;
+          /* THE GUARD IS ASKED AGAIN HERE. The list can change under an open
+             dialog — a colleague raises a quotation against this customer
+             while the confirmation sits on screen — and the click that
+             opened it is not the moment that matters. */
+          const why = deleteBlockers(removeWorkspace, gone);
+          if (why.length) {
+            toast(why.join(" "), "warn");
+            setConfirmRemove(null);
+            return;
+          }
+          /* The customer's own files go with them. Fire-and-forget, as the
+             document delete does: failing to tidy up must never be why a
+             delete the user asked for does not happen. */
+          void removeAttachmentsFor("customer", gone.id).catch(() => {});
+          onChange(customers.filter((x) => x.id !== gone.id), workspace);
+          toast(`${customerLabel(gone)} deleted.`, "good");
+          setConfirmRemove(null);
+        }}
+        onCancel={() => setConfirmRemove(null)}
+      />
 
       <Presence value={editing}>
         {(record, open) => (
