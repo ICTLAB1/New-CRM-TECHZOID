@@ -91,10 +91,29 @@ export const COMPANY_LOGO_PATH = "/brand/company-logo.png";
  * certifications written out; a reader with pictures on sees the marks.
  * Neither sees a hole.
  *
- * THE NAMES ARE THE ONES ON THE ARTWORK, with no year the badge does not
- * itself carry. A certification is the one claim on an email that a
- * customer's compliance team may actually go and verify, and a version
- * number we invented is the fastest way to fail that check.
+ * THE NAMES CARRY THE REVISION EVEN WHERE THE BADGE DOES NOT.
+ *
+ * This said the opposite — "no year the badge does not itself carry" — and
+ * named the 27001 certification plainly, because the supplied 27001 mark
+ * prints no year while the 9001 and 20000-1 marks print theirs. The
+ * reasoning was that an invented version number is the fastest way to fail
+ * a compliance check.
+ *
+ * It is not invented. ISO/IEC 27001:2013 certificates expired or were
+ * withdrawn no later than 31 October 2025 under the IAF transition, so a
+ * CURRENT 27001 certificate is necessarily to the 2022 revision — and the
+ * company's own supplied artwork is filed as ISO_27001_2022.png. The
+ * printed documents have named it that way all along
+ * (domain/documents/brandDefaults.ts).
+ *
+ * So the two said different things about the same certificate, and a
+ * customer holding a quotation and a profile email could see both. They are
+ * now the same, and certificationNamesAgree() in brandDefaults.test.ts
+ * fails the build if they drift apart again.
+ *
+ * WHAT THIS DOES NOT LICENSE is naming a revision for a certificate that
+ * has lapsed. The claim is "current, therefore 2022"; if a certificate is
+ * not renewed, the line comes out rather than being downgraded.
  *
  * Order matches DEFAULT_CERTIFICATIONS in domain/documents/brandDefaults,
  * so the email and the printed document list them the same way round.
@@ -111,7 +130,7 @@ export const COMPANY_LOGO_PATH = "/brand/company-logo.png";
  */
 export const CERTIFICATIONS: ReadonlyArray<{ name: string; caption: string }> = [
   { name: "ISO 9001:2015", caption: "Quality Management System" },
-  { name: "ISO 27001", caption: "Information Security Management System" },
+  { name: "ISO/IEC 27001:2022", caption: "Information Security Management System" },
   { name: "ISO/IEC 20000-1:2018", caption: "IT Service Management System" },
 ];
 

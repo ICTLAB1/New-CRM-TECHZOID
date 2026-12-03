@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildEmailHtml, buildEmailText, escapeHtml, type EmailContent } from "./emailTemplate";
 import { emailProductGroups, productSentences, VENDOR_LOGO_PATHS } from "./productLines";
 import { CERTIFICATION_NAMES, COMPANY_LOGO_PATH, emailCompanyFrom } from "./emailIdentity";
+import { DEFAULT_CERTIFICATIONS } from "../documents/brandDefaults";
 import { PROFILE_BODY, PROFILE_FORWARD_NOTE, PROFILE_HIGHLIGHTS, PROFILE_HERO, profileCallToAction } from "../outreach/profileMail";
 
 const ORIGIN = "https://crm.example.com";
@@ -245,7 +246,11 @@ describe("the ISO certification marks", () => {
        certification is a claim, which reads better stated than drawn. */
     const html = buildEmailHtml(content({ company: company() }));
     expect(html).toContain(
-      "An ISO 9001:2015, ISO 27001 and ISO/IEC 20000-1:2018 certified company",
+      /* BUILT FROM THE LIST, not typed out. Typed out, it had to be edited
+         by hand when a certification was renamed — and the edit that was
+         forgotten is what let the email and the printed documents claim
+         two different revisions of 27001 at once. */
+      `An ${CERTIFICATION_NAMES.slice(0, -1).join(", ")} and ${CERTIFICATION_NAMES.at(-1)} certified company`,
     );
     expect(html).not.toContain("iso-9001");
     expect(html).not.toContain("<img src=\"https://crm.example.com/brand/iso");
@@ -271,12 +276,32 @@ describe("the ISO certification marks", () => {
 
 
 
-  it("claims no version number the artwork does not itself carry", () => {
-    /* A certification is the one line on an email a compliance team may go
-       and verify. The badge supplied says "ISO 27001" with no year, so
-       neither does this. */
-    expect(CERTIFICATION_NAMES).toContain("ISO 27001");
-    expect(CERTIFICATION_NAMES.join(" ")).not.toContain("27001:");
+  it("NAMES THE SAME REVISIONS THE PRINTED DOCUMENTS NAME", () => {
+    /* This used to assert the opposite — "ISO 27001" with no year, because
+       the supplied 27001 mark prints none, while the 9001 and 20000-1 marks
+       print theirs. The documents named :2022 all along, so a customer
+       holding a quotation and a profile email saw two different claims
+       about one certificate.
+
+       The year is not invented: ISO/IEC 27001:2013 certificates expired or
+       were withdrawn no later than 31 October 2025 under the IAF
+       transition, so a CURRENT certificate is necessarily the 2022
+       revision — and the company's own artwork is filed as
+       ISO_27001_2022.png.
+
+       The list, not the wording, is what this pins: the two must agree,
+       whichever way the business decides to name them. */
+    expect([...CERTIFICATION_NAMES]).toEqual(DEFAULT_CERTIFICATIONS.map((c) => c.label));
+  });
+
+  it("holds the certifications in the same ORDER in both places", () => {
+    /* The signature reads them as one sentence and the document strip
+       draws them left to right; a reader who sees both should not have to
+       work out that they are the same three. */
+    expect(CERTIFICATION_NAMES.length).toBe(DEFAULT_CERTIFICATIONS.length);
+    expect(CERTIFICATION_NAMES[0]).toMatch(/9001/);
+    expect(CERTIFICATION_NAMES[1]).toMatch(/27001/);
+    expect(CERTIFICATION_NAMES[2]).toMatch(/20000/);
   });
 
   it("reads as sentences, not as one welded-together line", () => {
