@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildEmailHtml, buildEmailText, escapeHtml, type EmailContent } from "./emailTemplate";
 import { emailProductGroups, productSentences, VENDOR_LOGO_PATHS } from "./productLines";
 import { CERTIFICATION_NAMES, COMPANY_LOGO_PATH, emailCompanyFrom } from "./emailIdentity";
-import { PROFILE_BODY, PROFILE_HERO, profileCallToAction } from "../outreach/profileMail";
+import { PROFILE_BODY, PROFILE_FORWARD_NOTE, PROFILE_HIGHLIGHTS, PROFILE_HERO, profileCallToAction } from "../outreach/profileMail";
 
 const ORIGIN = "https://crm.example.com";
 
@@ -297,11 +297,19 @@ describe("the ISO certification marks", () => {
     }
   });
 
-  it("names them in the body too, from the same one list", () => {
-    for (const name of CERTIFICATION_NAMES) expect(PROFILE_BODY).toContain(name);
+  it("NAMES THEM IN THE CREDENTIALS BLOCK, from the same one list", () => {
+    /* They used to be a fourth paragraph in the body. They now lead
+       PROFILE_HIGHLIGHTS, where they are the first thing under "Why work
+       with us" — the only claim in that block a buyer can verify
+       independently, and the one a tender response is checking for.
+       Printing them in both places read as padding in a six-line note. */
+    const credentials = PROFILE_HIGHLIGHTS.points.map((pt) => `${pt.title} ${pt.line}`).join(" ");
+    for (const name of CERTIFICATION_NAMES) expect(credentials).toContain(name);
     /* Named, not alluded to: the reader should not have to open the
        attachment to find out which certifications we hold. */
-    expect(PROFILE_BODY).not.toMatch(/the certifications .* usually asks for/i);
+    expect(credentials).not.toMatch(/the certifications .* usually asks for/i);
+    /* And not said twice in the same short message. */
+    for (const name of CERTIFICATION_NAMES) expect(PROFILE_BODY).not.toContain(name);
   });
 });
 
@@ -408,5 +416,147 @@ describe("the profile email's own wording", () => {
     expect(lines[0]).toMatch(/^Microsoft 365 & perpetual licensing: /);
     expect(lines.join(" ")).toContain("Architecture, Engineering & Construction Collection");
     expect(lines.join(" ")).toContain("HP, Dell and Lenovo");
+  });
+});
+
+describe("why work with us", () => {
+  const withHighlights = (over: Partial<EmailContent> = {}): string => buildEmailHtml({
+    body: "Dear Ravi,\n\nHello.",
+    sender: { name: "A", email: "a@example.invalid" },
+    company: { name: "Example Co" },
+    highlights: PROFILE_HIGHLIGHTS,
+    ...over,
+  } as EmailContent);
+
+  it("CLAIMS NOTHING IT CANNOT BACK UP", () => {
+    /* The part of an introduction where companies invent things. A number
+       that cannot be produced when a procurement officer asks for it costs
+       the certifications their credibility too, so there are none: no years
+       in business, no client count, no uptime, no awards. */
+    const text = PROFILE_HIGHLIGHTS.points.map((p) => `${p.title} ${p.line}`).join(" ");
+    expect(text).not.toMatch(/\b\d+\s*\+/);                       // "500+"
+    expect(text).not.toMatch(/\b\d+\s*(years|yrs)\b/i);           // "15 years"
+    expect(text).not.toMatch(/\b\d+(\.\d+)?\s*%/);                // "99.9%"
+    expect(text).not.toMatch(/\b(award|leading|number one|no\.\s*1|best in|world.?class)\b/i);
+    expect(text).not.toMatch(/\b(hundreds|thousands) of\b/i);
+  });
+
+  it("LEADS WITH THE CERTIFICATIONS, the one claim a buyer can verify", () => {
+    expect(PROFILE_HIGHLIGHTS.points[0]!.title).toMatch(/certified/i);
+    for (const name of CERTIFICATION_NAMES) {
+      expect(PROFILE_HIGHLIGHTS.points[0]!.title).toContain(name);
+    }
+  });
+
+  it("renders every point, in order", () => {
+    const html = withHighlights();
+    for (const pt of PROFILE_HIGHLIGHTS.points) expect(html).toContain(escapeHtml(pt.title));
+    const first = html.indexOf(escapeHtml(PROFILE_HIGHLIGHTS.points[0]!.title));
+    const last = html.indexOf(escapeHtml(PROFILE_HIGHLIGHTS.points.at(-1)!.title));
+    expect(first).toBeLessThan(last);
+  });
+
+  it("COMES BEFORE WHAT WE SUPPLY — why us, then what", () => {
+    /* The credentials answer "should I read on"; the product list answers
+       "do they have what I need". Reversed, a reader meets four vendor
+       blocks before any reason to care about them. */
+    const html = buildEmailHtml({
+      body: "Hello.", sender: { name: "A", email: "a@example.invalid" },
+      company: { name: "Example Co" },
+      highlights: PROFILE_HIGHLIGHTS, products: emailProductGroups(),
+    } as EmailContent);
+    const why = html.indexOf(escapeHtml(PROFILE_HIGHLIGHTS.points[0]!.title));
+    /* Lower case in the markup; the capitals on screen are CSS. */
+    const what = html.indexOf("What we supply");
+    expect(why).toBeGreaterThan(-1);
+    expect(what).toBeGreaterThan(-1);
+    expect(why).toBeLessThan(what);
+  });
+
+  it("IS IN THE PLAIN-TEXT PART TOO, so the two cannot disagree", () => {
+    /* A reader whose client strips HTML gets the same claims, not a mail
+       that silently lost its credentials. */
+    const text = buildEmailText({
+      body: "Hello.", sender: { name: "A", email: "a@example.invalid" },
+      company: { name: "Example Co" }, highlights: PROFILE_HIGHLIGHTS,
+    } as EmailContent);
+    expect(text).toContain("WHY WORK WITH US");
+    for (const pt of PROFILE_HIGHLIGHTS.points) expect(text).toContain(pt.title);
+  });
+
+  it("prints nothing at all when there is nothing to say", () => {
+    /* Every other email in the product. An empty bordered box above the
+       signature is worse than no box. */
+    for (const highlights of [undefined, null, { heading: "Nothing to say", points: [] }]) {
+      const html = withHighlights({ highlights } as Partial<EmailContent>);
+      /* ON THE HEADING THAT WAS PASSED. This checked for "Why work with
+         us" while passing a block headed "Why", so an empty block rendering
+         its heading and border would have slipped through. */
+      expect(html, String(highlights)).not.toContain("Nothing to say");
+      expect(html, String(highlights)).not.toContain("Why work with us");
+    }
+  });
+
+  it("drops a point with no title rather than printing an empty row", () => {
+    const html = withHighlights({
+      highlights: { heading: "Why", points: [{ title: "", line: "orphan" }, { title: "Real" }] },
+    } as Partial<EmailContent>);
+    expect(html).not.toContain("orphan");
+    expect(html).toContain("Real");
+  });
+
+  it("escapes a point somebody typed an angle bracket into", () => {
+    const html = withHighlights({
+      highlights: { heading: "Why", points: [{ title: "<script>x</script>" }] },
+    } as Partial<EmailContent>);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("asking the wrong reader to pass it on", () => {
+  const withNote = (forwardNote: unknown): string => buildEmailHtml({
+    body: "Dear Ravi,\n\nHello.",
+    sender: { name: "A", email: "a@example.invalid" },
+    company: { name: "Example Co" },
+    forwardNote,
+  } as unknown as EmailContent);
+
+  it("PUTS IT ABOVE THE MESSAGE, where somebody about to close the mail sees it", () => {
+    /* At the foot it reaches only a reader who got to the end — the one who
+       did not need asking. */
+    const html = withNote(PROFILE_FORWARD_NOTE);
+    /* PRESENCE FIRST. indexOf returns -1 when the note is absent, and -1 is
+       less than every real position — so an ordering assertion on its own
+       passes loudest when the thing it is ordering has been deleted. */
+    expect(html).toContain(escapeHtml(PROFILE_FORWARD_NOTE));
+    expect(html.indexOf(escapeHtml(PROFILE_FORWARD_NOTE))).toBeLessThan(html.indexOf("Dear Ravi"));
+  });
+
+  it("ASKS, AND DOES NOT INSTRUCT", () => {
+    /* "Kindly do not ignore this email" was asked for and is deliberately
+       not used: it tells a stranger how to treat their own inbox, it is a
+       phrase bulk filters score against, and on a cold introduction it
+       undercuts the certifications below it. */
+    expect(PROFILE_FORWARD_NOTE.toLowerCase()).not.toMatch(/do not ignore|don't ignore|must read|urgent/);
+    expect(PROFILE_FORWARD_NOTE.toLowerCase()).toMatch(/grateful|please|kindly/);
+  });
+
+  it("is in the plain-text part, first", () => {
+    const text = buildEmailText({
+      body: "Hello.", sender: { name: "A", email: "a@example.invalid" },
+      company: { name: "Example Co" }, forwardNote: PROFILE_FORWARD_NOTE,
+    } as unknown as EmailContent);
+    expect(text.indexOf(PROFILE_FORWARD_NOTE)).toBeLessThan(text.indexOf("Hello."));
+  });
+
+  it("prints nothing when there is no note — every other email", () => {
+    for (const note of [undefined, null, "", "   "]) {
+      expect(withNote(note)).not.toContain("pass this on");
+    }
+  });
+
+  it("escapes it", () => {
+    expect(withNote("<b>x</b>")).not.toContain("<b>x</b>");
   });
 });

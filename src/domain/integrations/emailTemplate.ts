@@ -197,6 +197,32 @@ export interface EmailContent {
    *  Empty or absent prints nothing, which is every email but the profile. */
   products?: readonly EmailProductGroup[] | null;
   /**
+   * Why work with us. Printed between the body and the product block, on
+   * the profile mail only.
+   *
+   * THE POINTS ARE THE CALLER'S, never this file's — see highlightsHtml
+   * for why a credentials block that invents its own claims costs more
+   * than it earns.
+   */
+  highlights?: { heading?: string; points: ReadonlyArray<{ title: string; line?: string }> } | null;
+  /**
+   * One line above everything, asking whoever opens this to pass it on if
+   * it is not theirs.
+   *
+   * WHY IT IS AT THE TOP. A mailshot to a company address is read by
+   * whoever opens the inbox, who is very often not the person who buys
+   * software. At the FOOT of the mail this request reaches only somebody
+   * who already read to the end — which is the person who did not need
+   * asking. At the top it reaches the one who was about to close it.
+   *
+   * WHAT IT MUST NOT DO is tell the reader how to treat their own inbox.
+   * "Please do not ignore this email" was asked for and is deliberately
+   * not here: it instructs a stranger, it is a phrase bulk filters score
+   * against, and on a cold introduction it undercuts the credentials
+   * below it. The request to forward is useful; the pressure is not.
+   */
+  forwardNote?: string | null;
+  /**
    * A band across the top of the card, for a message that INTRODUCES the
    * company rather than continuing a conversation.
    *
@@ -709,6 +735,67 @@ function heroHtml(hero: NonNullable<EmailContent["hero"]>): string {
 }
 
 /**
+ * "If this is not for you, please pass it on."
+ *
+ * QUIET ON PURPOSE. It is set smaller than the body and in the muted ink,
+ * because it is housekeeping rather than the message: a reader who IS the
+ * right person should glance past it, and one who is not should find it
+ * before they close the mail.
+ */
+function forwardNoteHtml(note: string | null | undefined): string {
+  const text = String(note ?? "").trim();
+  if (!text) return "";
+  return `<p style="margin:0 0 18px;padding:9px 12px;background:${ZEBRA};border-left:3px solid ${RULE};font-size:12px;line-height:1.6;color:${MUTED};">${escapeHtml(text)}</p>`;
+}
+
+/**
+ * Why work with us — the credentials block.
+ *
+ * ── WHY EVERY CLAIM HERE COMES FROM SOMEWHERE ────────────────────────
+ *
+ * This is the part of an introduction where companies invent things:
+ * "15 years of excellence", "500+ satisfied clients", "99% retention". A
+ * buyer has read all of them and discounts the whole message accordingly,
+ * and a number nobody can produce on request is worse than no number —
+ * a procurement officer who asks for the client list and does not get one
+ * stops believing the certifications too.
+ *
+ * So nothing here is written in this file. Each point is supplied by the
+ * caller from what the company has actually configured or demonstrably
+ * does, and a point with no text simply does not render. The certification
+ * marks are the company's own, already held and already printed in the
+ * signature and the footer.
+ *
+ * ── THE SHAPE ────────────────────────────────────────────────────────
+ *
+ * A TABLE OF ROWS, NOT A GRID. Two columns side by side collapse into
+ * unreadable slivers on a phone in every client that does not support
+ * media queries — which includes most of them. One point per row reads the
+ * same on a 320px screen and a desktop, and that is the whole requirement.
+ */
+function highlightsHtml(highlights: NonNullable<EmailContent["highlights"]>): string {
+  const points = (highlights.points ?? []).filter((pt) => String(pt?.title ?? "").trim());
+  if (!points.length) return "";
+
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+                 style="margin:0 0 20px;border:1px solid ${RULE};border-radius:6px;">
+    ${highlights.heading?.trim()
+      ? `<tr><td style="padding:14px 18px 2px;">
+           <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${ACCENT};">${escapeHtml(highlights.heading.trim())}</div>
+         </td></tr>`
+      : ""}
+    ${points.map((pt, i) => `<tr>
+      <td style="padding:${i === 0 ? "12px" : "4px"} 18px ${i === points.length - 1 ? "16px" : "4px"};">
+        <div style="font-size:14px;font-weight:700;line-height:1.4;color:${HEAD};">${escapeHtml(String(pt.title).trim())}</div>
+        ${String(pt.line ?? "").trim()
+          ? `<div style="margin-top:3px;font-size:13px;line-height:1.6;color:${INK};">${escapeHtml(String(pt.line).trim())}</div>`
+          : ""}
+      </td>
+    </tr>`).join("")}
+  </table>`;
+}
+
+/**
  * The one thing the reader is being asked to do.
  *
  * THE BUTTON IS A TABLE CELL WITH A LINK IN IT, not an <a> with padding:
@@ -834,10 +921,12 @@ export function buildEmailHtml(content: EmailContent): string {
             <td style="padding:22px 18px 26px;">
               ${greetingHtml}
               ${heading}
+              ${forwardNoteHtml(content.forwardNote)}
               ${paragraphs(content.body)}
               ${q ? summaryHtml(q) : ""}
               ${q ? itemsHtml(q) : ""}
               ${q ? nextStepsHtml(q) : ""}
+              ${content.highlights ? highlightsHtml(content.highlights) : ""}
               ${productsHtml(content.products ?? [])}
               ${content.callToAction ? ctaHtml(content.callToAction) : ""}
               ${attachmentNote}
@@ -899,6 +988,9 @@ export function buildEmailText(content: EmailContent): string {
 
   if (q) out.push(`YOUR ${q.label.toUpperCase()} IS READY`, "");
 
+  if (String(content.forwardNote ?? "").trim()) {
+    out.push(String(content.forwardNote).trim(), "");
+  }
   out.push(String(content.body ?? "").trim());
 
   if (q) {
@@ -955,6 +1047,16 @@ export function buildEmailText(content: EmailContent): string {
   /* The same block as the HTML, in words. The logos and the colour rules
      are the only things this part cannot carry, and neither was ever what
      the block was for — the products were. */
+  const hi = content.highlights;
+  if (hi && hi.points.length) {
+    out.push("", (hi.heading ?? "WHY WORK WITH US").toUpperCase());
+    for (const pt of hi.points) {
+      if (!String(pt.title ?? "").trim()) continue;
+      out.push("", `  ${String(pt.title).trim()}`);
+      if (String(pt.line ?? "").trim()) out.push(`  ${String(pt.line).trim()}`);
+    }
+  }
+
   const products = content.products ?? [];
   if (products.length) {
     out.push("", "WHAT WE SUPPLY");

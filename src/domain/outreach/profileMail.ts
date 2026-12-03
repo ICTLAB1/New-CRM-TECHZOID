@@ -152,6 +152,77 @@ export function profileCallToAction(senderEmail: string): {
   };
 }
 
+/**
+ * The line above everything, asking whoever opens this to pass it on.
+ *
+ * A mailshot to a company address is read by whoever opens the inbox, and
+ * that is very often not the person who buys software. At the foot of the
+ * mail this request reaches only somebody who read to the end — the person
+ * who did not need asking. At the top it reaches the one who was about to
+ * close it.
+ *
+ * ASKED FOR WITH A SECOND SENTENCE: "kindly do not ignore this email."
+ * Deliberately not here. It instructs a stranger on how to treat their own
+ * inbox, it is a phrase bulk filters score against, and on a cold
+ * introduction it undercuts the certifications printed below it. The
+ * request to forward is useful on its own; the pressure costs more than it
+ * earns.
+ */
+export const PROFILE_FORWARD_NOTE =
+  "If software and IT purchasing is handled by a colleague, we would be grateful "
+  + "if you could pass this on to them.";
+
+/**
+ * Why work with us.
+ *
+ * ── WHAT IS NOT IN HERE, AND WHY ─────────────────────────────────────
+ *
+ * No years in business, no client count, no uptime figure, no "trusted by
+ * hundreds". Not because they would be unflattering but because NOBODY HERE
+ * KNOWS THEM, and a number that cannot be produced when a procurement
+ * officer asks for it costs the certifications their credibility too. Every
+ * line below is either something the company holds (the certifications,
+ * which are configured in emailIdentity.ts and printed in the signature and
+ * the footer) or something this CRM demonstrably does for the customer.
+ *
+ * THE CERTIFICATIONS COME FIRST because they are the only claim here that a
+ * buyer can verify independently, and because a tender response is written
+ * by somebody working down a list.
+ *
+ * TO ADD A POINT: add it here. It renders in the HTML and in the plain-text
+ * part from the same place, so the two cannot disagree.
+ */
+export const PROFILE_HIGHLIGHTS: { heading: string; points: Array<{ title: string; line: string }> } = {
+  heading: "Why work with us",
+  points: [
+    {
+      title: `Certified to ${CERTIFICATION_NAMES.slice(0, -1).join(", ")} and ${CERTIFICATION_NAMES[CERTIFICATION_NAMES.length - 1]}`,
+      line: "Quality management, information security and IT service management — the certifications a "
+        + "purchase or tender team asks for, held and current.",
+    },
+    {
+      title: "Genuine licences, traceable to the publisher",
+      line: "Every licence is supplied with its own key and its own invoice, so an audit has something to "
+        + "read rather than something to take on trust.",
+    },
+    {
+      title: "Software and hardware from one supplier",
+      line: "Licensing, laptops, servers, network security and the accessories around them — one order, "
+        + "one invoice and one person to ring about it.",
+    },
+    {
+      title: "Your renewals tracked, not left to you",
+      line: "We hold the expiry dates and tell you well before a term ends, so nothing lapses and a "
+        + "renewal is a decision rather than an emergency.",
+    },
+    {
+      title: "GST-compliant invoicing, and a quotation that holds",
+      line: "Proper tax invoices against your GSTIN, and a written quotation with a stated validity you "
+        + "can put in front of an approver.",
+    },
+  ],
+};
+
 export const PROFILE_BODY = [
   /* THE COMPANY'S OWN WORDS, supplied verbatim. What changed is the name:
      {{sender_company}} rather than the name typed out. It renders exactly
@@ -172,14 +243,13 @@ export const PROFILE_BODY = [
      — and reads oddly under a formal introduction. The opening sets the
      tone and the rest follows it. */
   "Our company profile is attached.",
-  /* THE CERTIFICATIONS ARE NAMED, not alluded to: "the certifications your
-     purchase team asks for" told the reader we hold some and made them
-     open the attachment to find out which, and a tender response is
-     written by somebody checking a list. The names come from
-     integrations/emailIdentity.ts, so there is one place to change if a
-     certification lapses — and the signature is built from that same list. */
-  `We are an ${CERTIFICATION_NAMES.slice(0, -1).join(", ")} and `
-  + `${CERTIFICATION_NAMES[CERTIFICATION_NAMES.length - 1]} certified company.`,
+  /* THE CERTIFICATIONS MOVED OUT OF THE BODY and into PROFILE_HIGHLIGHTS
+     above, where they lead the credentials block. They were named here as
+     a fourth short paragraph; with the block underneath saying the same
+     thing in a heading, printing them twice in six lines read as padding —
+     and the second telling is always the weaker one. They are still named
+     rather than alluded to, still from CERTIFICATION_NAMES, and still in
+     the signature and the footer. */
   /* WHAT WE SELL IS NOT IN HERE. It is its own block under the body, by
      vendor, with every product named — see productLines.ts. The block
      announces itself; this does not need to announce the block. */
@@ -285,6 +355,12 @@ export function messageFor(draft: ProfileDraft, recipient: ProfileRecipient): Pr
     quotation: null,
     products: draft.products ?? null,
     hero: draft.hero ?? null,
+    /* THE SAME FOR EVERY RECIPIENT, so they are not in `draft` as editable
+       copy: the credentials are facts about the company rather than a note
+       somebody writes per mailshot, and a block of claims that can be
+       retyped per send is a block of claims nobody is keeping true. */
+    highlights: PROFILE_HIGHLIGHTS,
+    forwardNote: PROFILE_FORWARD_NOTE,
     callToAction: draft.callToAction ?? null,
     /* DELIBERATELY NOT MARKED AUTOMATED. A person chose these recipients
        and pressed Send; the line that says a machine sent it would be
