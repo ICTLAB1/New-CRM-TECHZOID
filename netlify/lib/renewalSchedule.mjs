@@ -155,6 +155,26 @@ export function dueToday(subs, today) {
  * customer may hold us to.
  */
 export const STEP_WORDING = {
+  /*
+   * ON DEMAND — somebody pressed Send, at whatever point in the term.
+   *
+   * NOT IN `RENEWAL_STEPS`, deliberately: that list is what the nightly job
+   * matches days-remaining against, and a 0 in it would mail every customer
+   * on the day their licence lapsed. This wording exists only for a person
+   * choosing to send one.
+   *
+   * IT CLAIMS NO DEADLINE. The three below each name a distance — "in about
+   * two months", "in a week" — which is the point of having three. An
+   * on-demand send happens at 34 days, or 81, or the afternoon of a phone
+   * call, so saying any of those would be untrue. It names the date instead
+   * and lets the reader do the arithmetic, which is the only honest thing
+   * to say when the sender picked the moment rather than the calendar.
+   */
+  0: {
+    subject: "renewal",
+    urgency: "is coming up for renewal",
+    owner: "Sent by hand, outside the 60/30/7 reminders.",
+  },
   60: {
     subject: "renewal coming up in about two months",
     urgency: "comes up for renewal in about two months",

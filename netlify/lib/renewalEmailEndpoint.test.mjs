@@ -122,7 +122,7 @@ describe("what may be sent", () => {
        step. renderRenewalEmail throws for it, which would be a server
        error for what is really a question with a plain answer. */
     adminClient.mockReturnValue(fakeDb());
-    for (const step of [34, 0, -7, 90, "soon", null, undefined]) {
+    for (const step of [34, -7, 90, "soon", null, undefined]) {
       const res = await post({ subscriptionId: "sub-1", step });
       expect(res.statusCode, String(step)).toBe(400);
     }
@@ -141,9 +141,20 @@ describe("what may be sent", () => {
     expect(consume, "a step with no wording spent the rate limit").not.toHaveBeenCalled();
   });
 
+  it("ACCEPTS THE ON-DEMAND STEP, which the nightly job never uses", async () => {
+    /* 0 is the wording for a person sending at whatever point in the term
+       they are at. It is deliberately NOT in RENEWAL_STEPS: that list is
+       what the job matches days-remaining against, and a 0 there would
+       mail every customer on the day their licence lapsed. */
+    adminClient.mockReturnValue(fakeDb());
+    const res = await post({ subscriptionId: "sub-1", step: 0 });
+    expect(res.statusCode).toBe(200);
+    expect(sendMail).toHaveBeenCalled();
+  });
+
   it("accepts each step that does have wording", async () => {
     adminClient.mockReturnValue(fakeDb());
-    for (const step of [60, 30, 7]) {
+    for (const step of [60, 30, 7, 0]) {
       sendMail.mockClear();
       const res = await post({ subscriptionId: "sub-1", step });
       expect(res.statusCode, String(step)).toBe(200);
@@ -261,5 +272,84 @@ describe("the history row", () => {
     adminClient.mockReturnValue(db);
     const res = await post({ subscriptionId: "sub-1", step: 30 });
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("seeing it before sending it", () => {
+  it("RETURNS THE WORDING WITHOUT SENDING ANYTHING", async () => {
+    const db = fakeDb();
+    adminClient.mockReturnValue(db);
+    const res = await post({ subscriptionId: "sub-1", step: 0, preview: true });
+    const out = JSON.parse(res.body);
+    expect(res.statusCode).toBe(200);
+    expect(out.subject).toBeTruthy();
+    expect(out.body).toContain("Dear");
+    expect(sendMail, "a preview sent an email").not.toHaveBeenCalled();
+    expect(db.inserted.find((i) => i.table === "renewal_reminders"), "a preview was written to the history").toBeFalsy();
+  });
+
+  it("DOES NOT SPEND A SEND, so opening the dialog twice costs nothing", async () => {
+    adminClient.mockReturnValue(fakeDb());
+    await post({ subscriptionId: "sub-1", step: 30, preview: true });
+    expect(consume).not.toHaveBeenCalled();
+  });
+
+  it("STILL REFUSES A SUBSCRIPTION THAT IS NOT THEIRS", async () => {
+    /* A preview quotes the customer's address and the licence details back
+       at the caller, so it is not a free read of somebody else's record. */
+    adminClient.mockReturnValue(fakeDb({ allowed: false }));
+    expect((await post({ subscriptionId: "sub-1", step: 30, preview: true })).statusCode).toBe(403);
+  });
+
+  it("PREVIEWS WHAT WILL ACTUALLY GO OUT, including an edit", async () => {
+    /* Rendered by the same call that sends, so the text somebody edits is
+       the text that leaves. A preview built another way previews something
+       else. */
+    adminClient.mockReturnValue(fakeDb());
+    const edited = { subject: "Your Adobe licences", body: "Hello — as discussed on the call.\n\nShall we raise the renewal?" };
+    const res = await post({ subscriptionId: "sub-1", step: 0, preview: true, ...edited });
+    const out = JSON.parse(res.body);
+    expect(out.subject).toBe("Your Adobe licences");
+    expect(out.body).toContain("as discussed on the call");
+    expect(out.body).toContain("Shall we raise the renewal?");
+  });
+});
+
+describe("sending an edited reminder", () => {
+  it("SENDS WHAT WAS TYPED, not the generated wording", async () => {
+    adminClient.mockReturnValue(fakeDb());
+    await post({
+      subscriptionId: "sub-1", step: 0,
+      subject: "Your Adobe licences", body: "As discussed on the call today.",
+    });
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe("Your Adobe licences");
+    expect(sent.message).toContain("As discussed on the call today.");
+    expect(sent.html).toContain("As discussed on the call today.");
+  });
+
+  it("KEEPS THE LICENCE DETAILS AND THE AUTOMATED NOTICE whatever was typed", async () => {
+    /* Editing the body is writing a covering note, not composing a
+       different email: the reminder still has to say which licence it is
+       about and still has to say what it is. */
+    adminClient.mockReturnValue(fakeDb());
+    await post({ subscriptionId: "sub-1", step: 0, body: "Short note." });
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.html).toContain("Substance 3D Collection");
+    expect(sent.html).toContain("06 Jan 2027");
+  });
+
+  it("ESCAPES WHAT WAS TYPED rather than rendering it as markup", async () => {
+    adminClient.mockReturnValue(fakeDb());
+    await post({ subscriptionId: "sub-1", step: 0, body: "<script>alert(1)</script> hello" });
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.html).not.toContain("<script>");
+    expect(sent.html).toContain("&lt;script&gt;");
+  });
+
+  it("falls back to the generated wording when nothing was typed", async () => {
+    adminClient.mockReturnValue(fakeDb());
+    await post({ subscriptionId: "sub-1", step: 30 });
+    expect(sendMail.mock.calls[0][0].subject).toMatch(/renewal due next month/);
   });
 });

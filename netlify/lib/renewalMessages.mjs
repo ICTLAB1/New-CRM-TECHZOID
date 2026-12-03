@@ -125,7 +125,7 @@ function companyName(settings = {}) {
  * @param {object} args.customer  the customer row, for the greeting
  * @param {object} args.settings  the company's settings row data
  */
-export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {} }) {
+export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {}, override = {} }) {
   if (!STEP_WORDING[step]) throw new Error(`There is no renewal step at ${step} days.`);
   const words = STEP_WORDING[step];
   const company = companyName(settings);
@@ -138,7 +138,7 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
     customer_name: clean(d.company) || clean(sub.customerName),
   });
 
-  const subject = `${product}: ${words.subject}`;
+  const defaultSubject = `${product}: ${words.subject}`;
   const opening =
     `Your ${product} ${words.urgency} — the current term ends on ${expires}.`;
   /* ASKS FOR A DECISION, NOT FOR MONEY. "Shall we quote it" is answerable in
@@ -154,6 +154,21 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
     : "If you would like us to renew, reply to this email and we will send a quotation for your approval. "
       + "If anything has changed — more users, fewer, or a different edition — tell us and we will price that instead.";
 
+  /* ── WHAT A PERSON TYPED, WHEN THEY TYPED SOMETHING ───────────────
+     An on-demand send is usually the end of a conversation, and the
+     sentence that fits it is the one the salesperson would have written
+     anyway. So the subject and the two paragraphs can be replaced.
+
+     THE REST CANNOT. The licence details, the signature, the company
+     footer and the automated notice are generated either way, so an edited
+     reminder still says what it is and still carries the facts it is
+     about. Editing the body is writing a covering note, not composing a
+     different email from scratch — and nothing typed here reaches the page
+     as markup: it is escaped like every other value. */
+  const subject = clean(override.subject) || defaultSubject;
+  const bodyText = clean(override.body);
+  const paragraphs = bodyText ? bodyText.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean) : [opening, ask];
+
   const facts = [
     ["Product", product],
     ...(seats ? [["Licences", seats]] : []),
@@ -168,12 +183,11 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
   const text = [
     `Dear ${name},`,
     "",
-    opening,
+    paragraphs[0] ?? "",
     "",
     ...facts.map(([k, v]) => `${k}: ${v}`),
     "",
-    ask,
-    "",
+    ...paragraphs.slice(1).flatMap((x) => [x, ""]),
     ...(contactLine ? [contactLine, ""] : []),
     "Regards,",
     signOff,
@@ -230,7 +244,7 @@ ${logo ? `<tr><td style="padding:22px 28px 0">
 <span style="font-size:12px;font-weight:700;color:#ffffff;letter-spacing:.03em">${escapeHtml(countdown)}</span>
 </td></tr></table>
 <p style="margin:16px 0 0;font-size:15px;line-height:1.6">Dear ${escapeHtml(name)},</p>
-<p style="margin:10px 0 0;font-size:15px;line-height:1.6">${escapeHtml(opening)}</p>
+<p style="margin:10px 0 0;font-size:15px;line-height:1.6">${escapeHtml(paragraphs[0] ?? "")}</p>
 </td></tr>
 
 <tr><td style="padding:18px 28px 0">
@@ -245,7 +259,7 @@ ${logo ? `<tr><td style="padding:22px 28px 0">
 </table>
 </td></tr>
 
-<tr><td style="padding:18px 28px 0"><p style="margin:0;font-size:15px;line-height:1.6">${escapeHtml(ask)}</p></td></tr>
+<tr><td style="padding:18px 28px 0">${paragraphs.slice(1).map((x) => `<p style="margin:0 0 10px;font-size:15px;line-height:1.6">${escapeHtml(x)}</p>`).join("")}</td></tr>
 
 <tr><td style="padding:20px 28px 0">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>

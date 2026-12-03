@@ -325,6 +325,29 @@ describe("which mailbox it goes from", () => {
 describe("not twice", () => {
   const settings = { renewals: { emailOn: true } };
 
+  it("SENDS NOTHING ON THE DAY THE LICENCE EXPIRES, or on any day that is not a step", async () => {
+    /* THE STEPS ARE 60, 30 AND 7 AND NOTHING ELSE. There is a fourth
+       wording now — step 0, for a person pressing Send — and it is
+       deliberately kept out of RENEWAL_STEPS, because this job matches
+       days-remaining against that list. A 0 in it would mail every
+       customer on the morning their licence lapsed, which is both useless
+       and the one message that cannot be acted on.
+
+       34 is here because it is the gap that prompted the Send button: an
+       ordinary day on which nothing automatic should happen. */
+    for (const [label, expiry] of [["expires today", TODAY], ["34 days out", "2027-01-05"], ["expires tomorrow", "2026-12-03"]]) {
+      sendMail.mockClear();
+      const db = fakeDb({
+        settings: { renewals: { emailOn: true } },
+        subscriptions: [sub({ data: { product: "Creative Cloud", expiryDate: expiry, status: "Active" } })],
+        customers: [CUSTOMER], profiles: [OWNER],
+      });
+      await run(db);
+      const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+      expect(toCustomer, `${label} (${expiry}) was emailed`).toBeUndefined();
+    }
+  });
+
   it("A SECOND RUN ON THE SAME MORNING SENDS NOTHING", async () => {
     /* The timer firing twice, a redeploy mid-run, somebody pressing "run
        now": a second "your licences expire in 7 days" tells the customer

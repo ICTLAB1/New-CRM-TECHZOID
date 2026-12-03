@@ -1,44 +1,48 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input, Select } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import {
-  RENEWAL_STEPS, RenewalEmailError, sendRenewalEmail, suggestedStep,
+  previewRenewalEmail, RenewalEmailError, sendRenewalEmail, STEP_LABELS, suggestedStep,
 } from "../../data/renewalEmail";
 import type { Subscription } from "../../domain/subscriptions/expiry";
 
 /**
- * Sending a renewal reminder now, rather than waiting for the job.
+ * Sending a renewal reminder now, and seeing what it says first.
  *
  * ── WHAT THIS SCREEN IS ANSWERING ────────────────────────────────────
  *
  * "There is no option to send a renewal email." There was not: the row
  * offered a WhatsApp button and nothing for email, because email was
- * automatic — 60, 30 and 7 days out, from a job nobody can see. Which is
- * right for the ninety per cent and useless for the renewal that is 34 days
- * away and being discussed today.
+ * automatic — 60, 30 and 7 days out, from a job nobody can see.
  *
- * ── AND WHO IS COPIED ────────────────────────────────────────────────
+ * Then: having to choose "30 days before expiry" to send something today
+ * is not sending on demand, it is picking which scheduled notice to fake.
+ * So there is a fourth wording that claims no deadline, and it is the
+ * default, because somebody who opened this dialog is sending now.
  *
- * The other half of the same complaint. The customer's standing Cc list
- * lives on their record, which is the right home for it — it is the same
- * people every time — and the wrong place to discover it from here. So this
- * says plainly that the stored list is used, and takes extra addresses for
- * this one send without touching what is stored.
+ * ── WHY THE BODY IS SHOWN AND NOT JUST DESCRIBED ─────────────────────
  *
- * WHAT IT DOES NOT DO IS DECIDE ANY OF IT. The server renders the wording,
- * merges the lists, drops what is not an address and refuses a subscription
- * that is not the sender's. This dialog is a convenience; see
- * supabase/074_may_remind_renewal.sql for the rule.
+ * An on-demand send is usually the end of a conversation — a call, a
+ * meeting, a reply that went astray — and the sentence that fits it is the
+ * one the salesperson would have written. So the wording arrives from the
+ * server, in full, and can be edited before it goes.
+ *
+ * IT IS THE REAL TEXT, from the same render that sends. A preview built
+ * any other way is a preview of a different email, and the difference only
+ * shows up in a customer's inbox.
+ *
+ * WHAT CANNOT BE EDITED is the rest: the licence details, the signature,
+ * the company footer and the line saying the message was generated. Editing
+ * the body is writing a covering note, not composing a different email, and
+ * a reminder still has to say which licence it is about.
  */
 export function SendRenewalEmailDialog({
   sub, daysLeft, customerEmail, ccOnFile, onClose,
 }: {
   sub: Subscription;
-  /** Days until it lapses, to pick the reminder that fits. */
+  /** Days until it lapses, shown so the sender knows where they are. */
   daysLeft: number | null;
-  /** What the customer record holds, so the dialog can say where it goes
-   *  rather than make somebody open another screen to find out. */
   customerEmail?: string;
   /** Their standing Cc list, exactly as typed on the customer record. */
   ccOnFile?: string;
@@ -47,7 +51,38 @@ export function SendRenewalEmailDialog({
   const toast = useToast();
   const [step, setStep] = useState<number>(suggestedStep(daysLeft));
   const [extra, setExtra] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+
+  /* Whether the person has changed the wording. Once they have, switching
+     step must NOT overwrite it — losing somebody's typing because they
+     looked at another option is the sort of thing that stops them trusting
+     the box at all. */
+  const edited = useRef(false);
+
+  const noAddress = !String(customerEmail ?? "").includes("@");
+
+  useEffect(() => {
+    if (noAddress) { setLoading(false); return; }
+    let live = true;
+    setLoading(true);
+    previewRenewalEmail({ subscriptionId: sub.id, step })
+      .then((p) => {
+        if (!live || edited.current) return;
+        setSubject(p.subject);
+        setBody(p.body);
+      })
+      .catch((err) => {
+        if (!live) return;
+        toast(err instanceof RenewalEmailError ? err.message : "That reminder could not be read.", "bad");
+      })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+    /* `toast` is stable and `sub.id` cannot change while this is open. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, sub.id, noAddress]);
 
   const send = async () => {
     setSending(true);
@@ -55,11 +90,13 @@ export function SendRenewalEmailDialog({
       const out = await sendRenewalEmail({
         subscriptionId: sub.id,
         step,
+        subject,
+        body,
         cc: extra.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean),
       });
-      /* The addresses the SERVER accepted, not the ones that were typed. It
-         drops anything that is not an address, and a confirmation that
-         counted the typo would be a lie the sender acts on. */
+      /* The addresses the SERVER accepted. It drops what it will not send
+         to, and a confirmation that counted a typo is one somebody acts
+         on. */
       toast(
         out.cc.length
           ? `Reminder sent to ${out.to}, copied to ${out.cc.length} other${out.cc.length === 1 ? "" : "s"}.`
@@ -74,7 +111,7 @@ export function SendRenewalEmailDialog({
     }
   };
 
-  const noAddress = !String(customerEmail ?? "").includes("@");
+  const left = Number.isFinite(Number(daysLeft)) ? Number(daysLeft) : null;
 
   return (
     <Modal
@@ -84,7 +121,7 @@ export function SendRenewalEmailDialog({
       footer={
         <>
           <Button tone="quiet" onClick={onClose}>Cancel</Button>
-          <Button tone="primary" onClick={send} disabled={sending || noAddress}>
+          <Button tone="primary" onClick={send} disabled={sending || loading || noAddress || !body.trim()}>
             {sending ? "Sending…" : "Send now"}
           </Button>
         </>
@@ -93,34 +130,60 @@ export function SendRenewalEmailDialog({
       <div className="stack">
         {noAddress ? (
           /* Said here rather than after pressing Send. The server refuses
-             this too, but finding out at the end of the job is how somebody
-             presses the button four times. */
+             this too, but finding out at the end is how somebody presses
+             the button four times. */
           <div className="notice notice-warn" role="status">
             <strong>This customer has no email address on file.</strong> Add one on their
             record and the reminder can go out.
           </div>
         ) : (
           <p className="muted" style={{ margin: 0 }}>
-            Goes to <strong>{customerEmail}</strong>.
+            Goes to <strong>{customerEmail}</strong>
+            {left !== null ? <> · {left} day{left === 1 ? "" : "s"} left on this licence</> : null}.
             {String(ccOnFile ?? "").trim()
               ? <> Copied to <strong>{ccOnFile}</strong>, from their customer record.</>
               : <> Nobody is copied — their standing list is on the customer record, under “more contact details”.</>}
           </p>
         )}
 
-        {/* THE WORDING IS THE STEP. There is no text for "34 days", so
-            this chooses which of the three written reminders to send
-            rather than inventing a fourth. It opens on the one that fits:
-            the nearest step not already behind the renewal. */}
         <Field
-          label="Which reminder"
-          hint="The same wording the automatic reminder uses at that point."
+          label="Wording"
+          hint="“Send now” claims no deadline. The other three are the scheduled reminders, worded for that point in the term."
         >
-          <Select value={String(step)} onChange={(e) => setStep(Number(e.target.value))}>
-            {RENEWAL_STEPS.map((s) => (
-              <option key={s} value={s}>{s} days before expiry</option>
+          <Select
+            value={String(step)}
+            disabled={sending}
+            onChange={(e) => { edited.current = false; setStep(Number(e.target.value)); }}
+          >
+            {STEP_LABELS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
             ))}
           </Select>
+        </Field>
+
+        <Field label="Subject">
+          <Input
+            value={loading ? "Loading…" : subject}
+            disabled={loading || sending || noAddress}
+            onChange={(e) => { edited.current = true; setSubject(e.target.value); }}
+          />
+        </Field>
+
+        {/* THE REAL TEXT, not a description of it. Edit it and that is what
+            leaves; the licence details, signature and footer are added
+            around it either way. */}
+        <Field
+          label="Message"
+          hint="Edit freely — a blank line starts a new paragraph. The licence details, your signature and the company footer are added automatically."
+        >
+          <textarea
+            className="input"
+            rows={10}
+            style={{ resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }}
+            value={loading ? "Loading the wording…" : body}
+            disabled={loading || sending || noAddress}
+            onChange={(e) => { edited.current = true; setBody(e.target.value); }}
+          />
         </Field>
 
         <Field
@@ -129,6 +192,7 @@ export function SendRenewalEmailDialog({
         >
           <Input
             value={extra}
+            disabled={sending}
             onChange={(e) => setExtra(e.target.value)}
             placeholder="procurement@theircompany.com"
           />

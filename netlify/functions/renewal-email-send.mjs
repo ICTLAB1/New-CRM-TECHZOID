@@ -7,6 +7,9 @@ import { renderRenewalEmail } from "../lib/renewalMessages.mjs";
 import { ccEmailsFor, MAX_CC } from "../lib/renewalCc.mjs";
 import { renewalSender } from "../lib/renewalSender.mjs";
 import { RENEWAL_STEPS } from "../lib/renewalSchedule.mjs";
+
+/** The three scheduled reminders, plus the on-demand one. */
+const SENDABLE_STEPS = [...RENEWAL_STEPS, 0];
 import { todayInIndia } from "../lib/whatsappSchedule.mjs";
 
 /**
@@ -61,10 +64,33 @@ export async function handler(event) {
   /* The step is the wording. Anything else and renderRenewalEmail throws,
      which would be a 500 for what is really somebody asking for a reminder
      that has no text. */
-  const step = Number(body.step);
-  if (!RENEWAL_STEPS.includes(step)) {
-    return fail(event, 400, `A renewal reminder is written for ${RENEWAL_STEPS.join(", ")} days, not ${body.step}.`);
+  /* 0 is the on-demand wording — a person sending at whatever point in the
+     term they happen to be at. It is NOT in RENEWAL_STEPS, because that
+     list is what the nightly job matches days-remaining against and a 0
+     there would mail every customer on the day their licence lapsed. */
+  /* `Number(null)` and `Number("")` are both 0, which is the on-demand
+     step — so a caller that simply forgot to say which reminder it wanted
+     would have sent one. The value has to be there and has to be a number
+     before it is compared to anything. */
+  const step = typeof body.step === "number" || (typeof body.step === "string" && body.step.trim())
+    ? Number(body.step)
+    : NaN;
+  if (!Number.isFinite(step) || !SENDABLE_STEPS.includes(step)) {
+    return fail(event, 400, `A renewal reminder is written for ${RENEWAL_STEPS.join(", ")} days or on demand, not ${body.step}.`);
   }
+
+  /* What a person typed in place of the generated wording. Capped: this is
+     a covering note, not a newsletter, and the body is escaped wherever it
+     is rendered. */
+  const override = {
+    subject: str(body.subject, 300),
+    body: String(body.body ?? "").slice(0, 4000),
+  };
+
+  /* A preview changes nothing and sends nothing, so it stops short of the
+     rate limit and the history row — somebody opening the dialog twice has
+     not used up a send. */
+  const previewOnly = body.preview === true;
 
   let admin;
   try {
@@ -73,8 +99,10 @@ export async function handler(event) {
     return fail(event, 500, "Email is not configured on this deployment.");
   }
 
-  const rl = await consume(admin, "renewal-email-send", user.id);
-  if (!rl.ok) return fail(event, 429, tooManyMessage(rl));
+  if (!previewOnly) {
+    const rl = await consume(admin, "renewal-email-send", user.id);
+    if (!rl.ok) return fail(event, 429, tooManyMessage(rl));
+  }
 
   /* MAY THIS PERSON, ABOUT THIS SUBSCRIPTION. Asked before anything is
      read, and fails closed: an error here is not permission. */
@@ -115,10 +143,22 @@ export async function handler(event) {
   try {
     mail = renderRenewalEmail({
       sub: { ...(sub.data ?? {}), id: sub.id, ownerId: sub.owner_id, customerId: sub.customer_id },
-      step, customer, settings,
+      step, customer, settings, override,
     });
   } catch (err) {
     return fail(event, 400, String(err?.message ?? "That reminder could not be written."));
+  }
+
+  /* WHAT IT WILL SAY, BEFORE IT SAYS IT. Returned from the same render as
+     the send, so the text somebody edits is the text that goes out — a
+     preview built another way is a preview of something else. */
+  if (previewOnly) {
+    return json(event, 200, {
+      ok: true, preview: true, to,
+      cc: ccEmailsFor(customer, to),
+      subject: mail.subject,
+      body: mail.text,
+    });
   }
 
   /* The customer's own people, plus anybody named for this one send. The

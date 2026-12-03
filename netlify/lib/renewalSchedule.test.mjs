@@ -256,3 +256,42 @@ describe("the two places that must not drift apart", () => {
     }
   });
 });
+
+describe("the step list the job matches against", () => {
+  it("IS EXACTLY 60, 30 AND 7 — AND MUST NOT CONTAIN 0", () => {
+    /* There is a fourth wording, STEP_WORDING[0], for a person pressing
+       Send at whatever point in the term they are at. It is kept out of
+       this list on purpose: the job matches days-remaining against it, so
+       a 0 here mails every customer on the morning their licence lapses —
+       useless, and the one message that cannot be acted on.
+
+       ASSERTED ON THE CONSTANT, not through the job, because the job
+       happens to be protected twice over: `dueToday` keeps a step only
+       `if (step)`, and 0 is falsy. Either guard alone is enough, so no
+       single change to one of them is visible in behaviour — which is
+       exactly the shape of thing that survives until both have drifted. */
+    expect(RENEWAL_STEPS).toEqual([60, 30, 7]);
+    expect(RENEWAL_STEPS).not.toContain(0);
+  });
+
+  it("has wording for every step it will fire on, and for the on-demand send", () => {
+    for (const step of RENEWAL_STEPS) {
+      expect(STEP_WORDING[step], `no wording for ${step}`).toBeTruthy();
+    }
+    expect(STEP_WORDING[0], "no wording for an on-demand send").toBeTruthy();
+  });
+
+  it("NEVER CLAIMS A DEADLINE IN THE ON-DEMAND WORDING", () => {
+    /* The three scheduled ones each name a distance — "in about two
+       months", "in a week" — which is the point of having three. A person
+       sends at 34 days, or 81, or the afternoon of a phone call, so any of
+       those would be untrue. */
+    /* The CUSTOMER-FACING fields only. `owner` is the note on the account
+       owner's digest and says "outside the 60/30/7 reminders", which is
+       exactly what that reader needs to know. */
+    const seen = `${STEP_WORDING[0].subject} ${STEP_WORDING[0].urgency}`.toLowerCase();
+    for (const claim of ["week", "month", "day", "60", "30", "7"]) {
+      expect(seen, `the on-demand wording claims "${claim}"`).not.toContain(claim);
+    }
+  });
+});

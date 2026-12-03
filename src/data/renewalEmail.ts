@@ -14,9 +14,19 @@ import { fnPath, fnToken } from "./functions";
  * number: the wording IS the step.
  */
 
-/** The reminders that have wording written for them. */
+/** The three scheduled reminders, and 0 for an on-demand send. */
 export const RENEWAL_STEPS = [60, 30, 7] as const;
-export type RenewalStep = (typeof RENEWAL_STEPS)[number];
+export type RenewalStep = (typeof RENEWAL_STEPS)[number] | 0;
+
+/** What each choice is called on the screen. */
+export const STEP_LABELS: ReadonlyArray<[number, string]> = [
+  /* FIRST, because it is what somebody who opened this dialog on purpose
+     almost always wants: they are sending now, not scheduling. */
+  [0, "Send now — no fixed deadline"],
+  [60, "The 60-day reminder"],
+  [30, "The 30-day reminder"],
+  [7, "The 7-day reminder"],
+];
 
 export class RenewalEmailError extends Error {}
 
@@ -40,18 +50,57 @@ export interface RenewalEmailResult {
  * almost always looking at.
  */
 export function suggestedStep(daysLeft: number | null | undefined): RenewalStep {
-  const left = Number(daysLeft);
-  if (!Number.isFinite(left)) return 7;
-  return RENEWAL_STEPS.find((s) => s <= left) ?? 7;
+  /* THE ON-DEMAND WORDING, because somebody who opened this dialog is
+     sending now. The three scheduled ones each claim a distance — "in
+     about two months", "in a week" — and the moment a person picks is
+     rarely one of them, so claiming it would be untrue.
+
+     The parameter stays: the dialog still shows how long is left, and the
+     three remain one click away for somebody who wants to send the real
+     30-day notice early. */
+  void daysLeft;
+  return 0;
 }
 
-export async function sendRenewalEmail(input: {
+export interface RenewalEmailInput {
   subscriptionId: string;
   step: number;
   /** Extra addresses for this send only. The customer's own list is read
    *  on the server and does not need sending back. */
   cc?: string[];
-}): Promise<RenewalEmailResult> {
+  /** What a person typed in place of the generated wording. Omitted or
+   *  empty means use what the server would have written. */
+  subject?: string;
+  body?: string;
+}
+
+export interface RenewalEmailPreview {
+  ok: true;
+  preview: true;
+  to: string;
+  cc: string[];
+  subject: string;
+  body: string;
+}
+
+/**
+ * What the reminder will say, without sending it.
+ *
+ * Rendered by the SAME call that sends, so the text somebody edits is the
+ * text that goes out. A preview built another way is a preview of
+ * something else, and the difference only shows up in a customer's inbox.
+ */
+export async function previewRenewalEmail(
+  input: Pick<RenewalEmailInput, "subscriptionId" | "step" | "subject" | "body">,
+): Promise<RenewalEmailPreview> {
+  return post<RenewalEmailPreview>({ ...input, preview: true });
+}
+
+export async function sendRenewalEmail(input: RenewalEmailInput): Promise<RenewalEmailResult> {
+  return post<RenewalEmailResult>({ ...input });
+}
+
+async function post<T>(input: Record<string, unknown>): Promise<T> {
   const token = await fnToken();
   const resp = await fetch(fnPath("renewal-email-send"), {
     method: "POST",
@@ -72,5 +121,5 @@ export async function sendRenewalEmail(input: {
       String((result as { error?: string })?.error ?? "That reminder could not be sent."),
     );
   }
-  return result as RenewalEmailResult;
+  return result as T;
 }
