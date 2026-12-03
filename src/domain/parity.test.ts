@@ -329,9 +329,19 @@ describe("document totals parity", () => {
       // hsnGroups is new in v2 — the generated items above carry no HSN/SAC,
       // so it is always empty here and has nothing to compare against v1,
       // which never had this field at all.
-      const { hsnGroups, ...mineWithoutHsn } = mine;
+      //
+      // overallDiscount and discountTotal are new too: one discount on the
+      // whole document, which v1 could not express. The documents above set
+      // none, so rather than simply dropping the fields they are held to
+      // being NEUTRAL — which is the parity property that actually matters
+      // here. Adding the feature must change nothing for a document that
+      // does not use it, and "nothing came off the total" and "the discount
+      // reported is still just the lines'" are how that is visible.
+      const { hsnGroups, overallDiscount, discountTotal, ...mineV1Fields } = mine;
       expect(hsnGroups).toEqual([]);
-      expect(mineWithoutHsn, JSON.stringify(doc)).toEqual(theirs);
+      expect(overallDiscount, JSON.stringify(doc)).toBe(0);
+      expect(discountTotal, JSON.stringify(doc)).toBe(theirs.discount);
+      expect(mineV1Fields, JSON.stringify(doc)).toEqual(theirs);
     }
   });
 });
