@@ -1,4 +1,4 @@
-import { Card, Chip } from "../../components/primitives";
+import { Card, Chip, Field, Input } from "../../components/primitives";
 
 /**
  * Renewal reminders: whether the CRM tells customers their licences are
@@ -40,6 +40,10 @@ interface RenewalSettings {
   emailOn?: boolean;
   whatsappOn?: boolean;
   ownerDigestOn?: boolean;
+  /** Send from a no-reply address, with replies pointed at the account
+   *  owner. See netlify/lib/renewalSender.mjs, which is what decides. */
+  fromNoReply?: boolean;
+  noReplyAddress?: string;
 }
 
 export function RenewalRemindersPanel({
@@ -54,6 +58,7 @@ export function RenewalRemindersPanel({
   const whatsappOn = stored.whatsappOn === true;
   /* Absent means on, for this one only. */
   const ownerDigestOn = stored.ownerDigestOn !== false;
+  const fromNoReply = stored.fromNoReply === true;
 
   const save = (next: RenewalSettings) => {
     onChange({ ...settings, [SETTINGS_KEY]: { ...stored, ...next } });
@@ -97,6 +102,47 @@ export function RenewalRemindersPanel({
               </div>
             </span>
           </label>
+
+          {/* WHO IT COMES FROM. Only meaningful while the email switch is
+              on, so it is nested under it rather than sitting beside it as
+              a third equal choice. */}
+          {emailOn ? (
+            <div style={{ paddingLeft: 28 }}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={fromNoReply}
+                  disabled={!canEdit}
+                  onChange={(e) => save({ fromNoReply: e.target.checked })}
+                />
+                <span>
+                  <strong>Send from a no-reply address</strong>
+                  <div className="field-hint">
+                    The reminder is automatic, and this says so on its face. Replies still reach a
+                    person: <strong>Reply-To carries the account owner&rsquo;s own address</strong>, because
+                    the email asks the customer to reply and a reminder nobody can answer loses the
+                    renewal in the one case where they said yes. An owner with no address on file is
+                    sent from their mailbox as usual rather than from nowhere.
+                  </div>
+                </span>
+              </label>
+              {fromNoReply ? (
+                <div style={{ marginTop: 8, maxWidth: 360 }}>
+                  <Field
+                    label="No-reply address"
+                    hint="Must be on a domain your email provider has verified, or the send is refused. Leave empty to use the default."
+                  >
+                    <Input
+                      value={stored.noReplyAddress ?? ""}
+                      disabled={!canEdit}
+                      placeholder="no-reply@techzoidtechnologies.com"
+                      onChange={(e) => save({ noReplyAddress: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <label className="check">
             <input

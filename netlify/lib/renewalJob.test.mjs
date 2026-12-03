@@ -295,6 +295,22 @@ describe("which mailbox it goes from", () => {
     expect(toCustomer.cc).toEqual(["purchase@example.invalid"]);
   });
 
+  it("CAN SEND FROM NO-REPLY WITH THE REPLY POINTED AT THE AGENT", async () => {
+    /* The reminder is automatic and the company would rather it looked
+       like what it is - but the body asks the customer to reply, so the
+       reply has to reach the person whose account it is. */
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true, fromNoReply: true, noReplyAddress: "no-reply@example.invalid" } },
+      subscriptions: [sub()], customers: [CUSTOMER], profiles: [OWNER],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.from).toBe("no-reply@example.invalid");
+    expect(toCustomer.replyTo).toBe("sales@example.invalid");
+    /* Dropped, or Graph would send from the mailbox and ignore all of it. */
+    expect(toCustomer.userId).toBeNull();
+  });
+
   it("sends the owner their own digest from their own mailbox", async () => {
     const db = fakeDb({
       settings: { renewals: { emailOn: true } },

@@ -5,6 +5,7 @@ import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { renderRenewalEmail } from "../lib/renewalMessages.mjs";
 import { ccEmailsFor, MAX_CC } from "../lib/renewalCc.mjs";
+import { renewalSender } from "../lib/renewalSender.mjs";
 import { RENEWAL_STEPS } from "../lib/renewalSchedule.mjs";
 import { todayInIndia } from "../lib/whatsappSchedule.mjs";
 
@@ -141,19 +142,26 @@ export async function handler(event) {
     if (cc.length >= MAX_CC) break;
   }
 
-  const renewals = settings.renewals ?? {};
+  /* The owner's own address, for the reply when the company sends these
+     from no-reply. Read whatever the setting says, because a missing one
+     is what makes renewalSender refuse the no-reply path rather than send
+     a reminder nobody can answer. */
+  const { data: owner } = sub.owner_id
+    ? await admin.from("profiles").select("email").eq("id", sub.owner_id).maybeSingle()
+    : { data: null };
+
   const result = await sendMail({
     admin,
-    /* The same rule the job uses: one mailbox for the whole company if it
-       was set, otherwise the account owner's, so the customer hears from
-       their own rep rather than from whoever pressed the button. */
-    userId: renewals.sendFromUserId || sub.owner_id || null,
+    /* THE SAME DECISION THE NIGHTLY JOB MAKES, from the same function: the
+       owner's mailbox, one shared mailbox, or no-reply with the reply
+       pointed at the agent. Pressing Send must not quietly send from
+       somewhere the automatic reminder would not have. */
+    ...renewalSender({ settings, ownerId: sub.owner_id, ownerEmail: owner?.email }),
     to,
     cc,
     subject: mail.subject,
     message: mail.text,
     html: mail.html,
-    replyTo: String(settings.replyTo ?? "").trim(),
   });
 
   const sentOn = todayInIndia();

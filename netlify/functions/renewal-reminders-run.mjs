@@ -6,6 +6,7 @@ import { dueToday } from "../lib/renewalSchedule.mjs";
 import { renderOwnerDigest, renderRenewalEmail } from "../lib/renewalMessages.mjs";
 import { claimRenewal, markFailed, recordBlocked } from "../lib/renewalLog.mjs";
 import { ccEmailsFor } from "../lib/renewalCc.mjs";
+import { renewalSender } from "../lib/renewalSender.mjs";
 
 /**
  * Renewal reminders — the morning run. 10:00 in India, every day.
@@ -215,7 +216,11 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
          A company that wants all renewals from one mailbox sets
          renewals.sendFromUserId; otherwise the customer hears from the
          person whose account it is. */
-      userId: renewalsBlock(settings).sendFromUserId || sub.ownerId || null,
+      /* WHICH ADDRESS IT LEAVES FROM: the owner's mailbox, one shared
+         mailbox, or no-reply with the reply pointed at the agent. One
+         decision, in lib/renewalSender.mjs, so the nightly job and the
+         Send button on the screen cannot drift apart. */
+      ...renewalSender({ settings, ownerId: sub.ownerId, ownerEmail: await ownerEmail(admin, sub.ownerId) }),
       to,
       /* THE CUSTOMER'S OWN PEOPLE, copied visibly — their purchase
          manager, whoever signs off the spend. Per customer, because that
@@ -226,7 +231,6 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
       subject: mail.subject,
       message: mail.text,
       html: mail.html,
-      replyTo: String(settings.replyTo ?? "").trim(),
     });
     if (result?.ok) { tally.email += 1; return { sent: true, why: "" }; }
     tally.failed += 1;

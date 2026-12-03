@@ -55,6 +55,7 @@ export const READ_SCOPES = "openid profile offline_access User.Read Mail.ReadWri
  */
 export async function sendMail({
   admin, userId, accountId = null, to, cc = [], subject, message, html = null, replyTo = "", attachment = null,
+  from = "",
 }) {
   /* A named mailbox wins when one was asked for. `email_accounts` and
      `ms_mail_accounts` hold the same shape of secret but are different rows,
@@ -115,10 +116,17 @@ export async function sendMail({
     }
   }
 
-  if (mailbox?.refresh_token && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET) {
+  /* ASKING FOR A PARTICULAR FROM ADDRESS RULES OUT THE MAILBOX PATH.
+     Graph sends as the mailbox it authenticated with and cannot be told to
+     say anything else, so honouring `from` there is not possible — and
+     quietly sending from the mailbox instead would put a salesperson's own
+     name on mail the company decided should come from no-reply, which is
+     the opposite of what was asked for and unsendable once it has gone.
+     Same rule as a named mailbox above: a constraint, not a preference. */
+  if (!from && mailbox?.refresh_token && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET) {
     return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment });
   }
-  return sendViaResend({ to, cc, subject, message, html, replyTo, attachment });
+  return sendViaResend({ to, cc, subject, message, html, replyTo, attachment, from });
 }
 
 async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment }) {
@@ -238,9 +246,13 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
   }
 }
 
-async function sendViaResend({ to, cc, subject, message, html, replyTo, attachment }) {
+async function sendViaResend({ to, cc, subject, message, html, replyTo, attachment, from = "" }) {
   const apiKey = process.env.RESEND_API_KEY;
-  const fromAddress = process.env.EMAIL_FROM || "sales@techzoidtechnologies.com";
+  /* The caller's address when it asked for one — a renewal reminder the
+     company wants sent from no-reply — otherwise the company's own. Both
+     have to be on a domain Resend has verified; an unverified one is
+     refused by Resend rather than delivered from somewhere unexpected. */
+  const fromAddress = String(from).trim() || process.env.EMAIL_FROM || "sales@techzoidtechnologies.com";
 
   if (!apiKey) {
     return {
