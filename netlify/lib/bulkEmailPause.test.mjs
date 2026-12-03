@@ -30,6 +30,11 @@ const NOT_BULK = [
      are "exactly on the day", so a handful a morning. It also carries the
      account owner's digest, which goes to one of our own staff. */
   "renewal-reminders-run.mjs",
+  /* The same reminder, sent because somebody pressed Send rather than
+     because the calendar came round. One customer, one licence, no
+     attachment, and a person waiting for the answer — if anything it is
+     further from bulk than the job is. */
+  "renewal-email-send.mjs",
 ];
 
 describe("the pause on automated email", () => {

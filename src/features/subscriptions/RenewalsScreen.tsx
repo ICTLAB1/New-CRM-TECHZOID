@@ -12,6 +12,7 @@ import {
 import { inrList, inrShort } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { SendWhatsAppDialog } from "../whatsapp/SendWhatsAppDialog";
+import { SendRenewalEmailDialog } from "./SendRenewalEmailDialog";
 import { WHATSAPP_FOR } from "../../data/whatsapp";
 
 /**
@@ -29,7 +30,10 @@ export function RenewalsScreen({
   /** Open one subscription on arrival (from the header search). */
   openId?: string;
   subscriptions: Subscription[];
-  customers: { id: string; company?: string }[];
+  /** `email` and `ccEmails` are read so the send dialog can say where
+   *  the reminder goes and who is copied, rather than sending somebody
+   *  to another screen to find out. */
+  customers: { id: string; company?: string; email?: string; ccEmails?: string }[];
   /** Which company's WhatsApp account a renewal notice goes out on. */
   companyId?: string | null;
   /**
@@ -51,6 +55,8 @@ export function RenewalsScreen({
   const [editing, setEditing] = useState<Subscription | null>(() => subscriptions.find((s) => s.id === openId) ?? null);
   /* The subscription a renewal notice is being sent about. */
   const [waSub, setWaSub] = useState<Subscription | null>(null);
+  /* The subscription a renewal reminder is being emailed about. */
+  const [emailSub, setEmailSub] = useState<Subscription | null>(null);
 
   const windows = [7, 30, 90] as const;
 
@@ -161,6 +167,13 @@ export function RenewalsScreen({
                               sent. The daily job sends this on its own 30
                               days out; this is for sending it again, or
                               earlier, after a conversation. */}
+                          {/* NOT ON A PERPETUAL LICENCE. It does not
+                              renew, so there is no reminder to send and
+                              no step to send it at — the same rule the
+                              job applies in chasable(). */}
+                          {isPerpetual(s) ? null : (
+                            <Button size="sm" tone="quiet" onClick={() => setEmailSub(s)}>Email</Button>
+                          )}
                           <Button size="sm" tone="quiet" onClick={() => setWaSub(s)}>WhatsApp</Button>
                           <Button size="sm" tone="quiet" onClick={() => setEditing(s)}>Edit</Button>
                         </span>
@@ -186,6 +199,19 @@ export function RenewalsScreen({
         />
       ) : null}
 
+      {emailSub ? (() => {
+        const c = customers.find((x) => x.id === emailSub.customerId);
+        return (
+          <SendRenewalEmailDialog
+            sub={emailSub}
+            daysLeft={daysLeft(emailSub)}
+            customerEmail={c?.email}
+            ccOnFile={c?.ccEmails}
+            onClose={() => setEmailSub(null)}
+          />
+        );
+      })() : null}
+
       {editing ? (
         <SubscriptionModal
           sub={editing}
@@ -202,7 +228,10 @@ function SubscriptionModal({
   sub, customers, onSave, onClose,
 }: {
   sub: Subscription;
-  customers: { id: string; company?: string }[];
+  /** `email` and `ccEmails` are read so the send dialog can say where
+   *  the reminder goes and who is copied, rather than sending somebody
+   *  to another screen to find out. */
+  customers: { id: string; company?: string; email?: string; ccEmails?: string }[];
   onSave: (s: Subscription) => void;
   onClose: () => void;
 }) {
