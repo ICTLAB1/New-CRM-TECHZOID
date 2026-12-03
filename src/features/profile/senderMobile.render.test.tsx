@@ -25,7 +25,13 @@ vi.mock("../../data/companyProfile", () => ({
   loadRecentSends: async () => [],
   saveProfile: async () => {},
 }));
-vi.mock("../../data/outreach", () => ({ suppressedAddresses: async () => new Set() }));
+vi.mock("../../data/outreach", () => ({
+  suppressedAddresses: async () => new Set(),
+  /* No shared mailbox for this person, which is the ordinary case — the
+     From picker is then not offered at all, and these tests are about the
+     signature field below it. */
+  mySendingAccounts: async () => [],
+}));
 
 const saved: string[] = [];
 vi.mock("../../data/session", () => ({

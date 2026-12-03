@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHead } from "../../app/AppShell";
-import { Button, Card, Chip, Empty, Field, Input, Tabs, Textarea } from "../../components/primitives";
+import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import {
   CHUNK, PROFILE_BODY, PROFILE_HERO, PROFILE_SUBJECT, messagesFor, profileCallToAction,
@@ -20,6 +20,7 @@ import {
 } from "../../data/companyProfile";
 import { suppressedAddresses } from "../../data/outreach";
 import { setMyDetails } from "../../data/session";
+import { mySendingAccounts } from "../../data/outreach";
 import type { Customer } from "../../domain/customers/customer";
 
 /**
@@ -84,6 +85,33 @@ export function ProfileMailerScreen({
   const [subject, setSubject] = useState(PROFILE_SUBJECT);
   const [body, setBody] = useState(PROFILE_BODY);
   const [previewOf, setPreviewOf] = useState(0);
+
+  /* ── which mailbox this goes out from, and where replies land ──────
+     The list is the server's answer to "which mailboxes may I use" — see
+     my_sending_accounts, which is built from the same rule the send
+     endpoint checks against. An empty list is the normal case: most
+     people have only their own mailbox, and then the question is not
+     worth asking, so the picker is not shown. */
+  const [mailboxes, setMailboxes] = useState<{ id: string; email: string }[]>([]);
+  const [fromAccountId, setFromAccountId] = useState("");
+  const [replyToChoice, setReplyToChoice] = useState<"me" | "mailbox" | "company">("me");
+
+  useEffect(() => {
+    mySendingAccounts()
+      .then((rows) => setMailboxes(rows.map((r) => ({ id: r.id, email: r.email }))))
+      .catch(() => setMailboxes([]));
+  }, []);
+
+  /* A mailbox that is no longer offered must not stay selected: the server
+     would refuse the send, and the screen would be showing a From address
+     the person cannot actually use. */
+  useEffect(() => {
+    if (fromAccountId && !mailboxes.some((m) => m.id === fromAccountId)) setFromAccountId("");
+  }, [mailboxes, fromAccountId]);
+
+  const chosenMailbox = mailboxes.find((m) => m.id === fromAccountId) ?? null;
+  /* "Reply to the mailbox" means nothing when sending from your own. */
+  const effectiveReplyTo = replyToChoice === "mailbox" && !chosenMailbox ? "me" : replyToChoice;
   /* Their own mobile for the signature. Seeded from their profile and
      kept here so the preview follows the box as it is typed. */
   const [myMobileSaved, setMyMobileSaved] = useState(user.phone ?? "");
@@ -435,6 +463,8 @@ export function ProfileMailerScreen({
       send: (piece) => api.sendCompanyProfile({
         companyId,
         batchId,
+        fromAccountId: fromAccountId || null,
+        replyTo: effectiveReplyTo,
         messages: piece.map((m) => ({
           email: m.email,
           customerId: m.customerId || undefined,
@@ -680,6 +710,49 @@ export function ProfileMailerScreen({
             hint="The greeting is added for you — “Dear Ravi,” where we have a name, the company where we only have that, and a plain “Hello,” rather than an empty one. Your signature goes underneath."
           >
             <Textarea rows={7} value={body} onChange={(e) => setBody(e.target.value)} />
+          </Field>
+
+          {/* ── WHICH ADDRESS THE CUSTOMER SEES ─────────────────────
+              OFFERED ONLY WHEN THERE IS A CHOICE. Most people have one
+              mailbox — their own — and a select with a single option is a
+              question that wastes the reader's attention. */}
+          {mailboxes.length > 0 ? (
+            <Field
+              label="Send from"
+              hint={chosenMailbox
+                ? `The customer sees ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
+                : "The customer sees your own address, and a copy lands in your Sent Items."}
+            >
+              <Select value={fromAccountId} onChange={(e) => setFromAccountId(e.target.value)}>
+                <option value="">My own mailbox</option>
+                {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
+              </Select>
+            </Field>
+          ) : null}
+
+          {/* SEPARATE FROM "SEND FROM", because they are different
+              questions and the answer is often different: a mailshot that
+              goes out from marketing@ but is answered by the salesperson
+              who sent it is the common case, and one select cannot say
+              that. */}
+          <Field
+            label="Replies go to"
+            hint={
+              effectiveReplyTo === "me"
+                ? "A reply reaches you, which is what makes an introduction answerable."
+                : effectiveReplyTo === "mailbox"
+                  ? `A reply reaches ${chosenMailbox?.email ?? "the shared mailbox"} — whoever is watching it.`
+                  : "A reply reaches the company's own address from Settings → Company."
+            }
+          >
+            <Select
+              value={effectiveReplyTo}
+              onChange={(e) => setReplyToChoice(e.target.value as "me" | "mailbox" | "company")}
+            >
+              <option value="me">Me — the person sending</option>
+              {chosenMailbox ? <option value="mailbox">{chosenMailbox.email}</option> : null}
+              <option value="company">The company address</option>
+            </Select>
           </Field>
 
           {/* THE NUMBER UNDER YOUR NAME, said before it goes out rather

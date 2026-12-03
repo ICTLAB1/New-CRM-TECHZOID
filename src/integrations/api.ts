@@ -160,6 +160,13 @@ export interface IntegrationsApi {
     companyId: string;
     batchId: string;
     messages: ProfileMessageRequest[];
+    /** A shared mailbox to send from. Absent means the sender's own.
+     *  The server checks the sender may use it — see supabase/073. */
+    fromAccountId?: string | null;
+    /** WHICH address replies go to, never the address itself: a reply-to
+     *  the client could name is a way to have the company's own mailbox
+     *  invite replies elsewhere. The server resolves each of these. */
+    replyTo?: "me" | "mailbox" | "company";
   }): Promise<ProfileSendResult>;
   sendWhatsApp(to: string, message: string): Promise<void>;
   /**
@@ -318,6 +325,8 @@ export function netlifyApi(): IntegrationsApi {
         companyId: request.companyId,
         batchId: request.batchId,
         messages: request.messages,
+        fromAccountId: request.fromAccountId ?? null,
+        replyTo: request.replyTo ?? "me",
       });
     },
 

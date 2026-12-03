@@ -139,22 +139,93 @@ export async function handler(event) {
   const rl = await consume(admin, "profile-send", user.id);
   if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds));
 
-  /* WHERE REPLIES GO, and it has to be right: a profile email that cannot
-     be answered is a leaflet. The session's email claim is the first
-     choice, but it is not always there — some sign-in paths carry only a
-     subject — so the profile row is the fallback. Looked up here rather
-     than taken from the request: a reply-to the client could name is a way
-     to have the company's own mailbox invite replies elsewhere. */
-  let replyTo = user.email && isEmail(user.email) ? user.email : "";
-  if (!replyTo) {
+  /* ── WHICH MAILBOX IT GOES OUT FROM ───────────────────────────────
+     An ID, NEVER AN ADDRESS, and checked here rather than trusted. The
+     browser's picker only OFFERS mailboxes the person may use, and a
+     picker is not a permission check: before this, any id that arrived
+     was handed to the mailer, which uses any row that has a refresh
+     token. may_send_from (supabase/073) is the same rule the picker's
+     own list is built from, so the two cannot drift apart. */
+  const fromAccountId = str(body.fromAccountId, 64);
+  if (fromAccountId) {
+    if (!/^[0-9a-f-]{36}$/i.test(fromAccountId)) {
+      return fail(event, 400, "That is not a mailbox this CRM knows about.");
+    }
+    let allowed = false;
+    try {
+      const { data, error } = await admin.rpc("may_send_from", {
+        p_account: fromAccountId, p_profile: user.id,
+      });
+      if (error) throw new Error(error.message);
+      allowed = data === true;
+    } catch (err) {
+      /* FAILS CLOSED. A question that could not be asked is not a yes, and
+         the fallback — the sender's own mailbox — always works. */
+      console.error("profile-send: could not check the mailbox —", err?.message ?? err);
+      return fail(event, 500, "Could not check that you may send from that mailbox. Try again.");
+    }
+    if (!allowed) {
+      return fail(event, 403, "You cannot send from that mailbox. Ask an admin to grant it to you.");
+    }
+  }
+
+  /* ── WHERE REPLIES GO ──────────────────────────────────────────────
+     A profile email that cannot be answered is a leaflet.
+
+     A CHOICE, NEVER AN ADDRESS. The client says WHICH of three it wants
+     and the server resolves each one from data it already holds. This
+     used to be settled entirely here with no choice at all, for a good
+     reason that still stands: a reply-to the client could name is a way
+     to have the company's own mailbox invite replies to somewhere else,
+     which is a phishing primitive with our return address on it. Letting
+     the sender choose between three known addresses gives them what they
+     asked for and keeps that shut.
+
+       "me"      the person sending — the old behaviour, still the default
+       "mailbox" the shared mailbox it is going out from
+       "company" the company's own address, from the settings row
+  */
+  const replyToChoice = ["me", "mailbox", "company"].includes(str(body.replyTo, 16))
+    ? str(body.replyTo, 16)
+    : "me";
+
+  let senderAddress = user.email && isEmail(user.email) ? user.email : "";
+  if (!senderAddress) {
     try {
       const { data: me } = await admin.from("profiles").select("email").eq("id", user.id).maybeSingle();
       const own = str(me?.email, 320);
-      if (own && isEmail(own)) replyTo = own;
+      if (own && isEmail(own)) senderAddress = own;
     } catch (err) {
       console.warn("profile-send: could not read the sender's address —", err?.message ?? err);
     }
   }
+
+  let replyTo = senderAddress;
+  if (replyToChoice === "mailbox" && fromAccountId) {
+    try {
+      const { data } = await admin.from("email_accounts").select("email").eq("id", fromAccountId).maybeSingle();
+      const box = str(data?.email, 320);
+      if (box && isEmail(box)) replyTo = box;
+    } catch (err) {
+      console.warn("profile-send: could not read the mailbox address —", err?.message ?? err);
+    }
+  } else if (replyToChoice === "company") {
+    try {
+      const { data } = await admin.from("settings").select("data").eq("company_id", companyId).maybeSingle();
+      const own = str(data?.data?.email ?? data?.data?.companyEmail, 320);
+      if (own && isEmail(own)) replyTo = own;
+    } catch (err) {
+      console.warn("profile-send: could not read the company address —", err?.message ?? err);
+    }
+  }
+  /* NO FINAL FALLBACK LINE HERE, and it is worth saying why not. There was
+     one — `if (!replyTo || !isEmail(replyTo)) replyTo = senderAddress` —
+     which could never do anything: replyTo STARTS as senderAddress and the
+     two branches above overwrite it only with an address that has already
+     passed isEmail. The line could only fire when senderAddress was itself
+     empty, and then it assigned that same empty value back. A safety net
+     that catches nothing reads as though the fallback is handled, which is
+     worse than its absence. The real fallback is the initialiser. */
 
   const { data: profile, error: profileErr } = await admin
     .from("company_profiles")
@@ -207,6 +278,9 @@ export async function handler(event) {
       result = await sendMail({
         admin,
         userId: user.id,
+        /* Checked above. Absent means the sender's own mailbox, which is
+           what this has always done. */
+        accountId: fromAccountId || null,
         to: one.to,
         subject: one.subject,
         message: one.text,

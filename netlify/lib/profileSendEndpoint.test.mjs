@@ -17,6 +17,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /* ── a stand-in for the service-role client ─────────────────────────── */
 
 const DB = {
+  email_accounts: [],
+  settings: [],
   company_members: [],
   company_profiles: [],
   profile_sends: [],
@@ -24,6 +26,13 @@ const DB = {
 };
 
 let rateLimited = false;
+/** Which mailbox ids the signed-in person may send from. */
+let allowedMailboxes = new Set();
+/** The id the function last asked about, so the check is answered about
+ *  the right one rather than about whatever was set up. */
+let mailboxAsked = "";
+/** The permission question itself fails — a database that cannot answer. */
+let mailboxCheckFails = false;
 
 function makeClient() {
   const from = (table) => {
@@ -45,10 +54,21 @@ function makeClient() {
   };
   return {
     from,
-    rpc: () => Promise.resolve({
-      data: [{ allowed: !rateLimited, remaining: 9, retry_after_seconds: rateLimited ? 600 : 0 }],
-      error: null,
-    }),
+    /* TWO FUNCTIONS, TWO SHAPES. The rate limiter returns a row; the
+       mailbox check returns a bare boolean. A stand-in that answered the
+       same thing to both would have let the mailbox check pass on the
+       rate limiter's row, which is the opposite of testing it. */
+    rpc: function (name) {
+      if (name === "may_send_from") {
+        mailboxAsked = String(arguments[1]?.p_account ?? "");
+        if (mailboxCheckFails) return Promise.resolve({ data: null, error: { message: "boom" } });
+        return Promise.resolve({ data: allowedMailboxes.has(mailboxAsked), error: null });
+      }
+      return Promise.resolve({
+        data: [{ allowed: !rateLimited, remaining: 9, retry_after_seconds: rateLimited ? 600 : 0 }],
+        error: null,
+      });
+    },
   };
 }
 
@@ -105,6 +125,7 @@ const COMPANY = "cc000000-0000-0000-0000-000000000001";
 const BATCH = "b1c2d3e4-0000-4000-8000-000000000001";
 /* 24 bytes of valid base64, standing in for the PDF. */
 const PDF = Buffer.from("%PDF-1.7 a company profile").toString("base64");
+const SHARED_MAILBOX = "aa000000-0000-4000-8000-000000000001";
 
 const message = (email, name, customerId = null) => ({
   email,
@@ -127,6 +148,11 @@ beforeEach(() => {
   throttleFrom = null;
   explode = new Set();
   rateLimited = false;
+  allowedMailboxes = new Set();
+  mailboxAsked = "";
+  mailboxCheckFails = false;
+  DB.email_accounts = [{ id: SHARED_MAILBOX, email: "sales@techzoid.example" }];
+  DB.settings = [{ company_id: COMPANY, data: { email: "info@techzoid.example" } }];
   DB.company_members = [{ company_id: COMPANY, user_id: "user-1" }];
   DB.company_profiles = [{
     company_id: COMPANY,
@@ -497,5 +523,120 @@ describe("while bulk email is paused", () => {
     /* Not "no profile on file" and not "not a member" — the pause answers
        first, because it is the true reason nothing is going out. */
     expect(res.statusCode).toBe(503);
+  });
+});
+
+describe("which mailbox it goes out from", () => {
+  it("SENDS FROM THE SENDER'S OWN MAILBOX when none is named", async () => {
+    /* What this has always done, and still the default. */
+    const out = parse(await post({ companyId: COMPANY, batchId: BATCH, messages: [message("a@b.example", "A")] }));
+    expect(out.sent).toBe(1);
+    expect(sends[0].accountId).toBeFalsy();
+  });
+
+  it("SENDS FROM A SHARED MAILBOX the person is allowed to use", async () => {
+    allowedMailboxes = new Set([SHARED_MAILBOX]);
+    const out = parse(await post({
+      companyId: COMPANY, batchId: BATCH, fromAccountId: SHARED_MAILBOX,
+      messages: [message("a@b.example", "A")],
+    }));
+    expect(out.sent).toBe(1);
+    expect(sends[0].accountId).toBe(SHARED_MAILBOX);
+  });
+
+  it("REFUSES A MAILBOX THE PERSON MAY NOT USE, and sends nothing", async () => {
+    /* THE HOLE THIS CLOSES. The browser's picker only offers mailboxes you
+       may use — and a picker is not a permission check. Before this, any id
+       that arrived was handed to the mailer, which uses any row that has a
+       refresh token. */
+    allowedMailboxes = new Set();
+    const res = await post({
+      companyId: COMPANY, batchId: BATCH, fromAccountId: SHARED_MAILBOX,
+      messages: [message("a@b.example", "A")],
+    });
+    expect(res.statusCode).toBe(403);
+    expect(sends).toHaveLength(0);
+  });
+
+  it("ASKS ABOUT THE MAILBOX THAT WAS NAMED, not some other one", async () => {
+    /* A check that answers about the wrong account is not a check. */
+    const other = "aa000000-0000-4000-8000-000000000009";
+    allowedMailboxes = new Set([other]);
+    const res = await post({
+      companyId: COMPANY, batchId: BATCH, fromAccountId: SHARED_MAILBOX,
+      messages: [message("a@b.example", "A")],
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("FAILS CLOSED when the permission question cannot be answered", async () => {
+    /* A question that could not be asked is not a yes. */
+    mailboxCheckFails = true;
+    const res = await post({
+      companyId: COMPANY, batchId: BATCH, fromAccountId: SHARED_MAILBOX,
+      messages: [message("a@b.example", "A")],
+    });
+    expect(res.statusCode).toBe(500);
+    expect(sends).toHaveLength(0);
+  });
+
+  it("refuses something that is not a mailbox id at all", async () => {
+    const res = await post({
+      companyId: COMPANY, batchId: BATCH, fromAccountId: "../../etc/passwd",
+      messages: [message("a@b.example", "A")],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(sends).toHaveLength(0);
+  });
+});
+
+describe("where replies go", () => {
+  const sendWith = async (extra) => {
+    await post({ companyId: COMPANY, batchId: BATCH, messages: [message("a@b.example", "A")], ...extra });
+    return sends[0]?.replyTo;
+  };
+
+  it("GOES TO THE SENDER by default, which is what makes it answerable", async () => {
+    expect(await sendWith({})).toBe("abhinav@techzoid.example");
+    expect(await sendWith({ replyTo: "me" })).toBe("abhinav@techzoid.example");
+  });
+
+  it("CAN GO TO THE SHARED MAILBOX it was sent from", async () => {
+    allowedMailboxes = new Set([SHARED_MAILBOX]);
+    expect(await sendWith({ replyTo: "mailbox", fromAccountId: SHARED_MAILBOX })).toBe("sales@techzoid.example");
+  });
+
+  it("CAN GO TO THE COMPANY ADDRESS from the settings row", async () => {
+    expect(await sendWith({ replyTo: "company" })).toBe("info@techzoid.example");
+  });
+
+  it("NEVER TAKES AN ADDRESS FROM THE REQUEST", async () => {
+    /* The protection this feature had to keep. A reply-to the client could
+       name is a way to have the company's own mailbox invite replies
+       somewhere else — our return address on somebody else's phishing. An
+       address where a choice is expected is not a choice, so it falls back
+       to the sender. */
+    expect(await sendWith({ replyTo: "attacker@evil.example" })).toBe("abhinav@techzoid.example");
+    expect(await sendWith({ replyTo: "<script>@evil.example" })).toBe("abhinav@techzoid.example");
+    expect(sends.every((s) => s.replyTo === "abhinav@techzoid.example")).toBe(true);
+  });
+
+  it("FALLS BACK TO SOMETHING ANSWERABLE when the chosen address is missing", async () => {
+    /* A company row with no address configured must not produce a mail
+       with no reply-to at all. */
+    DB.settings = [{ company_id: COMPANY, data: {} }];
+    expect(await sendWith({ replyTo: "company" })).toBe("abhinav@techzoid.example");
+  });
+
+  it("falls back when 'mailbox' is chosen but no mailbox was named", async () => {
+    expect(await sendWith({ replyTo: "mailbox" })).toBe("abhinav@techzoid.example");
+  });
+
+  it("never sends with no reply-to at all", async () => {
+    for (const choice of ["me", "mailbox", "company", "nonsense", undefined]) {
+      sends = [];
+      const got = await sendWith({ replyTo: choice });
+      expect(got, String(choice)).toBeTruthy();
+    }
   });
 });
