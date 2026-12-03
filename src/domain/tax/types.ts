@@ -81,12 +81,24 @@ export interface TaxableDocument {
   /** Buyer's state. Compared against the seller's to pick CGST+SGST vs IGST. */
   billState?: string | null;
   roundOff?: boolean | null;
+  /** A discount on the whole document, on top of any per-line ones.
+   *  "amount" is in the document's currency; "percent" is of the subtotal
+   *  AFTER line discounts and BEFORE tax. */
+  overallDiscType?: "amount" | "percent" | null;
+  overallDisc?: number | string | null;
 }
 
 export interface DocumentTotals {
   rows: ComputedRow[];
   gross: number;
+  /** The per-line discounts added up. Unchanged in meaning: reports and the
+   *  portal have always read this as "what the lines gave away". */
   discount: number;
+  /** The document-wide discount, apportioned across the lines before tax.
+   *  Separate from `discount` so a reader can see which is which. */
+  overallDiscount: number;
+  /** Both together — what a customer sees as money off. */
+  discountTotal: number;
   taxable: number;
   taxTotal: number;
   /** true when seller and buyer are in the same state (CGST+SGST). */
