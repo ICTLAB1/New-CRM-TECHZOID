@@ -150,3 +150,70 @@ describe("signed out", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("when the request never reaches anything", () => {
+  /* `fetch` rejects with a bare "TypeError: Failed to fetch" when no
+     response ever arrives, and the browser deliberately withholds the
+     reason. Nothing appears in any server log either, because nothing
+     reached a server. That exact string used to be shown to whoever
+     clicked Attach, which taught them only that the software is broken. */
+  const refuse = () => { throw new TypeError("Failed to fetch"); };
+
+  it("DOES NOT SHOW A SALESPERSON 'Failed to fetch'", async () => {
+    const { doFetch } = net([signOk, refuse]);
+    const store = createBlobStore("/api", async () => "t", doFetch);
+    await expect(store.upload("p", file(), "application/pdf")).rejects.toThrow(StorageError);
+    await expect(store.upload("p", file(), "application/pdf")).rejects.not.toThrow(/Failed to fetch/);
+  });
+
+  it("NAMES THE LIKELY CAUSE when the direct call to storage is blocked", async () => {
+    /* The signed URL was issued, so the CRM and the permissions are fine.
+       What failed is the browser's own call to blob storage, and the usual
+       reason is a storage account with no CORS rule for this site —
+       a five-minute fix nobody can guess from "Failed to fetch". */
+    const { doFetch } = net([signOk, refuse]);
+    const store = createBlobStore("/api", async () => "t", doFetch);
+    const err = await store.upload("p", file(), "application/pdf").then(() => null, (e: Error) => e);
+    expect(err!.message).toMatch(/storage account/i);
+    expect(err!.message).toMatch(/administrator/i);
+    /* And it does not send them round the retry loop, which cannot help. */
+    expect(err!.message).not.toMatch(/try again/i);
+  });
+
+  it("SAYS SOMETHING DIFFERENT when the CRM itself is unreachable", async () => {
+    /* A different half has failed and a different person can act on it:
+       this one really might be the connection, and a retry really might
+       work. Telling somebody to find an administrator would be wrong. */
+    const { doFetch } = net([refuse]);
+    const store = createBlobStore("/api", async () => "t", doFetch);
+    const err = await store.upload("p", file(), "application/pdf").then(() => null, (e: Error) => e);
+    expect(err!.message).toMatch(/could not reach the crm/i);
+    expect(err!.message).toMatch(/try again/i);
+    expect(err!.message).not.toMatch(/storage account/i);
+  });
+
+  it("explains a blocked download too, not just an upload", async () => {
+    const { doFetch } = net([refuse]);
+    const store = createBlobStore("/api", async () => "t", doFetch);
+    await expect(store.signedUrl("p", 60)).rejects.toThrow(/could not reach the crm/i);
+  });
+
+  it("STILL PASSES A REAL HTTP FAILURE THROUGH UNCHANGED", () => {
+    /* The guard above must not swallow the cases that already worked: a
+       409 is a collision and a 403 is a permission problem, and both say
+       so. Neither is a network failure. */
+    return (async () => {
+      const { doFetch } = net([signOk, () => ({ ok: false, status: 409, json: async () => ({}) })]);
+      const store = createBlobStore("/api", async () => "t", doFetch);
+      await expect(store.upload("p", file(), "application/pdf")).rejects.toThrow(/already exists/i);
+    })();
+  });
+
+  it("does not disguise the API's own refusal as a network problem", async () => {
+    const { doFetch } = net([() => ({
+      ok: false, status: 403, json: async () => ({ error: { message: "You may not open that file." } }),
+    })]);
+    const store = createBlobStore("/api", async () => "t", doFetch);
+    await expect(store.signedUrl("p", 60)).rejects.toThrow(/may not open that file/i);
+  });
+});

@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false && tsc --noEmit",
+    "posttypecheck": "find src scripts -name '*.js' -delete",
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "bash scripts/verify.sh",

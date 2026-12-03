@@ -293,15 +293,29 @@ if runs 1; then
   # all and removed however this step ends.
   params_file="$(mktemp)"; chmod 600 "$params_file"
   CLEANUP_FILES+=("$params_file")
-  python3 - "$params_file" "$NAME_PREFIX" "$pg_password" <<'PYJSON'
+  # WHERE THE BROWSER MAY REACH BLOB STORAGE FROM. Attachment bytes go
+  # straight from the browser to the storage account, not through /api, so
+  # that account needs a CORS rule naming this site. Without one every
+  # upload and every download fails in the browser with "Failed to fetch"
+  # and nothing appears in any server log. SITE_ORIGIN is the CRM's address;
+  # set it before running this, e.g. SITE_ORIGIN=https://crm.example.com
+  site_origins_json="[]"
+  if [ -n "${SITE_ORIGIN:-}" ]; then
+    site_origins_json="$(python3 -c 'import json,sys; print(json.dumps([o for o in sys.argv[1].split(",") if o.strip()]))' "$SITE_ORIGIN")"
+  else
+    note "SITE_ORIGIN is not set — blob CORS will be left empty, and attachments will not work in a browser"
+  fi
+
+  python3 - "$params_file" "$NAME_PREFIX" "$pg_password" "$site_origins_json" <<'PYJSON'
 import json, sys
-path, prefix, password = sys.argv[1], sys.argv[2], sys.argv[3]
+path, prefix, password, origins = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 json.dump({
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
     "namePrefix": {"value": prefix},
     "postgresAdminPassword": {"value": password},
+    "siteOrigins": {"value": json.loads(origins)},
   },
 }, open(path, "w"))
 PYJSON

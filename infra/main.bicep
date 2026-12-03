@@ -39,6 +39,19 @@ param postgresAdminLogin string = 'crmadmin'
 @secure()
 param postgresAdminPassword string
 
+/*
+ * The origins a BROWSER may reach blob storage from — the CRM's own site
+ * address, e.g. 'https://crm.ttpldelhi.com', plus any other hostname the
+ * app is served on.
+ *
+ * EMPTY MEANS NO ATTACHMENTS IN THE BROWSER, not "allow everything": with
+ * no rule the browser blocks every direct upload and download. The default
+ * is empty because a wrong origin here is worse than none — it reads as
+ * configured while still failing — so it is passed in by apply-all.sh
+ * rather than guessed at.
+ */
+param siteOrigins array = []
+
 @description('Database size. B1ms is the burstable entry tier — right for this workload, and changeable later without a rebuild.')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -117,9 +130,46 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   }
 }
 
+/*
+ * CORS ON THE BLOB SERVICE, and why it is not optional.
+ *
+ * THE SPA AND /api SHARE AN ORIGIN, which is said in several places here
+ * and is true — and it is why nobody thought about CORS at all. But the
+ * ATTACHMENT BYTES DO NOT GO THROUGH /api. src/data/blobStore.ts asks the
+ * API for a signed URL and then has the BROWSER talk to
+ * <account>.blob.core.windows.net directly, to keep a 20MB upload out of a
+ * function billed by the second. That second request is cross-origin, and
+ * a storage account with no CORS rule makes the browser refuse it before
+ * it is ever sent.
+ *
+ * WHAT THAT LOOKS LIKE WHEN IT IS MISSING: "TypeError: Failed to fetch" on
+ * screen, with nothing in any server log — because no request reached a
+ * server. The API is fine, the SAS URL is fine, the permissions are fine.
+ * Everything a person would think to check looks healthy.
+ *
+ * ALLOWED METHODS. PUT to upload, GET and HEAD to open one again, OPTIONS
+ * for the preflight itself. No DELETE: removals go through /api/blob, which
+ * is where the permission decision belongs.
+ *
+ * `x-ms-blob-type` IS IN THE ALLOWED HEADERS because Azure requires that
+ * header on every block-blob PUT, which makes the request non-simple and
+ * so makes the preflight mandatory. Omitting it here fails exactly the
+ * uploads it is required for.
+ */
 resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
   parent: storage
   name: 'default'
+  properties: {
+    cors: {
+      corsRules: [for origin in siteOrigins: {
+        allowedOrigins: [origin]
+        allowedMethods: ['GET', 'HEAD', 'PUT', 'OPTIONS']
+        allowedHeaders: ['x-ms-blob-type', 'content-type', 'x-ms-blob-content-type']
+        exposedHeaders: ['x-ms-request-id']
+        maxAgeInSeconds: 3600
+      }]
+    }
+  }
 }
 
 /* Where the function app's own code is deployed from. Required by the Flex
