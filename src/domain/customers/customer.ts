@@ -47,6 +47,20 @@ export interface Customer {
   pincode?: string;
   /** A second number, for when the first one does not answer. */
   altPhone?: string;
+  /**
+   * Who else is copied on this customer's renewal reminders.
+   *
+   * AS TYPED, not a parsed list: the field is one text input and a record
+   * reformatted on every keystroke fights the person filling it in. It is
+   * read on the way out, in netlify/lib/renewalCc.mjs, which is what
+   * decides who actually receives mail — a warning on the form is a
+   * convenience, the server is the rule.
+   *
+   * THEIR PEOPLE, NOT OURS. These go in the Cc header, where the customer
+   * can see them and can reply to all. That suits their purchase manager
+   * and not an internal mailbox of ours.
+   */
+  ccEmails?: string;
   /** Consent to be messaged on WhatsApp. Meta requires opt-in before a
    *  business writes first, so this is a hard gate on the automated
    *  channel — an unticked box is not consent, and neither is a legacy

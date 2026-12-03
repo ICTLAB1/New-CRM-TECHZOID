@@ -5,6 +5,7 @@ import { todayInIndia } from "../lib/whatsappSchedule.mjs";
 import { dueToday } from "../lib/renewalSchedule.mjs";
 import { renderOwnerDigest, renderRenewalEmail } from "../lib/renewalMessages.mjs";
 import { claimRenewal, markFailed, recordBlocked } from "../lib/renewalLog.mjs";
+import { ccEmailsFor } from "../lib/renewalCc.mjs";
 
 /**
  * Renewal reminders — the morning run. 10:00 in India, every day.
@@ -216,6 +217,12 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
          person whose account it is. */
       userId: renewalsBlock(settings).sendFromUserId || sub.ownerId || null,
       to,
+      /* THE CUSTOMER'S OWN PEOPLE, copied visibly — their purchase
+         manager, whoever signs off the spend. Per customer, because that
+         is a different list for every one of them, and parsed on the way
+         out rather than trusted: the field is free text and `data` is a
+         jsonb column older builds have written. See lib/renewalCc.mjs. */
+      cc: ccEmailsFor(customer, to),
       subject: mail.subject,
       message: mail.text,
       html: mail.html,

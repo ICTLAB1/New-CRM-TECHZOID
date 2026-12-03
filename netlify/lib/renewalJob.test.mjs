@@ -231,6 +231,70 @@ describe("which mailbox it goes from", () => {
     expect(toCustomer.userId).toBe("user-accounts");
   });
 
+  it("COPIES THE CUSTOMER'S OWN PEOPLE on their reminder", async () => {
+    /* Per customer, because the people who need to see a renewal notice
+       are usually theirs: the purchase manager, whoever signs off the
+       spend. Visible Cc, so the customer can see who else has it. */
+    const withCc = {
+      ...CUSTOMER,
+      data: { ...CUSTOMER.data, ccEmails: "purchase@example.invalid, finance@example.invalid" },
+    };
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [withCc], profiles: [OWNER],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.cc).toEqual(["purchase@example.invalid", "finance@example.invalid"]);
+  });
+
+  it("sends no Cc header when the customer has nobody listed", async () => {
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [CUSTOMER], profiles: [OWNER],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.cc).toEqual([]);
+  });
+
+  it("NEVER PUTS ONE CUSTOMER'S PEOPLE ON THE OWNER'S DIGEST", async () => {
+    /* The digest is internal and lists every renewal that went out today,
+       across customers. Carrying a Cc list onto it would show one
+       customer's purchase manager another customer's renewals — and the
+       obvious way to write this feature is to set cc once for the whole
+       run. */
+    const withCc = {
+      ...CUSTOMER,
+      data: { ...CUSTOMER.data, ccEmails: "purchase@example.invalid" },
+    };
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [withCc], profiles: [OWNER],
+    });
+    await run(db);
+    const digest = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "sales@example.invalid");
+    expect(digest, "the owner digest did not go out").toBeTruthy();
+    expect(digest.cc ?? []).toEqual([]);
+  });
+
+  it("DOES NOT COPY A TYPO, which would stop the reminder reaching anybody", async () => {
+    /* Graph rejects the whole message for one malformed recipient, so a
+       stray word in this field must not take the customer's reminder down
+       with it. */
+    const withCc = {
+      ...CUSTOMER,
+      data: { ...CUSTOMER.data, ccEmails: "purchase@example.invalid, ask Rahul, 9811122233" },
+    };
+    const db = fakeDb({
+      settings: { renewals: { emailOn: true } },
+      subscriptions: [sub()], customers: [withCc], profiles: [OWNER],
+    });
+    await run(db);
+    const toCustomer = sendMail.mock.calls.map((c) => c[0]).find((m) => m.to === "buyer@example.invalid");
+    expect(toCustomer.cc).toEqual(["purchase@example.invalid"]);
+  });
+
   it("sends the owner their own digest from their own mailbox", async () => {
     const db = fakeDb({
       settings: { renewals: { emailOn: true } },

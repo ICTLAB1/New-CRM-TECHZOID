@@ -180,12 +180,32 @@ export function CustomerSheet({
             <Field label="Email"><Input type="email" value={f.email ?? ""} onChange={set("email")} /></Field>
             <Field label="Phone"><Input value={f.phone ?? ""} onChange={set("phone")} onBlur={() => dup.check()} /></Field>
           </div>
-          <MoreFields label="more contact details" filled={[f.designation, f.altPhone, f.website]}>
+          <MoreFields label="more contact details" filled={[f.designation, f.altPhone, f.website, f.ccEmails]}>
             <div className="grid grid-2">
               <Field label="Designation"><Input value={f.designation ?? ""} onChange={set("designation")} placeholder="IT Head" /></Field>
               <Field label="Alternate phone" hint="For when the first one doesn't answer."><Input value={f.altPhone ?? ""} onChange={set("altPhone")} /></Field>
               <Field label="Website"><Input value={f.website ?? ""} onChange={set("website")} placeholder="www.example.com" /></Field>
             </div>
+            {/* THEIR PEOPLE, NOT OURS. These go in the Cc header of a mail
+                addressed to the customer, so they are visible to them and
+                reachable by Reply all — right for their purchase manager,
+                wrong for one of our own mailboxes.
+
+                The hint says what becomes of a typo because nothing here
+                checks for one: the list is parsed where it is used, on the
+                server, in netlify/lib/renewalCc.mjs. Mirroring that rule in
+                the browser would be a second copy of it, and the two would
+                disagree the first time either changed. */}
+            <Field
+              label="Copy on renewal reminders"
+              hint="Their colleagues who should also receive this customer's renewal notices — a purchase manager, whoever approves the spend. Separate them with commas. Anything that is not an email address is skipped, and the customer can see who was copied."
+            >
+              <Input
+                value={f.ccEmails ?? ""}
+                onChange={set("ccEmails")}
+                placeholder="purchase@theircompany.com, finance@theircompany.com"
+              />
+            </Field>
           </MoreFields>
 
           {/* CONSENT, NOT A PREFERENCE. Meta requires opt-in before a
