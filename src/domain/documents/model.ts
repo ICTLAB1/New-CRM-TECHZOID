@@ -316,6 +316,23 @@ const sameNumber = (a: unknown, b: unknown): boolean => {
   return !!left && left === norm(b);
 };
 
+/**
+ * A percentage as a reader would write it: "10", not "10.00" or "10.5000".
+ *
+ * The figure is printed beside the money it produced, so it has to be the
+ * number that was agreed. Trailing zeros make a round percentage look like
+ * a calculated one, and a stored "10.00" is the same ten per cent somebody
+ * typed. Anything that is not a finite number prints nothing at all rather
+ * than "NaN%" on a document a customer reads.
+ */
+export function pctLabel(raw: unknown): string {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  /* Two decimals is the most a discount is ever negotiated to, and
+     parseFloat drops the zeros that rounding leaves behind. */
+  return String(parseFloat(n.toFixed(2)));
+}
+
 export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const { doc, settings: s, totals: t, docType, template: dt } = input;
   const isProforma = docType === "proforma";
@@ -534,9 +551,28 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
         ? [nilTaxRow(billCountry)]
         : [{ label: taxTypeLabel(taxType) + " @ " + gstPct + "%", value: money(t.taxTotal) }];
 
+  /* ---- the discount rows ----
+     A document-wide discount gets its OWN row rather than being folded into
+     the existing one. The figure a customer agreed to is "ten per cent off
+     the total", and a summary that silently adds it to the per-line
+     discounts shows them one number they never discussed and cannot check
+     against anything.
+
+     THE FIRST ROW IS RENAMED ONLY WHEN THERE IS A SECOND. On its own,
+     "Total Discount" is what every document has printed and is what the
+     line discounts are; beside a second discount row the same words would
+     claim to be the total of both. Documents without an overall discount
+     are byte-for-byte what they were. */
+  const overallPct = t.overallDiscount > 0 && doc.overallDiscType === "percent"
+    ? pctLabel(doc.overallDisc)
+    : "";
+
   const totalRows: TotalRow[] = [
     { label: "Subtotal", value: money(t.gross) },
-    { label: "Total Discount", value: money(t.discount) },
+    { label: t.overallDiscount > 0 ? "Line Discount" : "Total Discount", value: money(t.discount) },
+    ...(t.overallDiscount > 0
+      ? [{ label: "Discount on Total" + (overallPct ? " (" + overallPct + "%)" : ""), value: money(t.overallDiscount) }]
+      : []),
     { label: "Taxable Value", value: money(t.taxable) },
     ...taxRows,
     ...(doc.roundOff ? [{ label: "Round Off", value: money(t.roundDiff) }] : []),

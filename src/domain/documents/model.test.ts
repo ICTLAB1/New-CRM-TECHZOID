@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDocumentModel, packLogoRows, rowWidth, type DocType, type LogoCell } from "./model";
+import { buildDocumentModel, packLogoRows, pctLabel, rowWidth, type DocType, type LogoCell } from "./model";
 import { DEFAULT_DOC_TEMPLATE, normalizeDocTemplate } from "./template";
 import { computeDocument } from "../tax/compute";
 
@@ -591,5 +591,74 @@ describe("bank details on the document", () => {
     /* We are the buyer there; our account is at best noise and at worst
        an invitation to misdirect a payment. */
     expect(build({}, "purchase_order", {}, uae).money.bank).toBeNull();
+  });
+});
+
+describe("a discount on the whole document", () => {
+  /* The arithmetic is proved in tax/overallDiscount.test.ts. What is at
+     stake HERE is what a customer reads: the row they can check against
+     what was agreed, and the row that must not quietly change meaning. */
+
+  it("CHANGES NOTHING FOR A DOCUMENT THAT DOES NOT USE IT", () => {
+    /* The guarantee every stored document depends on. These are the labels
+       the summary has always printed, and they must survive the feature
+       being added. */
+    expect(build().money.rows.map((r) => r.label))
+      .toEqual(["Subtotal", "Total Discount", "Taxable Value", "CGST @ 9%", "SGST @ 9%"]);
+  });
+
+  it("GIVES THE DOCUMENT DISCOUNT ITS OWN ROW, rather than folding it into the line one", () => {
+    /* What the customer agreed to was "ten per cent off the total". Adding
+       it to the per-line discounts would show them one number they never
+       discussed and cannot check against anything. */
+    const m = build({ overallDiscType: "percent", overallDisc: 10 });
+    expect(m.money.rows.map((r) => r.label))
+      .toEqual(["Subtotal", "Line Discount", "Discount on Total (10%)", "Taxable Value", "CGST @ 9%", "SGST @ 9%"]);
+  });
+
+  it("RENAMES THE LINE ROW ONLY WHEN THERE IS A SECOND DISCOUNT", () => {
+    /* "Total Discount" is right on its own and wrong beside another
+       discount row, where the same words claim to be the total of both. */
+    expect(build().money.rows[1]!.label).toBe("Total Discount");
+    expect(build({ overallDiscType: "amount", overallDisc: 1000 }).money.rows[1]!.label).toBe("Line Discount");
+  });
+
+  it("PRINTS THE PERCENTAGE THAT WAS AGREED, beside the money it came to", () => {
+    const pct = (overallDisc: unknown) =>
+      build({ overallDiscType: "percent", overallDisc }).money.rows
+        .map((r) => r.label).find((l) => l.startsWith("Discount on Total"));
+    expect(pct(10)).toBe("Discount on Total (10%)");
+    expect(pct("10.00")).toBe("Discount on Total (10%)");
+    expect(pct(12.5)).toBe("Discount on Total (12.5%)");
+  });
+
+  it("NAMES NO PERCENTAGE FOR A FLAT AMOUNT, which never had one", () => {
+    const m = build({ overallDiscType: "amount", overallDisc: 1000 });
+    expect(m.money.rows.map((r) => r.label)).toContain("Discount on Total");
+  });
+
+  it("shows what came off, not what was asked for", () => {
+    /* A discount larger than the document is clamped to the document. The
+       row has to agree with the lines, or the summary does not add up. */
+    const m = build({ overallDiscType: "amount", overallDisc: 9_999_999 });
+    const row = m.money.rows.find((r) => r.label.startsWith("Discount on Total"))!;
+    const taxable = m.money.rows.find((r) => r.label === "Taxable Value")!;
+    expect(row.value).toBe("Rs. 24,000.00");
+    expect(taxable.value).toBe("Rs. 0.00");
+  });
+});
+
+describe("pctLabel", () => {
+  it("writes a percentage the way a person would", () => {
+    expect(pctLabel(10)).toBe("10");
+    expect(pctLabel("10.00")).toBe("10");
+    expect(pctLabel(12.5)).toBe("12.5");
+    expect(pctLabel(7.125)).toBe("7.13");
+  });
+
+  it("SAYS NOTHING RATHER THAN NaN on a document a customer reads", () => {
+    for (const bad of ["", "   ", "abc", null, undefined, NaN, 0, -5, {}]) {
+      expect(pctLabel(bad), JSON.stringify(bad)).toBe("");
+    }
   });
 });
