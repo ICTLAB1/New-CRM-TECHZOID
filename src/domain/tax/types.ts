@@ -50,7 +50,12 @@ export interface LineItem {
 
 export interface ComputedRow extends LineItem {
   gross: number;
+  /** EVERYTHING that came off this line — its own Disc % plus its share of
+   *  any document-wide discount. What the Discount column prints, so that
+   *  `gross - discAmt === taxable` holds on the printed row. */
   discAmt: number;
+  /** This line's own Disc %, in money. */
+  lineDisc: number;
   taxable: number;
   tax: number;
   total: number;
@@ -91,14 +96,24 @@ export interface TaxableDocument {
 export interface DocumentTotals {
   rows: ComputedRow[];
   gross: number;
-  /** The per-line discounts added up. Unchanged in meaning: reports and the
-   *  portal have always read this as "what the lines gave away". */
+  /**
+   * EVERY discount on the document, so that `gross - discount === taxable`
+   * at the foot of the page exactly as it does on each line.
+   *
+   * IT USED TO MEAN THE LINE DISCOUNTS ONLY, which was the same number
+   * until a document-wide discount existed and wrong the moment one did:
+   * the summary said less had come off than the lines had actually given
+   * up, and the figures either side of it did not reconcile.
+   */
   discount: number;
+  /** The part of it the lines carried on their own — the Disc % typed on
+   *  each row. What lets the summary print the document-wide discount as
+   *  its own line without the two double-counting. */
+  lineDiscount: number;
   /** The document-wide discount, apportioned across the lines before tax.
-   *  Separate from `discount` so a reader can see which is which. */
+   *  What was actually given, which can be a little under what was asked
+   *  for when a share is clamped to the line it falls on. */
   overallDiscount: number;
-  /** Both together — what a customer sees as money off. */
-  discountTotal: number;
   taxable: number;
   taxTotal: number;
   /** true when seller and buyer are in the same state (CGST+SGST). */

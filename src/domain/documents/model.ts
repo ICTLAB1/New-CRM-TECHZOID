@@ -569,7 +569,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
 
   const totalRows: TotalRow[] = [
     { label: "Subtotal", value: money(t.gross) },
-    { label: t.overallDiscount > 0 ? "Line Discount" : "Total Discount", value: money(t.discount) },
+    { label: t.overallDiscount > 0 ? "Line Discount" : "Total Discount", value: money(t.overallDiscount > 0 ? t.lineDiscount : t.discount) },
     ...(t.overallDiscount > 0
       ? [{ label: "Discount on Total" + (overallPct ? " (" + overallPct + "%)" : ""), value: money(t.overallDiscount) }]
       : []),

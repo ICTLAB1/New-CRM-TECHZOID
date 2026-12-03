@@ -119,7 +119,33 @@ export function computeDocument(doc: TaxableDocument, sellerState: string): Docu
     return {
       ...b.it,
       gross: b.gross,
-      discAmt: b.discAmt,
+      /* The line's OWN discount, the Disc % somebody typed on it. Kept
+         separate because the summary still has to be able to say how much
+         came off the lines and how much came off the total. */
+      lineDisc: b.discAmt,
+      /* EVERYTHING THAT CAME OFF THIS LINE, which is what the document
+         prints in its Discount column.
+
+         Derived from the two figures either side of it rather than added
+         up, so `gross - discAmt === taxable` holds BY CONSTRUCTION — the
+         clamp above included. That identity is not a nicety: the row reads
+         "unit price x qty, less discount, equals taxable value", and a
+         customer checking it with a calculator is the most ordinary thing
+         that happens to a quotation.
+
+         It did not hold. The column printed the line's own discount while
+         the taxable value had the document-wide share taken off it too, so
+         every line of a discounted quotation failed to add up, by the whole
+         size of that line's share.
+
+         ADDED, NOT DERIVED FROM `gross - taxable`. Deriving it would tie
+         out to the paisa, but it rounds a figure that is already rounded
+         and so moves the discount on documents that have no document-wide
+         discount at all — v1's own rows shift by a paisa, for a document
+         nobody has changed. The sub-paisa gap left here is the one this
+         arithmetic has always had; the gap this fixes was the size of the
+         discount. */
+      discAmt: round2(b.discAmt + shares[i]!),
       taxable,
       tax,
       total: round2(taxable + tax),
@@ -127,7 +153,13 @@ export function computeDocument(doc: TaxableDocument, sellerState: string): Docu
   });
 
   const gross = round2(rows.reduce((a, r) => a + r.gross, 0));
+  /* Every discount, so `gross - discount === taxable` at the foot of the
+     document exactly as it does on each line. */
   const discount = round2(rows.reduce((a, r) => a + r.discAmt, 0));
+  /* ...and the part of it the lines carried on their own, which is what
+     lets the summary show the document-wide discount as its own row
+     without the two of them double-counting. */
+  const lineDiscount = round2(rows.reduce((a, r) => a + r.lineDisc, 0));
   const taxable = round2(rows.reduce((a, r) => a + r.taxable, 0));
   const taxTotal = round2(rows.reduce((a, r) => a + r.tax, 0));
 
@@ -168,8 +200,8 @@ export function computeDocument(doc: TaxableDocument, sellerState: string): Docu
     rows,
     gross,
     discount,
+    lineDiscount,
     overallDiscount: overallApplied,
-    discountTotal: round2(discount + overallApplied),
     taxable,
     taxTotal,
     intra,

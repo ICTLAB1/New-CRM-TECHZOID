@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { computeDocument, overallDiscountFor } from "./compute";
 import type { TaxableDocument } from "./types";
 
+/** The same rounding the engine uses, so the test compares like with like. */
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 /**
  * A discount on the whole quotation, on top of the per-line ones.
  *
@@ -111,9 +114,12 @@ describe("what it does to the tax", () => {
       items: [{ id: "i6", qty: 1, rate: 1000, disc: 10, gst: 18 }],
       overallDiscType: "amount", overallDisc: 90,
     }), SELLER);
-    expect(t.discount).toBe(100);
+    expect(t.lineDiscount).toBe(100);
     expect(t.overallDiscount).toBe(90);
-    expect(t.discountTotal).toBe(190);
+    /* EVERYTHING off the document, which is what has to reconcile with the
+       figures either side of it on the page. */
+    expect(t.discount).toBe(190);
+    expect(t.gross - t.discount).toBe(t.taxable);
     expect(t.taxable).toBe(810);
   });
 
@@ -229,7 +235,7 @@ describe("the arithmetic adds up", () => {
     ];
     for (const c of cases) {
       const t = computeDocument(c, SELLER);
-      const subtotal = Math.round(t.rows.reduce((a, r) => a + (r.gross - r.discAmt), 0) * 100) / 100;
+      const subtotal = Math.round(t.rows.reduce((a, r) => a + (r.gross - r.lineDisc), 0) * 100) / 100;
       expect(Math.round((subtotal - t.overallDiscount) * 100) / 100).toBe(t.taxable);
     }
   });
@@ -246,9 +252,89 @@ describe("a document with no overall discount", () => {
   it("IS UNCHANGED — every other document in the product", () => {
     const before = computeDocument(doc(), SELLER);
     expect(before.overallDiscount).toBe(0);
-    expect(before.discountTotal).toBe(before.discount);
+    expect(before.lineDiscount).toBe(before.discount);
     expect(before.taxable).toBe(1000);
     expect(before.taxTotal).toBe(180);
     expect(before.grand).toBe(1180);
+  });
+});
+
+describe("the document ties out, line by line", () => {
+  /* ── THE BUG THIS EXISTS FOR ──────────────────────────────────────
+     A quotation row reads "unit price x qty, less discount, equals
+     taxable value", and somebody checks it with a calculator. That is the
+     most ordinary thing that happens to a quotation.
+
+     It did not add up. The Discount column printed the line's own Disc %
+     while the Taxable Value had the document-wide share taken off it as
+     well, so every line of a discounted quotation was short by its share
+     and the customer's arithmetic disagreed with ours by a visible
+     amount. Reported from a real quotation, not caught here, which is why
+     this is now a property over many documents rather than one example. */
+
+  const rnd = (() => { let s = 20261203; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; })();
+
+  it("EVERY LINE: gross − discount === taxable, over 2000 documents", () => {
+    for (let n = 0; n < 2000; n += 1) {
+      const items = Array.from({ length: 1 + Math.floor(rnd() * 5) }, (_, i) => ({
+        id: `r${i}`,
+        qty: 1 + Math.floor(rnd() * 40),
+        rate: Math.round(rnd() * 2_000_00) / 100,
+        disc: Math.round(rnd() * 4000) / 100,
+        gst: [0, 5, 12, 18, 28][Math.floor(rnd() * 5)]!,
+      }));
+      const d = doc({
+        items,
+        overallDiscType: rnd() > 0.5 ? "percent" : "amount",
+        overallDisc: rnd() > 0.2 ? Math.round(rnd() * 5000) / 100 : 0,
+      });
+      const t = computeDocument(d, SELLER);
+
+      /* IN WHOLE PAISE, because the gap being measured is itself smaller
+         than floating-point noise: `0.010000000002` is one paisa, and a
+         test that reads it as more than one would fail for a reason that
+         has nothing to do with discounts.
+
+         ONE PAISA IS ALLOWED, AND IS NOT THIS FEATURE'S. gross, the line
+         discount and the taxable value are each rounded from the
+         unrounded figures independently — round2(a) − round2(b) is not
+         always round2(a − b) — so a line could already land a paisa out
+         before any of this existed. Closing that would mean rounding the
+         taxable value differently, which changes the tax on documents
+         nobody has touched. The gap this test is about was the size of
+         the discount, not of a paisa. */
+      for (const r of t.rows) {
+        const paise = Math.abs(Math.round((r.gross - r.discAmt - r.taxable) * 100));
+        expect(paise, `${JSON.stringify(d)} line ${r.id}: ${r.gross} − ${r.discAmt} ≠ ${r.taxable}`)
+          .toBeLessThanOrEqual(1);
+      }
+      /* And the foot of the page, against the lines above it: at most a
+         paisa per line, from the same source. */
+      const feet = Math.abs(Math.round((t.gross - t.discount - t.taxable) * 100));
+      expect(feet, JSON.stringify(d)).toBeLessThanOrEqual(t.rows.length);
+      /* The two discount rows must account for the whole of it. */
+      const split = Math.abs(Math.round((t.lineDiscount + t.overallDiscount - t.discount) * 100));
+      expect(split, JSON.stringify(d)).toBeLessThanOrEqual(t.rows.length);
+    }
+  });
+
+  it("TIES OUT EXACTLY on the figures from a real quotation", () => {
+    /* 130 x 12,019 and 7 x 19,606 — the two Power BI lines that showed
+       the problem — with 5% off the total. */
+    const t = computeDocument(doc({
+      items: [
+        { id: "p1", qty: 130, rate: 12019, disc: 0, gst: 18 },
+        { id: "p2", qty: 7, rate: 19606, disc: 0, gst: 18 },
+      ],
+      overallDiscType: "percent", overallDisc: 5,
+    }), SELLER);
+
+    expect(t.gross).toBe(1_699_712);
+    expect(t.overallDiscount).toBe(84_985.6);
+    for (const r of t.rows) {
+      expect(round2(r.gross - r.discAmt), `line ${r.id}`).toBe(r.taxable);
+    }
+    expect(round2(t.gross - t.discount)).toBe(t.taxable);
+    expect(t.taxable).toBe(1_614_726.4);
   });
 });

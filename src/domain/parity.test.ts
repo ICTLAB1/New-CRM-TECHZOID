@@ -337,10 +337,16 @@ describe("document totals parity", () => {
       // here. Adding the feature must change nothing for a document that
       // does not use it, and "nothing came off the total" and "the discount
       // reported is still just the lines'" are how that is visible.
-      const { hsnGroups, overallDiscount, discountTotal, ...mineV1Fields } = mine;
+      const { hsnGroups, overallDiscount, lineDiscount, ...rest } = mine;
+      /* Rows carry lineDisc now — the line's own discount, kept apart from
+         discAmt so the summary can show a document-wide one separately.
+         v1 had no such field and these documents set no overall discount,
+         so it must equal discAmt here. */
+      const mineV1Fields = { ...rest, rows: rest.rows.map(({ lineDisc, ...r }) => r) };
+      for (const r of rest.rows) expect(r.lineDisc, JSON.stringify(doc)).toBe(r.discAmt);
       expect(hsnGroups).toEqual([]);
       expect(overallDiscount, JSON.stringify(doc)).toBe(0);
-      expect(discountTotal, JSON.stringify(doc)).toBe(theirs.discount);
+      expect(lineDiscount, JSON.stringify(doc)).toBe(theirs.discount);
       expect(mineV1Fields, JSON.stringify(doc)).toEqual(theirs);
     }
   });

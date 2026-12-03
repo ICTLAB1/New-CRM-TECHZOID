@@ -684,7 +684,7 @@ export function DocumentEditor({
                     {totals.overallDiscount > 0 ? (
                       <p className="muted" style={{ margin: 0, fontSize: "var(--t-small)" }}>
                         <strong>{moneyList(totals.overallDiscount, doc.currency)}</strong> comes off the total before tax
-                        {totals.discount > 0 ? <>, on top of {moneyList(totals.discount, doc.currency)} already taken off the lines</> : null}.
+                        {totals.lineDiscount > 0 ? <>, on top of {moneyList(totals.lineDiscount, doc.currency)} already taken off the lines</> : null}.
                       </p>
                     ) : null}
                     <label className="row-tight" style={{ fontSize: "var(--t-body)" }}>
