@@ -239,6 +239,32 @@ nobody is making one. Cisco is the exception and not by choice — the only
 Cisco artwork supplied is the partner badge, so that is what its lines
 draw. A plain Cisco mark, if one is ever supplied, replaces it.
 
+A plain Cisco mark can also be installed WITHOUT replacing that file, by
+uploading it under Settings -> Document -> "Brands supplied" with the label
+`Cisco`. An upload whose label is exactly a brand we know replaces that
+brand's artwork, so it wins over the badge on every Cisco line, in the
+preview and in the PDF alike. That is the route to prefer: it needs no
+commit and no deploy, and it is per company rather than for everyone.
+
+## Corel resolves, but no Corel artwork is here
+
+Do not go looking for `Corel_Logo.png`. There is none, and `corel` is
+deliberately NOT in `BRAND_ALIASES` -- the test on that list insists every
+brand in it has artwork committed for both the screen and the PDF, and
+that guard is worth more than the convenience of one more row.
+
+Corel's SPELLINGS live in `UPLOAD_ONLY_ALIASES` in
+`src/domain/documents/brandLogo.ts` instead, and they draw nothing at all
+until somebody uploads a Corel logo in Settings. The list is there because
+"CorelDRAW" is one word: matching is whole words, so without it an
+uploaded Corel logo would miss "CorelDRAW Graphics Suite" and most of the
+other lines it was uploaded for. Either label works -- `Corel` or
+`CorelDRAW` -- and both land on the same brand.
+
+WinZip, WordPerfect, PaintShop Pro and Painter are Corel's to sell but
+carry their own marks, so they are left out on purpose. Owned by is not
+branded as.
+
 ## No ISO badge files
 
 The three ISO certification marks were committed here and drawn at the foot

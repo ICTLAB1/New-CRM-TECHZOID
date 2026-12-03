@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRAND_ALIASES, brandKeyFor, brandLogoFor, normaliseBrand, uploadedBrandLogos } from "./brandLogo";
+import { BRAND_ALIASES, UPLOAD_ONLY_ALIASES, brandKeyFor, brandLogoFor, normaliseBrand, uploadedBrandLogos } from "./brandLogo";
 import { BRAND_LOGOS, DOC_IMAGES } from "../../app/demoData";
 
 /**
@@ -129,16 +129,44 @@ describe("the alias list and the artwork behind it", () => {
     expect(Object.keys(DOC_IMAGES.brands ?? {}).filter((k) => !named.has(k))).toEqual([]);
   });
 
-  it("gives each spelling exactly one brand", () => {
+  it("gives each spelling exactly one brand, ACROSS BOTH TABLES", () => {
     /* Two brands claiming the same alias makes which logo prints depend on
-       object key order, which nobody intends and nobody would notice. */
+       object key order, which nobody intends and nobody would notice.
+
+       BOTH TABLES, because they are merged into one matcher. A spelling
+       claimed in each would be a collision the single-table version of
+       this test could never see — and the merge resolves it silently, by
+       whichever table spreads last. */
     const seen = new Map<string, string>();
-    for (const [key, aliases] of Object.entries(BRAND_ALIASES)) {
+    for (const [key, aliases] of [
+      ...Object.entries(BRAND_ALIASES),
+      ...Object.entries(UPLOAD_ONLY_ALIASES),
+    ]) {
       for (const alias of aliases) {
         const norm = normaliseBrand(alias);
         expect(seen.has(norm), `"${alias}" is claimed by both ${seen.get(norm)} and ${key}`).toBe(false);
         seen.set(norm, key);
       }
+    }
+  });
+
+  it("KEEPS THE TWO TABLES DISJOINT", () => {
+    /* A key in both is not a merge conflict anybody would notice: the
+       spread in ALL_ALIASES just drops one silently, and the brand quietly
+       stops matching half its spellings. */
+    const shipped = new Set(Object.keys(BRAND_ALIASES));
+    expect(Object.keys(UPLOAD_ONLY_ALIASES).filter((k) => shipped.has(k))).toEqual([]);
+  });
+
+  it("SHIPS NO ARTWORK FOR AN UPLOAD-ONLY BRAND, which would mean it is in the wrong table", () => {
+    /* The inverse of the guard above, and the reason this table is allowed
+       to skip it. A brand whose artwork IS in the repo belongs in
+       BRAND_ALIASES, where the test insists the screen and the PDF both
+       have it. Sitting here instead, it would be exempt from that check
+       for no reason anybody could reconstruct later. */
+    for (const key of Object.keys(UPLOAD_ONLY_ALIASES)) {
+      expect(BRAND_LOGOS[key], `${key} has shipped artwork and belongs in BRAND_ALIASES`).toBeFalsy();
+      expect(DOC_IMAGES.brands?.[key], `${key} has shipped PDF artwork and belongs in BRAND_ALIASES`).toBeFalsy();
     }
   });
 
@@ -177,6 +205,65 @@ describe("handing back the caller's own artwork", () => {
 describe("brands uploaded in Settings", () => {
   const uploaded = (label: string, over: Record<string, unknown> = {}) =>
     uploadedBrandLogos([{ label, data: "data:image/png;base64,AAAA", w: 200, h: 80, ...over }]);
+
+  it("PUTS AN UPLOADED COREL LOGO ON THE CORELDRAW LINES, which is why the alias list exists", () => {
+    /* The reason this was added. "CorelDRAW" is one word, so whole-word
+       matching does not see "corel" inside it — and CorelDRAW is the name
+       on the box, so a Corel logo uploaded without these aliases would
+       miss most of the lines it was uploaded for. */
+    const logos = uploaded("Corel");
+    for (const cell of [
+      "CorelDRAW",
+      "CorelDRAW Graphics Suite",
+      "CorelDRAW Graphics Suite 2024",
+      "CorelDRAW Technical Suite",
+      "CorelCAD 2024",
+      /* These matched before and must keep matching: the plain alias is
+         still in the list, and a two-word "Corel DRAW" is two words. */
+      "Corel",
+      "Corel DRAW",
+      "Corel Painter 2023",
+      "Corel Corporation",
+    ]) {
+      expect(brandLogoFor(cell, logos), `${cell} drew no logo`).toBeTruthy();
+    }
+  });
+
+  it("TAKES THE LOGO WHETHER THE UPLOAD IS LABELLED Corel OR CorelDRAW", () => {
+    /* Both are spellings of the one brand, so either label has to land on
+       the same key. Otherwise an admin who types the product name gets a
+       second entry that covers fewer lines than the one they meant, and
+       nothing on screen says why. */
+    expect(Object.keys(uploaded("Corel"))).toEqual(["corel"]);
+    expect(Object.keys(uploaded("CorelDRAW"))).toEqual(["corel"]);
+    expect(brandLogoFor("CorelDRAW Graphics Suite", uploaded("CorelDRAW"))).toBeTruthy();
+    expect(brandLogoFor("Corel Painter", uploaded("CorelDRAW"))).toBeTruthy();
+  });
+
+  it("DRAWS NO COREL LOGO UNTIL ONE IS UPLOADED", () => {
+    /* The whole justification for the second table. Spellings that resolve
+       are not a claim to artwork: on a company that has uploaded none, a
+       CorelDRAW line prints its text exactly as it did before. */
+    expect(brandLogoFor("CorelDRAW Graphics Suite", {})).toBeUndefined();
+    expect(brandLogoFor("CorelDRAW Graphics Suite", BRAND_LOGOS)).toBeUndefined();
+  });
+
+  it("NEVER PUTS COREL'S MARK ON A BRAND COREL MERELY OWNS", () => {
+    /* WinZip and WordPerfect are Corel's to sell and carry their own
+       marks. Rule 4: owned by is not branded as. */
+    const logos = uploaded("Corel");
+    for (const cell of ["WinZip 28 Pro", "WordPerfect Office", "PaintShop Pro 2023"]) {
+      expect(brandLogoFor(cell, logos), `${cell} drew Corel's logo`).toBeUndefined();
+    }
+  });
+
+  it("STILL REFUSES COREL BURIED IN ANOTHER COMPANY'S NAME", () => {
+    /* CoreLogic is a real company and not Corel. The alias list adds
+       spellings; it does not relax rule 1. */
+    const logos = uploaded("Corel");
+    expect(brandLogoFor("CoreLogic Matrix", logos)).toBeUndefined();
+    expect(brandLogoFor("Corelation Keystone", logos)).toBeUndefined();
+  });
 
   it("RESOLVES A BRAND THAT IS NOT IN THE BUILT-IN LIST", () => {
     const logos = uploaded("Dell");

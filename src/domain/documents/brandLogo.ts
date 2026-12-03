@@ -68,6 +68,66 @@ export const BRAND_ALIASES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * Spellings for brands whose artwork the CRM does not ship.
+ *
+ * ── WHY THIS IS A SECOND TABLE AND NOT MORE ROWS ABOVE ───────────────
+ *
+ * `BRAND_ALIASES` answers two questions at once: which spellings mean
+ * which brand, and which brands the CRM carries artwork for. The test
+ * holds it to both — every key up there must have a logo on screen AND in
+ * the PDF, and every logo must have a key.
+ *
+ * That guard is worth keeping at full strength. It exists because the
+ * signature strip once shipped naming a file nobody had uploaded, and
+ * every email went out with a broken image.
+ *
+ * Corel needs only the first answer. Its artwork is not in the repo and is
+ * not going to be: it arrives when an admin uploads it under Settings →
+ * Document → "Brands supplied". Putting `corel` in the table above to get
+ * at its spellings would either fail that guard or force it to be loosened
+ * for every brand, which trades a real protection for a convenience.
+ *
+ * So the spellings live here, and they draw NOTHING until the logo map
+ * actually holds a `corel` entry. On a company that has uploaded no Corel
+ * artwork, a cell reading "CorelDRAW Graphics Suite" prints its text,
+ * exactly as it does today.
+ *
+ * ── WHY CORELDRAW HAS TO BE SAID AT ALL ──────────────────────────────
+ *
+ * Matching is whole words (rule 1), and "CorelDRAW" is one word: it no
+ * more contains "corel" than "CoreLogic" does. That is precisely what the
+ * rule is for and the reason it is not relaxed here — a substring match
+ * would put Corel's mark on a CoreLogic line. But "CorelDRAW" is the name
+ * printed on the box, so without this list an uploaded Corel logo would
+ * miss most of the lines it was uploaded for.
+ *
+ * ── WHAT IS DELIBERATELY ABSENT ──────────────────────────────────────
+ *
+ * WinZip, WordPerfect, PaintShop Pro and Painter are Corel's to sell and
+ * each carries its own mark. Rule 4 once more: owned by is not branded as,
+ * and Corel's logo on a WinZip line misattributes a trademark on a
+ * document a customer reads.
+ *
+ * "Corel DRAW" written as two words is not listed either: `normaliseBrand`
+ * splits it into "corel" and "draw", so the plain `corel` alias already
+ * matches it.
+ */
+export const UPLOAD_ONLY_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  corel: ["corel", "corel corporation", "coreldraw", "corelcad"],
+};
+
+/**
+ * Every spelling that resolves, whoever supplied the artwork.
+ *
+ * The two tables differ in what they PROMISE, not in how they match: a key
+ * from either draws only if the caller's logo map actually holds it.
+ */
+const ALL_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  ...BRAND_ALIASES,
+  ...UPLOAD_ONLY_ALIASES,
+};
+
+/**
  * Normalise a brand cell for comparison.
  *
  * Case and punctuation go; the words and their order stay. "Hewlett-Packard"
@@ -85,8 +145,8 @@ export function normaliseBrand(raw: string): string {
     .replace(/\s+/g, " ");
 }
 
-/** The alias list as word arrays, built once. */
-const PREPARED: ReadonlyArray<{ key: string; words: string[] }> = Object.entries(BRAND_ALIASES)
+/** Both alias lists as word arrays, built once. */
+const PREPARED: ReadonlyArray<{ key: string; words: string[] }> = Object.entries(ALL_ALIASES)
   .flatMap(([key, aliases]) =>
     aliases.map((alias) => ({ key, words: normaliseBrand(alias).split(" ").filter(Boolean) })),
   );
@@ -116,16 +176,21 @@ export function brandKeyFor(cell: string, extraKeys: readonly string[] = []): st
   const words = normaliseBrand(cell).split(" ").filter(Boolean);
   if (words.length === 0) return "";
 
-  /* A KEY IS ITS OWN ALIAS. Brands uploaded through Settings have no entry
-     in the list above — nobody writes code to add one — so their key, which
-     is the brand's name, is matched directly. That is what lets an admin
-     add Dell or Seagate by uploading the vendor's artwork, with no code
-     change and no deploy. */
+  /* A KEY IS ITS OWN ALIAS. Most brands uploaded through Settings have no
+     entry in either list above — nobody writes code to add one — so their
+     key, which is the brand's name, is matched directly. That is what lets
+     an admin add Dell or Seagate by uploading the vendor's artwork, with no
+     code change and no deploy.
+
+     A key that IS listed is skipped here, because the list already carries
+     its spellings and they are the better ones: an uploaded Corel logo
+     should reach "CorelDRAW Graphics Suite", which the bare key "corel"
+     does not match and `UPLOAD_ONLY_ALIASES` does. */
   const candidates = [
     ...PREPARED,
     ...extraKeys
       .map((key) => ({ key, words: normaliseBrand(key).split(" ").filter(Boolean) }))
-      .filter((c) => c.words.length > 0 && !(c.key in BRAND_ALIASES)),
+      .filter((c) => c.words.length > 0 && !(c.key in ALL_ALIASES)),
   ];
 
   let best = 0;
@@ -210,7 +275,7 @@ export function uploadedBrandLogos(
        Microsoft. */
     const known = brandKeyFor(label);
     const isExactly = known
-      ? (BRAND_ALIASES[known] ?? []).some((alias) => normaliseBrand(alias) === norm)
+      ? (ALL_ALIASES[known] ?? []).some((alias) => normaliseBrand(alias) === norm)
       : false;
     const key = isExactly ? known : norm;
 
