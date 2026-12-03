@@ -109,6 +109,7 @@ export interface WorkbenchProps {
 const ownershipOf = (data: WorkspaceData): OwnershipWorkspace => ({
   quotes: data.quotations.map((q) => ({ id: q.id, ownerId: q.ownerId, customerId: q.customerId })),
   proformas: data.proformas.map((p) => ({ id: p.id, ownerId: p.ownerId, customerId: p.customerId })),
+  invoices: data.invoices.map((i) => ({ id: i.id, ownerId: i.ownerId, customerId: i.customerId })),
   orders: data.orders.map((o) => ({ id: o.id, ownerId: o.ownerId, customerId: o.customerId })),
   challans: data.challans.map((c) => ({ id: c.id, ownerId: c.ownerId, orderId: c.orderId })),
   subscriptions: data.subscriptions.map((s) => ({ id: s.id, ownerId: s.ownerId, customerId: s.customerId })),
@@ -196,6 +197,7 @@ export function Workbench({
 
     move("quotations", quotations, owners(next.quotes));
     move("proformas", proformas, owners(next.proformas));
+    move("invoices", invoices, owners(next.invoices));
     move("orders", orders, owners(next.orders));
     move("challans", challans, owners(next.challans));
     move("subscriptions", subscriptions, owners(next.subscriptions));

@@ -8,6 +8,14 @@
  *
  * Challans hang off orders rather than customers, so they follow the orders
  * that moved rather than being matched on customer directly.
+ *
+ * TAX INVOICES WERE MISSING FROM THIS FOR A LONG TIME, and they are the
+ * worst thing to leave behind. A handover that moves the quotations, the
+ * orders and the subscriptions but not the invoices gives the new owner an
+ * account whose money they cannot see: under row-level security the
+ * invoices stay invisible to them and visible only to somebody who no
+ * longer handles the account. The count shown before the handover was
+ * short by the same documents, so nobody could tell from the screen either.
  */
 
 export interface OwnedRecord {
@@ -20,6 +28,8 @@ export interface OwnedRecord {
 export interface Workspace {
   quotes: OwnedRecord[];
   proformas: OwnedRecord[];
+  /** Tax invoices. Matched on the customer, like quotations. */
+  invoices: OwnedRecord[];
   orders: OwnedRecord[];
   challans: OwnedRecord[];
   subscriptions: OwnedRecord[];
@@ -49,6 +59,7 @@ export function cascadeReassign<T extends Workspace>(
 
   const quotes = byCustomer(workspace.quotes);
   const proformas = byCustomer(workspace.proformas);
+  const invoices = byCustomer(workspace.invoices);
   const subscriptions = byCustomer(workspace.subscriptions);
 
   const orders = workspace.orders.map((x) => {
@@ -65,7 +76,7 @@ export function cascadeReassign<T extends Workspace>(
   });
 
   return {
-    workspace: { ...workspace, quotes, proformas, orders, challans, subscriptions },
+    workspace: { ...workspace, quotes, proformas, invoices, orders, challans, subscriptions },
     moved,
   };
 }
@@ -90,7 +101,7 @@ export function countRelated(workspace: Workspace, customerId: string): number {
   const movedOrderIds = new Set<string>();
   let n = 0;
 
-  for (const list of [workspace.quotes, workspace.proformas, workspace.subscriptions]) {
+  for (const list of [workspace.quotes, workspace.proformas, workspace.invoices, workspace.subscriptions]) {
     for (const x of list) if (x.customerId === customerId) n++;
   }
   for (const x of workspace.orders) {

@@ -13,6 +13,12 @@ const ws = (): Workspace => ({
     { id: "q2", ownerId: "a", customerId: "c2" },
   ],
   proformas: [{ id: "p1", ownerId: "a", customerId: "c1" }],
+  /* A tax invoice on c1 and one on c2 — the documents that used to be
+     left behind by a handover. */
+  invoices: [
+    { id: "i1", ownerId: "a", customerId: "c1" },
+    { id: "i2", ownerId: "a", customerId: "c2" },
+  ],
   orders: [
     { id: "o1", ownerId: "a", customerId: "c1" },
     { id: "o2", ownerId: "a", customerId: "c2" },
@@ -32,8 +38,8 @@ describe("counting a handover before it happens", () => {
     expect(countRelated(w, "c1")).toBe(cascadeReassign(w, "c1", "b").moved);
   });
 
-  it("counts the quotation, proforma, order, its challan and the subscription", () => {
-    expect(countRelated(ws(), "c1")).toBe(5);
+  it("counts the quotation, proforma, TAX INVOICE, order, its challan and the subscription", () => {
+    expect(countRelated(ws(), "c1")).toBe(6);
   });
 
   it("FOLLOWS CHALLANS THROUGH THEIR ORDER, NOT THE CUSTOMER", () => {
@@ -41,7 +47,27 @@ describe("counting a handover before it happens", () => {
        nought; counting every challan would score both. */
     const w = ws();
     expect(countRelated(w, "c2")).toBe(cascadeReassign(w, "c2", "b").moved);
-    expect(countRelated(w, "c2")).toBe(3);
+    expect(countRelated(w, "c2")).toBe(4);
+  });
+
+  it("MOVES THE TAX INVOICES, which this used to leave behind", () => {
+    /* The worst documents to forget. Row-level security scopes a
+       salesperson to what they own, so a handover that moved the
+       quotations and the orders but not the invoices gave the new owner an
+       account whose money they could not see — still visible only to
+       somebody who no longer handles it. */
+    const { workspace: after } = cascadeReassign(ws(), "c1", "b");
+    expect(after.invoices.find((i) => i.id === "i1")?.ownerId).toBe("b");
+    /* And not somebody else's. */
+    expect(after.invoices.find((i) => i.id === "i2")?.ownerId).toBe("a");
+  });
+
+  it("COUNTS THEM BEFORE THE HANDOVER TOO, so the promise matches the act", () => {
+    /* The count was short by exactly the documents that were not moving,
+       so the screen agreed with itself and both were wrong. */
+    const withInvoice = ws();
+    const without = { ...withInvoice, invoices: [] };
+    expect(countRelated(withInvoice, "c1") - countRelated(without, "c1")).toBe(1);
   });
 
   it("counts nothing for a customer with no paperwork", () => {

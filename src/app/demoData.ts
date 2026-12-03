@@ -36,6 +36,10 @@ export const WORKSPACE: Workspace = {
     { id: "q3", ownerId: "u-rashmi", customerId: "c4" },
   ],
   proformas: [{ id: "p1", ownerId: "u-priyanshi", customerId: "c1" }],
+  /* c1 has the full paper trail — quotation, proforma, invoice, order,
+     challan and subscription — so the demo shows what a handover actually
+     moves, invoices included. */
+  invoices: [{ id: "i1", ownerId: "u-priyanshi", customerId: "c1" }],
   orders: [{ id: "o1", ownerId: "u-priyanshi", customerId: "c1" }],
   challans: [{ id: "d1", ownerId: "u-priyanshi", orderId: "o1" }],
   subscriptions: [{ id: "s1", ownerId: "u-priyanshi", customerId: "c1" }],

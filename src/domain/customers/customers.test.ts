@@ -186,6 +186,7 @@ describe("cascade reassignment", () => {
   const ws: Workspace = {
     quotes: [{ id: "q1", ownerId: "old", customerId: "c1" }, { id: "q2", ownerId: "old", customerId: "other" }],
     proformas: [{ id: "p1", ownerId: "old", customerId: "c1" }],
+    invoices: [],
     orders: [{ id: "o1", ownerId: "old", customerId: "c1" }, { id: "o2", ownerId: "old", customerId: "other" }],
     challans: [{ id: "d1", ownerId: "old", orderId: "o1" }, { id: "d2", ownerId: "old", orderId: "o2" }],
     subscriptions: [{ id: "s1", ownerId: "old", customerId: "c1" }],

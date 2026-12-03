@@ -28,7 +28,7 @@ const customer = (over: Partial<Customer> = {}): Customer => ({
 
 /** Nothing attached: the test-enquiry case this exists for. */
 const clean = (): Workspace => ({
-  quotes: [], proformas: [], orders: [], challans: [], subscriptions: [],
+  quotes: [], proformas: [], invoices: [], orders: [], challans: [], subscriptions: [],
 });
 
 const doc = (customerId: string): SalesDocument =>

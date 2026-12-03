@@ -36,6 +36,7 @@ const customer = (over: Partial<Customer>): Customer => ({
 const workspace = (): Workspace => ({
   quotes: [{ id: "q1", ownerId: "u1", customerId: "c1" }],
   proformas: [],
+  invoices: [],
   orders: [{ id: "o1", ownerId: "u1", customerId: "c1" }],
   challans: [{ id: "d1", ownerId: "u1", orderId: "o1" }],
   subscriptions: [],

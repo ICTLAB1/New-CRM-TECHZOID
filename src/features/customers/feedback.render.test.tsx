@@ -20,7 +20,7 @@ const customer = (over: Partial<Customer>): Customer => ({
   state: "Delhi", stage: "won", createdAt: 0, updatedAt: 0, ...over,
 } as Customer);
 
-const ws = (): Workspace => ({ quotes: [], proformas: [], orders: [], challans: [], subscriptions: [] });
+const ws = (): Workspace => ({ quotes: [], proformas: [], invoices: [], orders: [], challans: [], subscriptions: [] });
 const USERS = [{ id: "u1", name: "Rohan Mehta" }];
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
