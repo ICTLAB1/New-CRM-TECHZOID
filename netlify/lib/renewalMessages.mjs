@@ -1,4 +1,6 @@
 import { escapeHtml } from "./html.mjs";
+import { siteHref } from "./outreachSignature.mjs";
+import { publicOrigin } from "../functions/portal-link.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
 import { fmtDate, greetingName } from "./paymentMessages.mjs";
 import { RENEWAL_STEPS, STEP_WORDING } from "./renewalSchedule.mjs";
@@ -66,6 +68,55 @@ function seatsLabel(sub = {}) {
 }
 
 /**
+ * The logo for an email, which is NOT whatever Settings has stored.
+ *
+ * A logo uploaded in Settings is kept as a `data:` URI, and Gmail strips
+ * those outright — which is how artwork can look right on the Settings
+ * screen and arrive as an empty box. public/brand/README.md says it in as
+ * many words: nothing in an email is ever a data URI, everything is served
+ * over https from the CRM's own site.
+ *
+ * So a stored logo is used only when it is already an https URL somebody
+ * pointed at deliberately. Otherwise this falls back to the brand file the
+ * site serves, and when the site's public address is not configured there
+ * is NO logo rather than a broken image — the header simply starts with
+ * the words, which is what it did before.
+ */
+function emailLogo(brand = {}) {
+  const stored = clean(brand.logo);
+  if (/^https:\/\//i.test(stored)) return stored;
+  const origin = publicOrigin();
+  return origin ? `${origin}/brand/company-logo.png` : "";
+}
+
+/**
+ * The company's own name, from where the company settings actually keep it.
+ *
+ * THIS READ THE WRONG SETTINGS ROW. It was `settings.companyName`, which is
+ * a field on PAYMENT TRACKER settings — a different table from the company
+ * `settings` row this job loads. So it was always undefined, and every
+ * renewal reminder and every owner digest went out under the hardcoded
+ * fallback below, whatever the company had configured.
+ *
+ * Invisible on the company the fallback was written for, and wrong in two
+ * ways regardless: a second company's reminders carry the first one's name,
+ * and even for the first, the quotation says "TechZoid Technologies Private
+ * Limited" while this said "Pvt. Ltd." — two names for one company across
+ * documents a customer reads side by side.
+ *
+ * It is the same mistake, in the same shape, as the sendFromUserId read in
+ * the job itself: two settings tables, and the wrong one asked.
+ *
+ * The fallback stays. A reminder with no sender name at all is worse than
+ * one with a stale one, and `settings.companyName` is still read second in
+ * case a deployment really does keep it there.
+ */
+function companyName(settings = {}) {
+  const block = settings.company ?? {};
+  return clean(block.name) || clean(settings.companyName) || "TechZoid Technologies Pvt. Ltd.";
+}
+
+/**
  * The customer's renewal email.
  *
  * @param {object} args
@@ -77,7 +128,7 @@ function seatsLabel(sub = {}) {
 export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {} }) {
   if (!STEP_WORDING[step]) throw new Error(`There is no renewal step at ${step} days.`);
   const words = STEP_WORDING[step];
-  const company = clean(settings.companyName) || "TechZoid Technologies Pvt. Ltd.";
+  const company = companyName(settings);
   const product = productLabel(sub);
   const expires = fmtDate(sub.expiryDate);
   const seats = seatsLabel(sub);
@@ -131,31 +182,90 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
   ].join("\n");
 
   const accent = ACCENT[step] ?? "#1f4fd1";
-  const tr = ([k, v], strong) =>
-    `<tr><td style="padding:6px 0;color:#667085;font-size:13px">${escapeHtml(k)}</td>`
-    + `<td style="padding:6px 0;text-align:right;font-size:13px;${strong ? "font-weight:700;color:#101828" : "color:#344054"}">${escapeHtml(v)}</td></tr>`;
+  const brand = settings.company ?? {};
+  const logo = emailLogo(brand);
+  const site = siteHref(brand.website);
+
+  /* ── THE COUNTDOWN, SAID ONCE AND LOUDLY ──────────────────────────
+     The one thing the reader needs before deciding whether to keep
+     reading. It was buried in a sentence; at seven days that is the
+     difference between acting today and finding out on Monday. */
+  const countdown = step === 7 ? "Expires in 7 days" : `Renews in ${step} days`;
+
+  /* ── THE DETAILS, AS A CARD AND NOT A TWO-COLUMN TABLE ────────────
+     Product names here run to ninety characters — "Substance 3D
+     Collection for teams - Multiple Platforms - Multi Language Asia
+     Recurring (1 Year(s) term)" — and a right-aligned value column wraps
+     them into an unreadable ragged block. The product gets its own full
+     width line; the short facts sit under it in a row that cannot wrap
+     badly because nothing in it is long. */
+  const chips = [
+    ...(seats ? [["Licences", seats]] : []),
+    ...(clean(sub.billing) ? [["Billing", clean(sub.billing)]] : []),
+    ...(clean(sub.vendor) ? [["Vendor", clean(sub.vendor)]] : []),
+    ["Term ends", expires],
+  ];
+
+  const chipCell = ([k, v]) =>
+    `<td style="padding:0 16px 0 0;vertical-align:top">`
+    + `<div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3;padding-bottom:3px">${escapeHtml(k)}</div>`
+    + `<div style="font-size:14px;font-weight:600;color:#101828">${escapeHtml(v)}</div></td>`;
+
+  const addressParts = [brand.address, brand.city, brand.state, brand.pincode]
+    .map((v) => clean(v)).filter(Boolean).join(", ");
+  const phone = clean(brand.phone);
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e4e7ec">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e7ec">
+
 <tr><td style="height:4px;background:${accent}"></td></tr>
-<tr><td style="padding:26px 28px 8px">
-<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${accent};font-weight:700">Renewal reminder</div>
-<p style="margin:16px 0 0;font-size:14px;line-height:1.6">Dear ${escapeHtml(name)},</p>
-<p style="margin:12px 0 0;font-size:14px;line-height:1.6">${escapeHtml(opening)}</p>
+
+${logo ? `<tr><td style="padding:22px 28px 0">
+<img src="${escapeHtml(logo)}" alt="${escapeHtml(company)}" width="150" style="display:block;border:0;width:150px;height:auto">
+</td></tr>` : ""}
+
+<tr><td style="padding:${logo ? "18px" : "26px"} 28px 0">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${accent};border-radius:999px;padding:5px 13px">
+<span style="font-size:12px;font-weight:700;color:#ffffff;letter-spacing:.03em">${escapeHtml(countdown)}</span>
+</td></tr></table>
+<p style="margin:16px 0 0;font-size:15px;line-height:1.6">Dear ${escapeHtml(name)},</p>
+<p style="margin:10px 0 0;font-size:15px;line-height:1.6">${escapeHtml(opening)}</p>
 </td></tr>
-<tr><td style="padding:12px 28px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #eaecf0;border-bottom:1px solid #eaecf0">
-${facts.map((r, i) => tr(r, i === facts.length - 1)).join("\n")}
+
+<tr><td style="padding:18px 28px 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f9fafb;border:1px solid #eaecf0;border-radius:10px">
+<tr><td style="padding:16px 18px">
+<div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3;padding-bottom:4px">Product</div>
+<div style="font-size:15px;font-weight:700;color:#101828;line-height:1.45">${escapeHtml(product)}</div>
+</td></tr>
+<tr><td style="padding:0 18px 16px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>${chips.map(chipCell).join("")}</tr></table>
+</td></tr>
 </table>
 </td></tr>
-<tr><td style="padding:4px 28px 8px"><p style="margin:0;font-size:14px;line-height:1.6">${escapeHtml(ask)}</p></td></tr>
-<tr><td style="padding:8px 28px 26px;font-size:14px;line-height:1.6">
+
+<tr><td style="padding:18px 28px 0"><p style="margin:0;font-size:15px;line-height:1.6">${escapeHtml(ask)}</p></td></tr>
+
+<tr><td style="padding:20px 28px 0">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="background:${accent};border-radius:8px"><a href="mailto:${escapeHtml(clean(settings.replyTo) || clean(brand.email))}?subject=${encodeURIComponent("Re: " + subject)}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none">Reply about this renewal</a></td>
+</tr></table>
+</td></tr>
+
+<tr><td style="padding:18px 28px 24px;font-size:14px;line-height:1.6">
 ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
+
+<tr><td style="border-top:1px solid #eaecf0;padding:16px 28px;background:#fcfcfd">
+<div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>
+${addressParts ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(addressParts)}</div>` : ""}
+${phone || site ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(phone)}${phone && site ? " &middot; " : ""}${site ? `<a href="${escapeHtml(site)}" style="color:${accent};text-decoration:none">${escapeHtml(clean(brand.website))}</a>` : ""}</div>` : ""}
+</td></tr>
+
 </table>
-<div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6">${escapeHtml(notice)}</div>
+<div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6;max-width:600px">${escapeHtml(notice)}</div>
 </td></tr></table></body></html>`;
 
   return { subject, text, html };
@@ -176,7 +286,7 @@ export function renderOwnerDigest(items = [], today = "", settings = {}) {
      fastest way to teach somebody to filter the sender. */
   if (!items.length) return null;
 
-  const company = clean(settings.companyName) || "TechZoid Technologies Pvt. Ltd.";
+  const company = companyName(settings);
   /* Soonest first, so the seven-day row is the one at the top of the mail. */
   const sorted = [...items].sort((a, b) => a.step - b.step);
   const urgent = sorted.filter((i) => i.step === 7).length;

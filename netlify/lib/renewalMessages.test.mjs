@@ -251,3 +251,99 @@ describe("the account owner's digest", () => {
     expect(d.html).toContain("&lt;img");
   });
 });
+
+describe("what the reminder carries on its face", () => {
+  const sub = { product: "Substance 3D Collection", vendor: "Adobe", seats: 12, billing: "Annual", expiryDate: "2027-01-06" };
+  const customer = { data: { company: "Example Trading Co", contact: "Mr. Verma" } };
+
+  it("USES THE COMPANY'S OWN NAME, not a name baked into the code", () => {
+    /* This read settings.companyName, which is a field on PAYMENT TRACKER
+       settings — a different table from the company settings row the job
+       loads. So it was always undefined and every reminder went out under
+       the hardcoded fallback, whatever the company had configured. */
+    const m = renderRenewalEmail({
+      sub, step: 30, customer,
+      settings: { company: { name: "Example Reseller Private Limited" } },
+    });
+    expect(m.html).toContain("Example Reseller Private Limited");
+    expect(m.html).not.toContain("TechZoid Technologies Pvt. Ltd.");
+    expect(m.text).toContain("Example Reseller Private Limited");
+  });
+
+  it("still names somebody when the company settings are empty", () => {
+    const m = renderRenewalEmail({ sub, step: 30, customer, settings: {} });
+    expect(m.html).toContain("TechZoid Technologies");
+  });
+
+  it("NEVER PUTS A data: URI IN AN EMAIL, which Gmail strips", () => {
+    /* A logo uploaded in Settings is stored as a data URI. Printed into an
+       email it arrives as an empty box, having looked perfect on the
+       Settings screen — public/brand/README.md says so in as many words. */
+    const m = renderRenewalEmail({
+      sub, step: 30, customer,
+      settings: { company: { name: "Example", logo: "data:image/png;base64,AAAA" } },
+    });
+    expect(m.html).not.toContain("data:image");
+  });
+
+  it("uses an https logo somebody pointed at deliberately", () => {
+    const m = renderRenewalEmail({
+      sub, step: 30, customer,
+      settings: { company: { name: "Example", logo: "https://cdn.example.invalid/logo.png" } },
+    });
+    expect(m.html).toContain("https://cdn.example.invalid/logo.png");
+  });
+
+  it("SHOWS NO LOGO rather than a broken one when the site address is unset", () => {
+    const saved = process.env.CRM_PUBLIC_URL;
+    delete process.env.CRM_PUBLIC_URL;
+    try {
+      const m = renderRenewalEmail({ sub, step: 30, customer, settings: { company: { name: "Example" } } });
+      expect(m.html).not.toContain("<img");
+    } finally {
+      if (saved === undefined) delete process.env.CRM_PUBLIC_URL; else process.env.CRM_PUBLIC_URL = saved;
+    }
+  });
+
+  it("serves the brand logo from the site when one is configured", () => {
+    const saved = process.env.CRM_PUBLIC_URL;
+    process.env.CRM_PUBLIC_URL = "https://crm.example.invalid";
+    try {
+      const m = renderRenewalEmail({ sub, step: 30, customer, settings: { company: { name: "Example" } } });
+      expect(m.html).toContain("https://crm.example.invalid/brand/company-logo.png");
+    } finally {
+      if (saved === undefined) delete process.env.CRM_PUBLIC_URL; else process.env.CRM_PUBLIC_URL = saved;
+    }
+  });
+
+  it("PUTS THE COUNTDOWN WHERE IT IS READ FIRST", () => {
+    /* The one thing the reader needs before deciding whether to keep
+       reading. At seven days it is the difference between acting today and
+       finding out on Monday. */
+    expect(renderRenewalEmail({ sub, step: 7, customer, settings: {} }).html).toContain("Expires in 7 days");
+    expect(renderRenewalEmail({ sub, step: 30, customer, settings: {} }).html).toContain("Renews in 30 days");
+    expect(renderRenewalEmail({ sub, step: 60, customer, settings: {} }).html).toContain("Renews in 60 days");
+  });
+
+  it("carries the renewal's own details", () => {
+    const html = renderRenewalEmail({ sub, step: 30, customer, settings: {} }).html;
+    for (const fact of ["Substance 3D Collection", "12 users", "Annual", "Adobe", "06 Jan 2027"]) {
+      expect(html, fact).toContain(fact);
+    }
+  });
+
+  it("STILL NAMES NO PRICE AND NO BANK DETAILS", () => {
+    /* The restrictions the wording was written under, which a redesign is
+       exactly the kind of change that quietly drops. A renewal price is
+       not known here, and a message about money not yet due that carries
+       account numbers is the shape of every payment-redirection fraud. */
+    const html = renderRenewalEmail({
+      sub: { ...sub, sellPrice: 513000 }, step: 30, customer,
+      settings: { company: { name: "Example" }, bankName: "HDFC", accountNumber: "50200559824 57" },
+    }).html;
+    expect(html).not.toContain("513000");
+    expect(html).not.toContain("50200559824");
+    expect(html.toLowerCase()).not.toContain("invoice");
+    expect(html.toLowerCase()).not.toContain("account number");
+  });
+});
