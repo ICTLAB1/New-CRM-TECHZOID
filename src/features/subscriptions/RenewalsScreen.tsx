@@ -24,7 +24,7 @@ import { WHATSAPP_FOR } from "../../data/whatsapp";
  * same thing in a tenth of the space.
  */
 export function RenewalsScreen({
-  subscriptions, customers, onChange, openId, companyId,
+  subscriptions, customers, onChange, openId, companyId, currentUser,
 }: {
   /** Open one subscription on arrival (from the header search). */
   openId?: string;
@@ -32,6 +32,17 @@ export function RenewalsScreen({
   customers: { id: string; company?: string }[];
   /** Which company's WhatsApp account a renewal notice goes out on. */
   companyId?: string | null;
+  /**
+   * Who a new subscription belongs to.
+   *
+   * NOT OPTIONAL, and not defaulted. `owner_id` on the table is a NOT NULL
+   * uuid, so a record created without a real one does not fail a validation
+   * somewhere polite — Postgres refuses the empty string with "invalid
+   * input syntax for type uuid", which is a 22P02 and reaches the person as
+   * the generic "that change couldn't be saved". It is also what row-level
+   * security reads to decide who may ever see the row again.
+   */
+  currentUser: { id: string };
   onChange: (subs: Subscription[]) => void;
 }) {
   const toast = useToast();
@@ -78,7 +89,7 @@ export function RenewalsScreen({
         title="Subscriptions & renewals"
         sub="What is about to lapse, and what it is worth."
         actions={
-          <Button tone="primary" onClick={() => setEditing({ id: Math.random().toString(36).slice(2, 10), ownerId: "", status: "Active", renewalStage: "Upcoming" })}>
+          <Button tone="primary" onClick={() => setEditing({ id: Math.random().toString(36).slice(2, 10), ownerId: currentUser.id, status: "Active", renewalStage: "Upcoming" })}>
             New subscription
           </Button>
         }

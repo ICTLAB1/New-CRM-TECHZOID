@@ -553,6 +553,7 @@ export function Workbench({
           subscriptions={subscriptions}
           customers={customers}
           companyId={activeCompanyId}
+          currentUser={user}
           onChange={(next) => onChange("subscriptions", next)}
         />
       ) : view === "integrations" ? (
