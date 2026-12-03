@@ -158,6 +158,22 @@ export interface SalesDocument {
   footer?: string;
   notes?: string;
   roundOff: boolean;
+  /**
+   * One discount on the whole document, on top of any per-line ones.
+   *
+   * SEPARATE FROM THE LINE DISCOUNTS, not a shortcut for setting them all.
+   * What a customer agrees to is "five per cent off the total", and
+   * spreading that across the lines by hand stops being arithmetic anybody
+   * can check the moment two tax rates are involved. It comes off BEFORE
+   * tax — a discount shown on the invoice at the time of supply is outside
+   * the transaction value — so each slab loses its own share.
+   *
+   * Absent on every document raised before this existed, which is why both
+   * are optional and why the totals treat a missing value as nothing taken
+   * off rather than as nought per cent of something.
+   */
+  overallDiscType?: "amount" | "percent";
+  overallDisc?: number | string;
   advancePercent?: number;
   paymentHistory?: PaymentEntry[];
   /** Deliveries logged against a purchase order. Events, not totals: what

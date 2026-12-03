@@ -643,6 +643,50 @@ export function DocumentEditor({
                         <strong>Check the tax on this one.</strong> {taxMismatch}
                       </div>
                     ) : null}
+                    {/* ONE DISCOUNT ON THE WHOLE DOCUMENT, which is what a
+                        customer actually agrees to. Spreading "five per cent
+                        off the total" across the lines by hand stops being
+                        arithmetic anybody can check the moment two tax rates
+                        are involved — and it is the lines that have to lose
+                        it, because the discount comes off before tax and each
+                        slab owes its own share. The engine apportions it;
+                        this is only where the figure is typed. */}
+                    <Field
+                      label="Discount on the total"
+                      hint="Comes off before tax, shared across the lines so each tax rate loses its own share. The per-line Disc % is separate and still applies."
+                    >
+                      <div className="row-tight">
+                        <Select
+                          aria-label="Discount type"
+                          style={{ maxWidth: 140 }}
+                          value={doc.overallDiscType === "percent" ? "percent" : "amount"}
+                          onChange={set("overallDiscType")}
+                        >
+                          <option value="amount">Amount</option>
+                          <option value="percent">Percent</option>
+                        </Select>
+                        <Input
+                          numeric
+                          aria-label="Discount on the total"
+                          placeholder="0"
+                          value={String(doc.overallDisc ?? "")}
+                          onChange={set("overallDisc")}
+                        />
+                      </div>
+                    </Field>
+                    {/* WHAT ACTUALLY CAME OFF, not what was typed. A discount
+                        bigger than the document is clamped to the document,
+                        and the apportionment can give away a few paise less
+                        than the percentage asked for — so this reads the
+                        computed figure rather than recomputing it here, and
+                        says so before the quotation goes out rather than
+                        after somebody queries the total. */}
+                    {totals.overallDiscount > 0 ? (
+                      <p className="muted" style={{ margin: 0, fontSize: "var(--t-small)" }}>
+                        <strong>{moneyList(totals.overallDiscount, doc.currency)}</strong> comes off the total before tax
+                        {totals.discount > 0 ? <>, on top of {moneyList(totals.discount, doc.currency)} already taken off the lines</> : null}.
+                      </p>
+                    ) : null}
                     <label className="row-tight" style={{ fontSize: "var(--t-body)" }}>
                       <input type="checkbox" checked={!!doc.roundOff} onChange={(e) => setDoc((d) => ({ ...d, roundOff: e.target.checked }))} />
                       Round the grand total to the nearest unit
