@@ -101,7 +101,7 @@ export async function handler(event) {
 
   if (!previewOnly) {
     const rl = await consume(admin, "renewal-email-send", user.id);
-    if (!rl.ok) return fail(event, 429, tooManyMessage(rl));
+    if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds));
   }
 
   /* MAY THIS PERSON, ABOUT THIS SUBSCRIPTION. Asked before anything is

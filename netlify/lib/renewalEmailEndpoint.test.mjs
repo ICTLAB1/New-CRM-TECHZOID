@@ -16,9 +16,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/auth.mjs", () => ({ adminClient: vi.fn(), signedInUser: vi.fn() }));
 vi.mock("../lib/mailer.mjs", () => ({ sendMail: vi.fn() }));
+/* THE REAL SHAPE. `consume` answers { allowed, remaining,
+   retryAfterSeconds } — there is no `ok`. The first version of this mock
+   invented one, the endpoint read it, and `!undefined` meant every send
+   came back 429 while this file stayed green. A mock that agrees with the
+   code instead of with the module it stands in for tests nothing. */
 vi.mock("../lib/ratelimit.mjs", () => ({
-  consume: vi.fn(async () => ({ ok: true })),
-  tooManyMessage: () => "Too many.",
+  consume: vi.fn(async () => ({ allowed: true, remaining: 29, retryAfterSeconds: 0 })),
+  tooManyMessage: (seconds) => `Too many. Try again in ${Math.ceil((seconds || 60) / 60)} minutes.`,
 }));
 vi.mock("../lib/whatsappSchedule.mjs", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -69,7 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   signedInUser.mockResolvedValue({ id: "user-1" });
   sendMail.mockResolvedValue({ ok: true });
-  consume.mockResolvedValue({ ok: true });
+  consume.mockResolvedValue({ allowed: true, remaining: 29, retryAfterSeconds: 0 });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -109,7 +114,7 @@ describe("who may send", () => {
   });
 
   it("refuses when the rate limit is spent", async () => {
-    consume.mockResolvedValue({ ok: false });
+    consume.mockResolvedValue({ allowed: false, remaining: 0, retryAfterSeconds: 300 });
     adminClient.mockReturnValue(fakeDb());
     expect((await post({ subscriptionId: "sub-1", step: 30 })).statusCode).toBe(429);
     expect(sendMail).not.toHaveBeenCalled();
