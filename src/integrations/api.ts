@@ -31,6 +31,15 @@ export interface EmailRequest {
    *  customer replying to a message sent through the shared company mailbox
    *  still reaches the person who quoted them. */
   replyTo?: string;
+  /**
+   * Which connected mailbox to send from. Absent means the sender's own.
+   *
+   * AN ID, NEVER AN ADDRESS. The browser offers only the mailboxes this
+   * person may use, but a picker is a convenience and not a permission
+   * check: the server asks may_send_from (supabase/073), the same rule the
+   * picker's list is built from, and refuses anything else.
+   */
+  fromAccountId?: string | null;
   attachment?: { base64: string; filename: string } | null;
 }
 
@@ -315,6 +324,7 @@ export function netlifyApi(): IntegrationsApi {
         message: request.message,
         html: request.html,
         replyTo: request.replyTo,
+        fromAccountId: request.fromAccountId ?? null,
         attachmentBase64: request.attachment?.base64,
         attachmentName: request.attachment?.filename,
       });

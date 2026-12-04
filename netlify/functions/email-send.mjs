@@ -48,11 +48,22 @@ export async function handler(event) {
   const { list: cc, invalid } = emailList(body.cc);
   if (invalid) return fail(event, 400, `"${invalid}" in the CC list isn't a valid email address.`);
 
-  /* Validated rather than passed through: an unchecked Reply-To is a way to
-     have the company's own mailbox invite replies to somewhere else. */
+  /* CHECKED FOR SHAPE HERE, CHECKED FOR OWNERSHIP BELOW. This said it was
+     "validated rather than passed through" because an unchecked Reply-To is
+     a way to have the company's own mailbox invite replies elsewhere — and
+     then only checked that the address was well formed, which every address
+     an attacker would choose also is. The real check needs the database and
+     so happens after the client is made. */
   const replyTo = str(body.replyTo, 320);
   if (replyTo && !isEmail(replyTo)) {
     return fail(event, 400, `"${replyTo}" isn't a valid reply-to address.`);
+  }
+
+  /* An ID, never an address. The browser offers only mailboxes this person
+     may use; a picker is not a permission check. */
+  const fromAccountId = str(body.fromAccountId, 64);
+  if (fromAccountId && !/^[0-9a-f-]{36}$/i.test(fromAccountId)) {
+    return fail(event, 400, "That is not a mailbox this CRM knows about.");
   }
 
   const att = checkAttachment(body.attachmentBase64, body.attachmentName);
@@ -68,8 +79,65 @@ export async function handler(event) {
   const rl = await consume(admin, "email-send", user.id);
   if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds));
 
+  /* ── MAY THIS PERSON SEND FROM THAT MAILBOX ───────────────────────
+     may_send_from (supabase/073) is the same rule the picker's own list
+     is built from, so the two cannot drift apart. */
+  if (fromAccountId) {
+    let allowed = false;
+    try {
+      const { data, error } = await admin.rpc("may_send_from", {
+        p_account: fromAccountId, p_profile: user.id,
+      });
+      if (error) throw new Error(error.message);
+      allowed = data === true;
+    } catch (err) {
+      /* FAILS CLOSED. A question that could not be asked is not a yes, and
+         the fallback — the sender's own mailbox — always works. */
+      console.error("email-send: could not check the mailbox —", err?.message ?? err);
+      return fail(event, 500, "Could not check that you may send from that mailbox. Try again.");
+    }
+    if (!allowed) {
+      return fail(event, 403, "You cannot send from that mailbox. Ask an admin to grant it to you.");
+    }
+  }
+
+  /* ── AND MAY THEY INVITE REPLIES THERE ────────────────────────────
+     Two addresses are legitimate: the sender's own, and the mailbox the
+     message is going out from. Anything else is this company's mailbox
+     asking a customer to reply somewhere unrelated, which is the shape of
+     a phishing message carrying our return address — so it is refused
+     rather than quietly dropped, because a silent change of reply-to is
+     how somebody discovers the answer went missing a week later. */
+  if (replyTo) {
+    const permitted = new Set();
+    try {
+      const { data: me } = await admin.from("profiles").select("email").eq("id", user.id).maybeSingle();
+      const own = str(me?.email, 320).toLowerCase();
+      if (own) permitted.add(own);
+    } catch (err) {
+      console.warn("email-send: could not read the sender's address —", err?.message ?? err);
+    }
+    if (user.email) permitted.add(String(user.email).toLowerCase());
+    if (fromAccountId) {
+      try {
+        const { data } = await admin.from("email_accounts").select("email").eq("id", fromAccountId).maybeSingle();
+        const box = str(data?.email, 320).toLowerCase();
+        if (box) permitted.add(box);
+      } catch (err) {
+        console.warn("email-send: could not read the mailbox address —", err?.message ?? err);
+      }
+    }
+    if (!permitted.has(replyTo.toLowerCase())) {
+      return fail(
+        event, 403,
+        "Replies can only go to your own address or to the mailbox this is being sent from.",
+      );
+    }
+  }
+
   const result = await sendMail({
-    admin, userId: user.id, to, cc, subject, message, html, replyTo, attachment: att.attachment,
+    admin, userId: user.id, accountId: fromAccountId || null,
+    to, cc, subject, message, html, replyTo, attachment: att.attachment,
   });
 
   if (result.ok) return json(event, 200, { success: true, via: result.via, from: result.from });

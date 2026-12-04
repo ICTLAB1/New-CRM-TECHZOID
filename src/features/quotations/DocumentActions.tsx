@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { mySendingAccounts, type SendingAccount } from "../../data/outreach";
 import { Button } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import { Confirm, Modal } from "../../components/Modal";
-import { Field, Input, Textarea } from "../../components/primitives";
+import { Field, Input, Select, Textarea } from "../../components/primitives";
 import { WhatsAppDialog } from "../integrations/WhatsAppDialog";
 import { SendWhatsAppDialog } from "../whatsapp/SendWhatsAppDialog";
 import { notifyWhatsApp } from "../../data/whatsapp";
@@ -621,6 +622,39 @@ function EmailDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  /* ── WHICH MAILBOX THIS GOES OUT FROM ─────────────────────────────
+     Empty means the sender's own, which is what every quotation did
+     before and is still the default: changing where a customer sees a
+     quotation come from should be a decision, not what happens when
+     nobody looks. The list is `my_sending_accounts`, which is built from
+     the same rule the server checks (may_send_from, supabase/073), so a
+     mailbox offered here is one the send will accept. */
+  const [mailboxes, setMailboxes] = useState<SendingAccount[]>([]);
+  const [fromAccountId, setFromAccountId] = useState("");
+  /* Where a reply lands, as a CHOICE and not an address: "me" is the
+     salesperson, "mailbox" is whatever is selected above. Sending an
+     address from the browser would let this dialog point replies anywhere,
+     and the server refuses that anyway. */
+  const [replyChoice, setReplyChoice] = useState<"me" | "mailbox">("me");
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    mySendingAccounts()
+      .then((rows) => { if (live) setMailboxes(rows); })
+      /* A picker that cannot be filled is not an error on a quotation
+         somebody is trying to send: it simply does not appear, and the
+         mail goes from their own mailbox as it always did. */
+      .catch(() => { if (live) setMailboxes([]); });
+    return () => { live = false; };
+  }, [open]);
+
+  /* The mailbox actually chosen, if it is still on offer. */
+  const chosenMailbox = mailboxes.find((m) => m.id === fromAccountId) ?? null;
+  /* FALLS BACK WHEN THE MAILBOX IS DESELECTED. "Replies go to the mailbox"
+     has no referent once From is back to your own, and a choice that
+     silently means nothing is worse than one that was never offered. */
+  const effectiveReply = replyChoice === "mailbox" && chosenMailbox ? chosenMailbox.email : (sender.email || "");
   /* ON BY DEFAULT, which is what "automatically" means — but a tick box and
      not a rule, because the one case no table can encode is the customer
      who has just had bad news. Untick it and this email goes out plain. */
@@ -690,7 +724,8 @@ function EmailDialog({
            different things. */
         message: buildEmailText(content),
         html: buildEmailHtml(content),
-        replyTo: sender.email || undefined,
+        replyTo: effectiveReply || undefined,
+        fromAccountId: fromAccountId || null,
         attachment,
       });
       toast(result.via === "microsoft" && result.from ? "Sent from " + result.from : "Email sent", "good");
@@ -708,7 +743,10 @@ function EmailDialog({
             docNumber: armable.docNumber,
             customerId: armable.customerId,
             customerName: armable.customerName,
-            to, cc, replyTo: sender.email || undefined,
+            /* THE SAME REPLY ADDRESS THE QUOTATION WENT WITH. A chaser
+               that invites replies somewhere else than the message it is
+               chasing splits one conversation across two inboxes. */
+            to, cc, replyTo: effectiveReply || undefined,
             steps,
           });
           toast(`${steps.length} follow-up${steps.length === 1 ? "" : "s"} scheduled.`, "good");
@@ -784,6 +822,42 @@ function EmailDialog({
             <Input value={cc} onChange={(e) => setCc(e.target.value)} />
           </Field>
         </div>
+
+        {/* ── WHO IT COMES FROM ────────────────────────────────────────
+            SHOWN ONLY WHEN THERE IS A CHOICE. Most people have one
+            mailbox, and a select with a single option spends the reader's
+            attention on a question that has one answer. The same rule the
+            company-profile mailer follows. */}
+        {mailboxes.length > 0 ? (
+          <div className="grid grid-2">
+            <Field
+              label="Send from"
+              hint={chosenMailbox
+                ? `The customer sees ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
+                : "The customer sees your own address, and the copy lands in your Sent Items."}
+            >
+              <Select value={fromAccountId} onChange={(e) => setFromAccountId(e.target.value)}>
+                <option value="">My own mailbox</option>
+                {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
+              </Select>
+            </Field>
+            <Field
+              label="Replies go to"
+              hint={`A reply reaches ${effectiveReply || "you"}.`}
+            >
+              <Select
+                value={chosenMailbox ? replyChoice : "me"}
+                disabled={!chosenMailbox}
+                onChange={(e) => setReplyChoice(e.target.value === "mailbox" ? "mailbox" : "me")}
+              >
+                <option value="me">{sender.email ? `${sender.email} — the person sending` : "The person sending"}</option>
+                {/* OFFERED ONLY ONCE A MAILBOX IS CHOSEN, because until
+                    then it has no referent and would silently do nothing. */}
+                {chosenMailbox ? <option value="mailbox">{chosenMailbox.email}</option> : null}
+              </Select>
+            </Field>
+          </div>
+        ) : null}
         <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field label="Message" hint="Your signature and the company details are added automatically underneath.">
           <Textarea rows={9} value={message} onChange={(e) => setMessage(e.target.value)} />
