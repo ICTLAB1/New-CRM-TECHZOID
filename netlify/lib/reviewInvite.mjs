@@ -53,7 +53,7 @@ export function reviewInviteHtml(url, palette, escape) {
   const { accent, ink, muted, rule, tint } = palette;
 
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-     style="border:1px solid ${rule};border-radius:10px;background:${tint};margin:4px 0 20px;">
+     style="border:1px solid ${rule};border-radius:10px;background:${tint};margin:22px 0 20px;">
   <tr>
     <td style="padding:18px 20px;text-align:center;">
       <div style="font-size:22px;line-height:1;letter-spacing:3px;color:#f0a500;">${STARS}</div>
