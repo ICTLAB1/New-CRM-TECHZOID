@@ -96,6 +96,18 @@ export interface EmailCompany {
    *  in emailIdentity.ts under the same rule as the strip above: a relative
    *  path in an email resolves against nothing. */
   reviewBadge?: string;
+
+  /**
+   * Where the brand artwork is served from, absolute and with no trailing
+   * slash — e.g. "https://crm.example.com/brand".
+   *
+   * EVERY PICTURE IN THE LETTERHEAD HANGS OFF THIS, and "" is a supported
+   * answer, not a broken one: with no public address configured the layout
+   * renders without its artwork rather than with a page of broken-image
+   * icons. The words survive either way, which is the whole reason the
+   * letterhead's wording is text and not part of the picture.
+   */
+  brandBase?: string;
 }
 
 /** One line on the summary table. Everything is PRE-FORMATTED: the template
@@ -294,12 +306,36 @@ const ACCENT = "#76550a"; /* step markers, emphasis */
 const ZEBRA = "#faf9f7";  /* zebra row tint */
 /* Kept as an alias so the signature block below reads unchanged; it is the
    heading colour now, not a navy. */
-const NAVY = HEAD;
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/* ── THE LETTERHEAD'S OWN COLOURS ────────────────────────────────────
+   The navy and orange of the company's printed identity, which is a
+   different palette from the warm greys above that set the body copy.
+   Kept separate on purpose: the two are not interchangeable, and reusing
+   ACCENT here is what made an earlier draft look like two designs. */
+const BRAND_NAVY = "#1b3a6e";
+const NAVY_DEEP = "#053a6c";   /* the footer band, and the shade the curve resolves to */
+const SAFFRON = "#f58220";
+const PANEL = "#f3f7fc";
+const CREAM = "#fdf0e0";
+const LINE = "#dde4ee";
+
+/* The card is wider than the 600px this template used to be. The
+   letterhead carries two columns of content beside each other and they do
+   not survive being squeezed further; 660 is still inside what every
+   client lays out without a horizontal scrollbar. */
+const WIDE = 660;
+const GUT = 20;
+const SPAN = WIDE - GUT * 2;
+const SUM_W = 286;
+const ABOUT_W = SPAN - 12 - SUM_W;
 
 /* The strip's colours, taken from this email's own palette so it reads as
    part of the message rather than as something bolted on. */
 const REVIEW_PALETTE = { accent: ACCENT, ink: INK, muted: MUTED, rule: RULE, tint: ZEBRA };
+/* On a document the strip sits inside the letterhead, where a warm gold
+   button beside a navy and orange band reads as a third brand. */
+const REVIEW_BRAND = { accent: SAFFRON, ink: BRAND_NAVY, muted: MUTED, rule: LINE, tint: PANEL };
 
 /**
  * Escape text for HTML.
@@ -350,7 +386,7 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
 
   if (sender.name) {
     rows.push(
-      `<div style="font-size:14px;font-weight:700;color:${NAVY};">${escapeHtml(sender.name)}</div>`,
+      `<div style="font-size:14px;font-weight:700;color:${BRAND_NAVY};">${escapeHtml(sender.name)}</div>`,
     );
   }
   if (company.name) {
@@ -396,7 +432,7 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
       ? `<span style="color:${ACCENT};font-weight:700;">${escapeHtml(office.label.trim().toUpperCase())}</span> &nbsp;`
       : "";
     rows.push(
-      `<div style="font-size:11px;color:${MUTED};margin-top:3px;line-height:1.5;">${label}${escapeHtml(address)}</div>`,
+      `<div style="font-size:12px;color:${MUTED};margin-top:3px;line-height:1.5;">${label}${escapeHtml(address)}</div>`,
     );
   }
 
@@ -428,7 +464,7 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
      says who it partners with and this says what it does with them. */
   if (company.services?.trim()) {
     rows.push(
-      `<div style="font-size:11px;color:${MUTED};margin-top:7px;line-height:1.5;">`
+      `<div style="font-size:12px;color:${MUTED};margin-top:7px;line-height:1.5;">`
       + `${escapeHtml(company.services.trim())}</div>`,
     );
   }
@@ -499,65 +535,401 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
  * then looks exactly as it did before the logo existed, which is the
  * fallback we want.
  */
-function headerHtml(company: EmailCompany): string {
-  const name = company.name ? escapeHtml(company.name) : "";
-  const strapline = company.tagline?.trim()
-    ? escapeHtml(company.tagline.trim())
-    : "Connect, Communicate &amp; Collaborate";
+/**
+ * What the company says about itself, beside the figures.
+ *
+ * HELD HERE RATHER THAN IN SETTINGS because it is design copy, written to
+ * fit the panel it sits in, not a field anybody was asked to fill. A
+ * company that wants different words changes them here, where their effect
+ * on the layout is visible.
+ *
+ * THE CERTIFICATIONS ARE CLAIMS. They go out on every quotation, so they
+ * are stated once, in one place, and are somebody's to check — not derived
+ * from a list that might have been edited for another purpose.
+ */
+const ABOUT_LINE =
+  "is a certified IT solutions and services company, helping businesses and government "
+  + "organizations modernize, secure and grow through world-class technology solutions.";
 
-  const words = `${name ? `<div style="font-size:19px;font-weight:700;letter-spacing:-0.01em;color:${HEAD};">${name}</div>` : ""}
-      <div style="margin-top:4px;font-size:13px;color:${MUTED};">${strapline}</div>`;
+const ABOUT_TILES: ReadonlyArray<readonly [string, string]> = [
+  ["tile-rocket", "IT Solutions<br>&amp; Licensing"],
+  ["tile-cloud", "Cloud &amp;<br>Modern Workplace"],
+  ["tile-shield", "Cybersecurity<br>&amp; Compliance"],
+  ["tile-gear", "Implementation<br>&amp; Support"],
+];
 
-  const mark = company.logo
-    ? `<img src="${escapeHtml(company.logo)}" alt="" width="150"
-            style="display:block;width:150px;max-width:150px;height:auto;border:0;margin:0 0 12px;" />`
+/**
+ * What each standard is, for the ones we can caption.
+ *
+ * THE LIST ITSELF COMES FROM THE COMPANY, not from here: `certifications`
+ * is a configured field and a band that ignored it would print whatever
+ * this file happened to say, however Settings had been edited. This only
+ * supplies the subtitle, and a certification with no entry here prints as
+ * its name alone rather than being dropped.
+ *
+ * The keys must match CERTIFICATIONS in emailIdentity.ts, which is the
+ * default list; emailTemplate.test.ts imports both and fails if they drift.
+ * Not imported directly because emailIdentity already imports this module,
+ * and a value import back would close the cycle.
+ */
+const STANDARD_CAPTIONS: Readonly<Record<string, string>> = {
+  "ISO 9001:2015": "Quality Management System",
+  "ISO/IEC 27001:2022": "Information Security<br>Management System",
+  "ISO/IEC 20000-1:2018": "IT Service Management System",
+};
+
+const REASONS: ReadonlyArray<readonly [string, string]> = [
+  ["why-badge", "Authorized &amp;<br>Certified Partner"],
+  ["why-shield", "Genuine Products<br>&amp; Reliable Supply"],
+  ["why-team", "Expert<br>Technical Team"],
+  ["why-handshake", "End-to-End<br>Support"],
+  ["why-chart", "Competitive<br>Commercials"],
+];
+
+/** One brand file, or "" when there is no public address to serve it from. */
+const asset = (company: EmailCompany, file: string): string => {
+  const base = String(company.brandBase ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[^\s"'<>]+$/i.test(base) ? `${base}/${file}` : "";
+};
+
+/** An <img>, or nothing at all — never a broken-image icon. */
+const pic = (src: string, w: number, alt = "", extra = ""): string =>
+  src
+    ? `<img src="${escapeHtml(src)}" width="${w}" alt="${escapeHtml(alt)}" `
+      + `style="display:block;width:${w}px;max-width:${w}px;height:auto;border:0;${extra}" />`
     : "";
 
-  /* NO HEAVY RULE UNDER IT. There was a 2px bar in the head colour here,
-     which is the one thing that made this header read as a different
-     design from the renewal reminders' — they open with the accent strip
-     at the very top of the card and then simply the mark. The card's own
-     top bar does that job now, and a second rule four lines below it was
-     the letterhead stated twice. */
-  return `<tr>
-    <td style="padding:22px 28px 14px;">
-      ${mark}
-      ${words}
-    </td>
-  </tr>`;
+const iconPic = (company: EmailCompany, name: string, size: number): string =>
+  pic(asset(company, `icons/${name}.png`), size);
+
+/** A section label: the solid tab with the angled tail. The tail is an
+ *  image because Word draws neither a skew nor a clip-path, and Word is
+ *  most of the readers — without it the ribbons come out as plain
+ *  rectangles in Outlook. */
+function ribbonHtml(company: EmailCompany, text: string, colour: string): string {
+  const tail = iconPic(company, colour === BRAND_NAVY ? "tail-navy" : "tail-orange", 11);
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 9px;">
+    <tr>
+      <td bgcolor="${colour}" style="background:${colour};padding:8px 15px;font-size:14px;font-weight:700;color:#ffffff;white-space:nowrap;">${text}</td>
+      ${tail ? `<td width="11" style="width:11px;font-size:0;line-height:0;" valign="top">${tail}</td>` : ""}
+    </tr>
+  </table>`;
+}
+
+const VRULE = `<td width="1" style="width:1px;background:${LINE};font-size:0;line-height:0;">&nbsp;</td>`;
+
+/**
+ * The letterhead.
+ *
+ * THE PHOTOGRAPH IS ARTWORK AND THE WORDS ARE WORDS. This was one flat
+ * image cropped out of the design, which looked right and could not be
+ * edited: changing a line of it meant retouching pixels and matching a
+ * font. Only the building is a picture now. Everything that is language is
+ * text, so it can be changed from here, and it is still there for the many
+ * readers whose client blocks pictures.
+ */
+function letterheadHtml(company: EmailCompany): string {
+  /* A logo somebody configured wins; the bundled wordmark is the
+     fallback. The other way round, a company that set its own would see
+     ours on every quotation and have no way to tell why. */
+  const mark = pic(company.logo || asset(company, "logo-dark.png"), 178, "");
+  const photo = pic(asset(company, "header-photo.png"), 150);
+  const strapline = company.tagline?.trim() || "Connect, Communicate &amp; Collaborate";
+
+  return `<tr><td style="padding:14px ${GUT}px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+      <tr>
+        <td width="246" style="width:246px;" valign="middle">
+          ${mark}
+          ${company.name ? `<div style="margin-top:5px;font-size:12.5px;font-weight:700;color:#111111;white-space:nowrap;">${escapeHtml(company.name)}</div>` : ""}
+          <div style="margin-top:2px;font-size:12px;color:${MUTED};">${strapline}</div>
+          <div style="margin-top:6px;width:62px;height:3px;background:${SAFFRON};font-size:0;line-height:0;">&nbsp;</div>
+        </td>
+        ${VRULE}
+        <td style="padding-left:14px;" valign="middle">
+          <div style="font-size:17px;font-weight:700;line-height:1.25;color:${BRAND_NAVY};">Your Technology<br>Partner</div>
+          <div style="margin-top:6px;width:52px;height:3px;background:${SAFFRON};font-size:0;line-height:0;">&nbsp;</div>
+          <div style="margin-top:6px;font-size:12px;color:${MUTED};white-space:nowrap;">Licensing &nbsp;|&nbsp; Cloud &nbsp;|&nbsp; Security &nbsp;|&nbsp; Infrastructure</div>
+        </td>
+        ${photo ? `<td width="150" style="width:150px;" valign="top" align="right">${photo}</td>` : ""}
+      </tr>
+    </table>
+  </td></tr>`;
+}
+
+/** "Your Quotation is Ready", and the letter beside it. */
+function headlineHtml(company: EmailCompany, q: EmailQuotation, body: string): string {
+  const mark = iconPic(company, "quote-ready", 46);
+  return `<tr><td style="padding:18px ${GUT}px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+      <tr>
+        <td width="310" style="width:310px;padding-right:16px;" valign="middle">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            ${mark ? `<td width="52" style="width:52px;padding-right:12px;" valign="middle">${mark}</td>` : ""}
+            <td valign="middle">
+              <div style="font-size:23px;font-weight:700;line-height:1.15;color:${BRAND_NAVY};">Your <span style="color:${SAFFRON};">${escapeHtml(q.label)}</span><br>is Ready</div>
+              <div style="margin-top:4px;font-size:12px;color:${MUTED};">${escapeHtml(q.label)} No. <strong style="color:${BRAND_NAVY};">${escapeHtml(q.number)}</strong></div>
+            </td>
+          </tr></table>
+        </td>
+        ${VRULE}
+        <td style="padding-left:16px;" valign="middle">${body}</td>
+      </tr>
+    </table>
+  </td></tr>`;
+}
+
+/** The figures a reader opens this to find. */
+function quoteSummaryHtml(company: EmailCompany, q: EmailQuotation): string {
+  const row = (ic: string, label: string, value: string) => {
+    const mark = iconPic(company, ic, 19);
+    return `<tr>
+      ${mark ? `<td width="30" style="width:30px;padding:10px 0 10px 13px;" valign="middle">${mark}</td>` : `<td width="13" style="width:13px;">&nbsp;</td>`}
+      <td style="padding:10px 4px;font-size:12.5px;color:${INK};white-space:nowrap;border-bottom:1px solid ${LINE};" valign="middle">${escapeHtml(label)}</td>
+      <td style="padding:10px 12px 10px 4px;font-size:12.5px;font-weight:700;color:${INK};text-align:right;white-space:nowrap;border-bottom:1px solid ${LINE};" valign="middle">${escapeHtml(value)}</td>
+    </tr>`;
+  };
+  const coins = iconPic(company, "row-total", 21);
+
+  return `${ribbonHtml(company, `${escapeHtml(q.label)} Summary`, BRAND_NAVY)}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${SUM_W}"
+         style="width:${SUM_W}px;border:1px solid ${LINE};border-radius:9px;background:${CARD};">
+    ${row("row-doc", `${q.label} No.`, q.number)}
+    ${row("row-date", "Date of Issue", q.date)}
+    ${q.validUntil ? row("row-valid", q.validLabel, q.validUntil) : ""}
+    <tr><td colspan="3" style="padding:9px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;background:${CREAM};border-radius:7px;">
+        <tr>
+          ${coins ? `<td width="34" style="width:34px;padding:12px 0 12px 11px;" valign="middle">${coins}</td>` : `<td width="11">&nbsp;</td>`}
+          <td style="padding:12px 5px;font-size:16px;font-weight:700;color:${BRAND_NAVY};" valign="middle">Total</td>
+          <td style="padding:12px 12px 12px 5px;font-size:15px;font-weight:700;color:${BRAND_NAVY};text-align:right;" valign="middle">${escapeHtml(q.grand)}</td>
+        </tr>
+        ${/* THE AMOUNT IN WORDS, AND WHAT THIS DOCUMENT IS NOT. Both were
+              on the block this card replaced and both have to survive it.
+              The figure in words is how a finance team checks a total that
+              has been retyped; "not an invoice" is the line that stops a
+              quotation being filed as one, paid, or entered as tax
+              payable. A better-looking card is not a reason to drop
+              either, and nothing else in the message says them. */ ""}
+        ${q.grandWords ? `<tr><td colspan="3" style="padding:0 12px 11px;font-size:12px;line-height:1.45;color:${MUTED};">${escapeHtml(q.grandWords)}</td></tr>` : ""}
+      </table>
+    </td></tr>
+    ${q.isOffer ? `<tr><td colspan="3" style="padding:0 12px 12px;font-size:12px;line-height:1.5;color:${MUTED};">
+      This is a quotation, not an invoice. No payment is due on it and no tax is payable until an invoice is raised.
+    </td></tr>` : ""}
+  </table>`;
+}
+
+function aboutHtml(company: EmailCompany): string {
+  const mark = iconPic(company, "about-building", 34);
+  /* TWO BY TWO, NOT FOUR ACROSS. The design runs them in one row, which
+     works at the 1200px it is drawn at. In an inbox the panel is barely
+     300px wide, and four columns of it gives each label 70px — legible
+     only at a size this template does not allow. Two rows keep the words
+     and keep them readable. */
+  const tile = ([ic, label]: readonly [string, string]) => {
+    const t = iconPic(company, ic, 25);
+    return `<td width="50%" style="width:50%;padding:10px 4px 4px;text-align:center;" valign="top">
+      ${t ? `<div style="margin:0 auto 4px;width:25px;">${t}</div>` : ""}
+      <div style="font-size:12px;line-height:1.35;font-weight:700;color:${BRAND_NAVY};">${label}</div>
+    </td>`;
+  };
+  const tiles = [0, 2]
+    .map((i) => `<tr>${ABOUT_TILES.slice(i, i + 2).map(tile).join("")}</tr>`)
+    .join("");
+
+  return `${ribbonHtml(company, "About " + escapeHtml(shortName(company)), SAFFRON)}
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${ABOUT_W}"
+         style="width:${ABOUT_W}px;background:${PANEL};border:1px solid ${LINE};border-radius:9px;">
+    <tr><td style="padding:13px 13px 11px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;"><tr>
+        ${mark ? `<td width="44" style="width:44px;padding-right:9px;" valign="top">${mark}</td>` : ""}
+        <td style="font-size:12.5px;line-height:1.5;color:${INK};" valign="top">
+          <strong style="color:${BRAND_NAVY};">${escapeHtml(company.name ?? "")}</strong> ${ABOUT_LINE}
+        </td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:0 9px 12px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-top:1px solid ${LINE};">
+        ${tiles}
+      </table>
+    </td></tr>
+  </table>`;
+}
+
+/** A banded section: a navy block on the left, then items across. */
+function bandHtml(company: EmailCompany, block: string, inner: string): string {
+  const tail = iconPic(company, "tail-navy", 13);
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+         style="width:100%;border:1px solid ${LINE};border-radius:9px;background:${CARD};">
+    <tr>
+      <td width="118" bgcolor="${BRAND_NAVY}" style="width:118px;background:${BRAND_NAVY};padding:12px 10px 12px 14px;" valign="middle">${block}</td>
+      ${tail ? `<td width="13" style="width:13px;font-size:0;line-height:0;" valign="top">${tail}</td>` : ""}
+      <td style="padding:8px;" valign="middle">${inner}</td>
+    </tr>
+  </table>`;
+}
+
+function certifiedHtml(company: EmailCompany): string {
+  const medal = iconPic(company, "cert-medal", 30);
+  const names = (company.certifications ?? []).map((c) => String(c ?? "").trim()).filter(Boolean);
+  if (!names.length) return "";
+
+  const items = names.map((name, i) => {
+    const sub = STANDARD_CAPTIONS[name] ?? "";
+    const globe = iconPic(company, "cert-globe", 22);
+    return `${i ? VRULE : ""}
+      <td style="padding:4px 5px;" valign="middle">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          ${globe ? `<td width="27" style="width:27px;padding-right:5px;" valign="middle">${globe}</td>` : ""}
+          <td valign="middle">
+            <div style="font-size:12px;font-weight:700;color:${BRAND_NAVY};line-height:1.25;white-space:nowrap;">${escapeHtml(name)}</div>
+${sub ? `<div style="font-size:12px;line-height:1.3;color:${MUTED};padding-top:1px;">${sub}</div>` : ""}
+          </td>
+        </tr></table>
+      </td>`;
+  }).join("");
+
+  return bandHtml(
+    company,
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+       ${medal ? `<td width="36" style="width:36px;padding-right:8px;" valign="middle">${medal}</td>` : ""}
+       <td style="font-size:14px;font-weight:700;line-height:1.25;color:#ffffff;" valign="middle">A Certified Company</td>
+     </tr></table>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;"><tr>${items}</tr></table>`,
+  );
+}
+
+function whyHtml(company: EmailCompany): string {
+  const items = REASONS.map(([ic, label], i) => {
+    const mark = iconPic(company, ic, 26);
+    return `${i ? VRULE : ""}
+      <td style="padding:4px 2px;text-align:center;" valign="top">
+        ${mark ? `<div style="margin:0 auto 4px;width:26px;">${mark}</div>` : ""}
+        <div style="font-size:12px;line-height:1.3;font-weight:700;color:${BRAND_NAVY};">${label}</div>
+      </td>`;
+  }).join("");
+
+  return bandHtml(
+    company,
+    `<div style="font-size:15px;font-weight:700;line-height:1.25;color:#ffffff;">Why Choose<br>${escapeHtml(shortName(company))}?</div>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;"><tr>${items}</tr></table>`,
+  );
+}
+
+/** "TechZoid Technologies Private Limited" is too long for a navy block
+ *  two inches wide; the trading name is what the design uses there. */
+function shortName(company: EmailCompany): string {
+  const full = String(company.name ?? "").trim();
+  if (!full) return "us";
+  return full.split(/\s+/)[0] || full;
+}
+
+/** The partner strip, under a centred heading with rules either side. */
+function partnersHtml(company: EmailCompany): string {
+  const strip = company.signatureImage?.src;
+  if (!strip) return "";
+  return `<tr><td style="padding:22px ${GUT}px 0;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+      <tr>
+        <td style="background:${LINE};height:1px;font-size:0;line-height:0;">&nbsp;</td>
+        <td style="padding:0 14px;font-size:17px;font-weight:700;color:${BRAND_NAVY};white-space:nowrap;">Our Technology Partners</td>
+        <td style="background:${LINE};height:1px;font-size:0;line-height:0;">&nbsp;</td>
+      </tr>
+    </table>
+    <img src="${escapeHtml(strip)}" width="${SPAN}"
+         alt="${escapeHtml(company.signatureImage?.alt ?? "")}"
+         style="display:block;width:100%;max-width:${SPAN}px;height:auto;border:0;margin-top:10px;" />
+  </td></tr>`;
+}
+
+/** Who sent it, and how to reach them. */
+function senderBlockHtml(company: EmailCompany, sender: EmailSender): string {
+  const line = (ic: string, text: string) => {
+    if (!text.trim()) return "";
+    const mark = iconPic(company, ic, 14);
+    return `<td style="padding:0 9px;" valign="middle">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        ${mark ? `<td style="padding-right:6px;" valign="middle">${mark}</td>` : ""}
+        <td style="font-size:12px;color:${MUTED};white-space:nowrap;" valign="middle">${escapeHtml(text)}</td>
+      </tr></table>
+    </td>`;
+  };
+  const contacts = [
+    line("c-phone", sender.phone ?? ""),
+    line("c-mail", sender.email ?? ""),
+    line("c-web", company.website ?? ""),
+  ].filter(Boolean);
+
+  return `<tr><td style="padding:18px ${GUT}px 16px;">
+    <div style="font-size:12.5px;color:${MUTED};">Best regards,</div>
+    <div style="margin-top:2px;font-size:17px;font-weight:700;color:${BRAND_NAVY};">${escapeHtml(sender.name ?? "")}</div>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:3px;"><tr>
+      <td style="border-left:3px solid ${SAFFRON};padding-left:8px;font-size:12px;line-height:1.5;color:${MUTED};">
+${escapeHtml(company.name ?? "")}
+      </td>
+    </tr></table>
+    ${contacts.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+             style="width:100%;margin-top:13px;border-top:1px solid ${LINE};">
+        <tr><td style="padding-top:11px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+            <tr>${contacts.join(VRULE)}</tr>
+          </table>
+        </td></tr>
+      </table>` : ""}
+  </td></tr>`;
 }
 
 /**
- * The summary block: the four facts a reader opens this to find.
+ * The navy band, with an office in each column.
  *
- * The total is the largest thing on the page because it is what they are
- * looking for. The validity date is stated as a date and nothing more —
- * a fact, not a countdown.
+ * THE ADDRESSES ARE TEXT, NOT PART OF THE PICTURE. They come from Settings
+ * and change when the company moves; baked into the artwork they would be
+ * unselectable, uncopyable and wrong the day somebody updates them. Only
+ * the wordmark and the curve above are images.
  */
-function summaryHtml(q: EmailQuotation): string {
-  const meta = (label: string, value: string) => `<tr>
-    <td style="padding:3px 0;font-size:14px;color:${MUTED};">${escapeHtml(label)}</td>
-    <td style="padding:3px 0;font-size:14px;color:${INK};text-align:right;font-weight:600;">${escapeHtml(value)}</td>
-  </tr>`;
+function footerBandHtml(company: EmailCompany, registration: string): string {
+  const curve = asset(company, "footer-curve.png");
+  const mark = pic(asset(company, "logo-white.png"), 150, company.name ?? "");
 
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
-    style="width:100%;background:${ZEBRA};border:1px solid ${RULE};border-radius:6px;margin:0 0 20px;">
-    <tr><td style="padding:16px 18px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
-        ${meta(q.label + " no.", q.number)}
-        ${meta("Date of issue", q.date)}
-        ${q.validUntil ? meta(q.validLabel, q.validUntil) : ""}
-      </table>
-      <div style="margin-top:14px;padding-top:14px;border-top:1px solid ${RULE};">
-        <div style="font-size:14px;color:${MUTED};">Total</div>
-        <div style="margin-top:2px;font-size:26px;font-weight:700;color:${HEAD};font-variant-numeric:tabular-nums;">${escapeHtml(q.grand)}</div>
-        ${q.grandWords ? `<div style="margin-top:4px;font-size:12px;color:${MUTED};">${escapeHtml(q.grandWords)}</div>` : ""}
-      </div>
-      ${q.isOffer ? `<div style="margin-top:12px;font-size:12px;line-height:1.5;color:${MUTED};">
-        This is a quotation, not an invoice. No payment is due on it and no tax is payable until an invoice is raised.
-      </div>` : ""}
-    </td></tr>
-  </table>`;
+  const FLAG: Record<string, string> = { India: "flag-in", UAE: "flag-ae" };
+  const cells = (company.offices ?? []).filter((o) => o.address?.trim()).map((o) => {
+    const pin = iconPic(company, "c-pin", 13);
+    const flag = FLAG[o.label] ? iconPic(company, FLAG[o.label]!, 20) : "";
+    return `<td width="1" style="width:1px;background:${SAFFRON};font-size:0;line-height:0;">&nbsp;</td>
+      <td style="padding:0 10px;" valign="middle">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          ${pin ? `<td width="18" style="width:18px;padding:2px 6px 0 0;" valign="top">${pin}</td>` : ""}
+          <td valign="top">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+              ${flag ? `<td style="padding-right:6px;" valign="middle">${flag}</td>` : ""}
+              <td style="font-size:13px;font-weight:700;color:#ffffff;" valign="middle">${escapeHtml(o.label)} Office</td>
+            </tr></table>
+            <div style="margin-top:3px;font-size:12px;line-height:1.5;color:#dbe6f5;">${escapeHtml(o.address)}</div>
+          </td>
+        </tr></table>
+      </td>`;
+  }).join("");
+
+  return `${curve ? `<tr><td style="font-size:0;line-height:0;">
+      <img src="${escapeHtml(curve)}" width="${WIDE}" alt=""
+           style="display:block;width:100%;max-width:${WIDE}px;height:auto;border:0;" />
+    </td></tr>` : ""}
+  <tr><td bgcolor="${NAVY_DEEP}" style="background:${NAVY_DEEP};padding:16px ${GUT}px 18px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+      <tr>
+        <td width="208" style="width:208px;" valign="middle">
+          ${mark}
+          ${company.name ? `<div style="margin-top:4px;font-size:12px;line-height:1.4;color:#dbe6f5;">${escapeHtml(company.name)}</div>` : ""}
+        </td>
+        ${cells}
+      </tr>
+    </table>
+    ${/* THE REGISTRATIONS. They used to sit on the tinted band this
+          replaces, and a quotation that states no GSTIN is a quotation a
+          customer's accounts team has to ring up about. */ ""}
+    ${registration ? `<div style="margin-top:13px;padding-top:11px;border-top:1px solid rgba(255,255,255,.18);font-size:12px;line-height:1.5;color:#c3d4ea;">${registration}</div>` : ""}
+  </td></tr>`;
 }
 
 /**
@@ -708,7 +1080,7 @@ function productsHtml(groups: readonly EmailProductGroup[]): string {
       : "";
 
     const note = g.note?.trim()
-      ? `<div style="margin-top:9px;font-size:11.5px;font-weight:600;color:${accent};">${escapeHtml(g.note.trim())}</div>`
+      ? `<div style="margin-top:9px;font-size:12px;font-weight:600;color:${accent};">${escapeHtml(g.note.trim())}</div>`
       : "";
 
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
@@ -726,7 +1098,7 @@ function productsHtml(groups: readonly EmailProductGroup[]): string {
   };
 
   return `<div style="margin:4px 0 20px;">
-    <div style="margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${ACCENT};">
+    <div style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:${ACCENT};">
       What we supply
     </div>
     ${groups.map((g, i) => panel(g, i === 0)).join("")}
@@ -749,7 +1121,7 @@ function heroHtml(hero: NonNullable<EmailContent["hero"]>): string {
   return `<tr>
     <td style="padding:22px 18px 24px;background:${HEAD};">
       ${hero.eyebrow?.trim()
-        ? `<div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#D8B45F;">${escapeHtml(hero.eyebrow.trim())}</div>`
+        ? `<div style="font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#D8B45F;">${escapeHtml(hero.eyebrow.trim())}</div>`
         : ""}
       <div style="margin-top:8px;font-size:22px;font-weight:700;line-height:1.3;color:#ffffff;">${escapeHtml(hero.headline.trim())}</div>
       ${hero.line?.trim()
@@ -806,7 +1178,7 @@ function highlightsHtml(highlights: NonNullable<EmailContent["highlights"]>): st
                  style="margin:0 0 20px;border:1px solid ${RULE};border-radius:6px;">
     ${highlights.heading?.trim()
       ? `<tr><td style="padding:14px 18px 2px;">
-           <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${ACCENT};">${escapeHtml(highlights.heading.trim())}</div>
+           <div style="font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${ACCENT};">${escapeHtml(highlights.heading.trim())}</div>
          </td></tr>`
       : ""}
     ${points.map((pt, i) => `<tr>
@@ -885,9 +1257,11 @@ export function buildEmailHtml(content: EmailContent): string {
        </p>`
     : "";
 
-  const heading = q
-    ? `<h1 style="margin:0 0 14px;font-size:20px;font-weight:700;line-height:1.3;color:${HEAD};">Your ${escapeHtml(q.label.toLowerCase())} is ready</h1>`
-    : "";
+  /* NO SEPARATE HEADING ON A DOCUMENT. "Your quotation is ready" used to
+     be an <h1> above the letter. The headline block beside the letter now
+     sets that exact sentence, in the design's own type — printing both
+     said it twice, at two sizes, four lines apart. */
+  const heading = "";
 
   /* ABOVE THE HEADING. A festival greeting belongs at the top of the message
      or it reads as an afterthought.
@@ -938,55 +1312,73 @@ export function buildEmailHtml(content: EmailContent): string {
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${PAGE};padding:24px 8px;">
     <tr>
       <td align="center">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"
-               style="width:100%;max-width:600px;background:${CARD};border:1px solid ${RULE};border-radius:12px;overflow:hidden;font-family:${FONT};">
-          ${/* THE ACCENT BAR, as on the renewal reminders. A quotation and
-                the reminder that chases it sat side by side looking like
-                mail from two companies; this is the cheapest half of
-                closing that, and it is the first thing the eye lands on. */ ""}
-          <tr><td style="height:4px;background:${ACCENT};"></td></tr>
-          ${headerHtml(company)}
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${WIDE}"
+               style="width:100%;max-width:${WIDE}px;background:${CARD};border:1px solid ${LINE};border-radius:10px;overflow:hidden;font-family:${FONT};">
+          ${letterheadHtml(company)}
           ${content.hero ? heroHtml(content.hero) : ""}
+
+          ${/* ON A DOCUMENT, THE LETTER SITS BESIDE THE HEADLINE. The
+                greeting and the covering words go in the right-hand
+                column, where the design puts them; everything that is not
+                a document keeps the single column below. */ ""}
+          ${q ? headlineHtml(company, q, greetingHtml + heading + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)) : ""}
+
+          ${q ? `<tr><td style="padding:18px ${GUT}px 0;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
+              <tr>
+                <td width="${SUM_W}" style="width:${SUM_W}px;" valign="top">${quoteSummaryHtml(company, q)}</td>
+                <td width="12" style="width:12px;font-size:0;line-height:0;">&nbsp;</td>
+                <td width="${ABOUT_W}" style="width:${ABOUT_W}px;" valign="top">${aboutHtml(company)}</td>
+              </tr>
+            </table>
+          </td></tr>
+          <tr><td style="padding:16px ${GUT}px 0;">${certifiedHtml(company)}</td></tr>
+          <tr><td style="padding:12px ${GUT}px 0;">${whyHtml(company)}</td></tr>` : ""}
+
           <tr>
-            <td style="padding:22px 28px 26px;">
-              ${greetingHtml}
-              ${heading}
-              ${forwardNoteHtml(content.forwardNote)}
-              ${paragraphs(content.body)}
-              ${q ? summaryHtml(q) : ""}
+            <td style="padding:${q ? "18px" : "22px"} ${GUT}px 4px;">
+              ${q ? "" : greetingHtml + heading + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)}
               ${q ? itemsHtml(q) : ""}
               ${q ? nextStepsHtml(q) : ""}
               ${content.highlights ? highlightsHtml(content.highlights) : ""}
               ${productsHtml(content.products ?? [])}
               ${content.callToAction ? ctaHtml(content.callToAction) : ""}
               ${attachmentNote}
-              ${signatureHtml(sender, company)}
+              ${/* THE SIGNATURE BLOCK ONLY WHERE THE LETTERHEAD DOES NOT
+                    ALREADY CARRY IT. A document send closes with the
+                    design's own sign-off further down; repeating the
+                    offices and partner strip here would state the whole
+                    letterhead twice in one message. */ ""}
+              ${q ? "" : signatureHtml(sender, company)}
               ${/* AFTER THE SIGNATURE, not before it. The message ends
                     where the sender's name is; an ask placed above that
                     interrupts what the customer opened the email to read.
                     Below it, it is the last thing they see and the first
                     thing they act on if they are pleased. */ ""}
-              ${reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml, company.reviewBadge)}
+              ${q ? "" : reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml, company.reviewBadge)}
             </td>
           </tr>
 
-          ${/* THE COMPANY BAND, INSIDE THE CARD — the renewal's shape.
-                It used to be a centred block of grey text floating on the
-                page below the card, which read as a mail footer bolted on
-                rather than as part of the letter. Left-aligned and on its
-                own tint, as the reminders have it.
+          ${q ? partnersHtml(company) : ""}
+          ${q ? `<tr><td style="padding:12px ${GUT}px 0;">${reviewInviteHtml(content.reviewUrl, REVIEW_BRAND, escapeHtml, company.reviewBadge)}</td></tr>` : ""}
+          ${q ? senderBlockHtml(company, sender) : ""}
 
-                NOT REPEATING THE CERTIFICATIONS: the signature above states
-                them in one line, and saying it again six lines lower is the
-                same claim twice in one message. */ ""}
-          <tr>
-            <td style="border-top:1px solid ${RULE};background:${ZEBRA};padding:16px 28px;font-size:12px;line-height:1.7;color:${MUTED};">
+          ${/* THE COMPANY BAND. On a document it is the design's navy
+                footer with an office in each column; otherwise the quieter
+                tinted band this template has carried since the renewal
+                reminders' shape was adopted.
+
+                NOT REPEATING THE CERTIFICATIONS: they are stated once
+                above, and saying it again six lines lower is the same
+                claim twice in one message. */ ""}
+          ${q ? footerBandHtml(company, registration) : `<tr>
+            <td style="border-top:1px solid ${RULE};background:${ZEBRA};padding:16px ${GUT}px;font-size:12px;line-height:1.7;color:${MUTED};">
               ${company.name ? `<div style="font-size:13px;font-weight:700;color:${INK};">${escapeHtml(company.name)}</div>` : ""}
               ${addressLine ? `<div style="padding-top:3px;">${escapeHtml(addressLine)}</div>` : ""}
               ${footerFacts ? `<div style="padding-top:3px;">${footerFacts}</div>` : ""}
               ${registration ? `<div style="padding-top:3px;">${registration}</div>` : ""}
             </td>
-          </tr>
+          </tr>`}
         </table>
 
         ${/* AND THE AUTOMATED NOTICE OUTSIDE IT, small and grey, where the
@@ -995,7 +1387,7 @@ export function buildEmailHtml(content: EmailContent): string {
         ${content.automated
           ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;font-family:${FONT};">
                <tr>
-                 <td style="padding:12px 18px 0;font-size:11px;line-height:1.6;color:${MUTED};">`
+                 <td style="padding:12px 18px 0;font-size:12px;line-height:1.6;color:${MUTED};">`
             + escapeHtml(automatedNotice(content.automated, company.name ?? ""))
             + `</td>
                </tr>

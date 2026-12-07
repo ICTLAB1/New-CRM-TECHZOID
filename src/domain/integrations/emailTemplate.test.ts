@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildEmailHtml, buildEmailText, escapeHtml, signatureHtml , type EmailQuotation } from "./emailTemplate";
+import { CERTIFICATIONS } from "./emailIdentity";
 
 /**
  * What a customer receives is the one thing in this product that cannot be
@@ -498,8 +499,14 @@ describe("email client constraints", () => {
     expect(html).not.toContain("position:absolute");
   });
 
-  it("holds a fixed 600px column that still collapses on a phone", () => {
-    expect(html).toContain("max-width:600px");
+  it("holds a fixed column that still collapses on a phone", () => {
+    /* 660, not the 600 this was written at. The letterhead runs two
+       columns of content beside each other — the summary card and the
+       About panel — and at 600 the panel was narrow enough that its
+       labels had to be set below the 12px floor the next test enforces.
+       660 is still inside what every client lays out without a sideways
+       scrollbar. */
+    expect(html).toContain("max-width:660px");
     expect(html).toContain("width:100%");
   });
 
@@ -553,14 +560,55 @@ describe("certifications in the email", () => {
     return { ...c, company: { ...c.company, certifications: certs } };
   };
 
-  it("names them in the signature, as one sentence", () => {
-    /* They were in the footer as "Certified to A · B · C" and are now a
-       line in the signature instead — one statement per message rather
-       than the same claim in two places. */
+  it("NAMES THEM, AND SAYS WHAT EACH ONE IS", () => {
+    /* They were a footer line reading "Certified to A · B · C", then a
+       sentence in the signature, and are now a band of their own with a
+       caption under each standard. Wherever they live, the rule has not
+       moved: every certification the company has configured is named, and
+       the claim is made once rather than in two places.
+
+       DRIVEN BY THE COMPANY'S OWN LIST. The band carried a hardcoded set
+       of three for a while, which looked identical on the company it was
+       written for and ignored Settings entirely on any other. */
     const html = buildEmailHtml(content());
     for (const c of certs) expect(html, c).toContain(c);
-    expect(html).toContain("certified company");
+    expect(html).toContain("A Certified Company");
     expect(html).not.toContain("Certified to");
+  });
+
+  it("PRINTS THE ONES SETTINGS HOLDS, NOT A LIST FROM THIS FILE", () => {
+    const c = withQuote();
+    const html = buildEmailHtml({
+      ...c,
+      company: { ...c.company, certifications: ["ISO 14001:2015"] },
+    });
+    expect(html).toContain("ISO 14001:2015");
+    expect(html, "printed a certification the company does not claim").not.toContain("ISO 9001:2015");
+  });
+
+  it("CAPTIONS EVERY STANDARD THE DEFAULT LIST NAMES", () => {
+    /* emailTemplate holds the captions and emailIdentity holds the default
+       list, because emailIdentity already imports emailTemplate and a value
+       import back would close the cycle. Two lists is two things to change,
+       so this fails the build if one gains a standard the other has never
+       heard of — which would print as a bare name with no caption under it,
+       on every quotation, with nothing to say why. */
+    const c = withQuote();
+    const html = buildEmailHtml({
+      ...c,
+      company: { ...c.company, certifications: CERTIFICATIONS.map((x) => x.name) },
+    });
+    for (const { name, caption } of CERTIFICATIONS) {
+      expect(html, name).toContain(name);
+      /* The caption may be broken over two lines in the markup. */
+      expect(html.replace(/<br>/g, " "), caption).toContain(caption);
+    }
+  });
+
+  it("says nothing at all when the company claims none", () => {
+    const c = withQuote();
+    const html = buildEmailHtml({ ...c, company: { ...c.company, certifications: [] } });
+    expect(html).not.toContain("A Certified Company");
   });
 
   it("names them in the plain text too", () => {

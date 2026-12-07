@@ -93,8 +93,19 @@ export function reviewInviteHtml(
              style="border:0;max-width:60%;height:auto;" />`
     : `<div style="font-size:22px;line-height:1;letter-spacing:3px;color:#f0a500;">${STARS}</div>`;
 
+  /* THE STRIP GOES WHITE BEHIND THE BADGE.
+     The badge is a flattened PNG on white, and on the strip's usual tint
+     it read as a pale rectangle pasted onto a cream card — the one element
+     whose whole job is to look deliberate.
+
+     White here rather than a transparent badge: the artwork has black
+     words in it, and transparent would put those on near-black in a
+     dark-mode client, which is not a worse box, it is no badge at all.
+     The strip keeps its border, so it is still a panel. */
+  const panel = badge.startsWith("<img") ? "#ffffff" : tint;
+
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-     style="border:1px solid ${rule};border-radius:10px;background:${tint};margin:22px 0 20px;">
+     style="border:1px solid ${rule};border-radius:10px;background:${panel};margin:22px 0 20px;">
   <tr>
     <td style="padding:18px 20px;text-align:center;">
       ${badge}

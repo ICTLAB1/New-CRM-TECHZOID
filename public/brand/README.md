@@ -40,6 +40,43 @@ layout nobody designed, and the company's designer produces this file.
    quantised it is 53 KB and the difference is not visible.
 3. Nothing else to change.
 
+## The quotation letterhead
+
+`header-photo.png`, `logo-dark.png`, `logo-white.png`, `footer-curve.png`
+and everything in `icons/`.
+
+**The photographs and wordmarks were supplied; the words were not.** The
+letterhead was briefly one flat image cropped out of the design, which
+looked right and could not be edited — changing a line meant retouching
+pixels and matching a font. Only the building, the two wordmarks and the
+curve above the footer are pictures now. Every word in it is live text, so
+it can be changed in `emailTemplate.ts`, and it is still there for the many
+readers whose client blocks images.
+
+`logo-white.png` has a genuinely transparent background. It has to: the
+footer band is a gradient, so a logo cropped with its own navy behind it
+shows as a lighter rectangle wherever the gradient has moved on.
+
+`footer-curve.png` is cropped deep enough that the curve has resolved to
+flat navy across its whole width, and that navy is forced to exactly the
+band colour underneath it. Both matter: a shallower crop left the curve
+still white at mid-width where the flat band began, which is a hard
+horizontal line across the middle of the footer.
+
+### icons/
+
+Generic pictograms — a cloud, a shield, a laptop, a tick — drawn by
+`scripts/build-email-icons.mjs` and rasterised, because Word draws no SVG
+and Gmail strips it.
+
+```
+node scripts/build-email-icons.mjs
+```
+
+**No partner or certification mark is in here and none ever may be.** Those
+are supplied by the companies that own them; see the rule at the end of
+this file.
+
 ## google-review.png
 
 The "Leave us a Google review" badge, at the top of the review invitation

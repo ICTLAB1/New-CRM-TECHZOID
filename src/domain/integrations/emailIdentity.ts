@@ -294,5 +294,12 @@ export function emailCompanyFrom(
       ? { src, alt: text(company["signatureImageAlt"]) || SIGNATURE_IMAGE_ALT, width: 600 }
       : null,
     reviewBadge,
+    /* WHERE THE LETTERHEAD'S ARTWORK LIVES. Same rule as the two above:
+       absolute, or nothing at all. The layout renders without its pictures
+       rather than with a page of broken-image icons, which is why every
+       word in it is text. */
+    brandBase: /^https:\/\//i.test(absoluteUrl("/brand", options.origin))
+      ? absoluteUrl("/brand", options.origin)
+      : "",
   };
 }

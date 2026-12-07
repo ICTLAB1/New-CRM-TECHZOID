@@ -454,6 +454,7 @@ export function DocumentActions({
 
       <EmailDialog
         open={emailOpen}
+        companyId={companyId ?? null}
         api={api}
         onClose={() => setEmailOpen(false)}
         defaultTo={toAddress}
@@ -473,6 +474,7 @@ export function DocumentActions({
       {canFollowUp ? (
         <EmailDialog
           open={followUpOpen}
+          companyId={companyId ?? null}
           api={api}
           onClose={() => setFollowUpOpen(false)}
           defaultTo={toAddress}
@@ -587,6 +589,9 @@ interface EmailDialogProps {
   followUp?: FollowUpFacts;
   /** False where the customer already has the file. */
   attachByDefault?: boolean;
+  /** Which company is sending, so the server can attach its profile PDF
+   *  beside the document. Checked there against the sender's memberships. */
+  companyId?: string | null;
   /** Fired after a successful send, so the document can be marked as one. */
   onSent?: () => void;
   /** Present when this send can also arm an automatic sequence. Null when
@@ -606,7 +611,7 @@ interface EmailDialogProps {
 function EmailDialog({
   open, api, defaultTo = "", defaultCc = "", defaultSubject, defaultMessage,
   sender, company, quotation, greeting = null, followUp, attachByDefault = true, armable = null,
-  cannotArm = null, onSent, title, description, getAttachment, onClose,
+  cannotArm = null, onSent, title, description, getAttachment, onClose, companyId = null,
 }: EmailDialogProps) {
   const toast = useToast();
   const [to, setTo] = useState(defaultTo);
@@ -727,6 +732,10 @@ function EmailDialog({
         replyTo: effectiveReply || undefined,
         fromAccountId: fromAccountId || null,
         attachment,
+        /* So the server can put the company profile in beside the
+           document. It decides whether to; this only says which company
+           to look one up for. */
+        companyId: companyId ?? null,
       });
       toast(result.via === "microsoft" && result.from ? "Sent from " + result.from : "Email sent", "good");
 

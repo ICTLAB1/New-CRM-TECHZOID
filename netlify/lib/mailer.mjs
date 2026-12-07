@@ -55,6 +55,7 @@ export const READ_SCOPES = "openid profile offline_access User.Read Mail.ReadWri
  */
 export async function sendMail({
   admin, userId, accountId = null, to, cc = [], subject, message, html = null, replyTo = "", attachment = null,
+  extras = [],
   from = "",
 }) {
   /* A named mailbox wins when one was asked for. `email_accounts` and
@@ -124,12 +125,12 @@ export async function sendMail({
      the opposite of what was asked for and unsendable once it has gone.
      Same rule as a named mailbox above: a constraint, not a preference. */
   if (!from && mailbox?.refresh_token && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET) {
-    return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment });
+    return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
   }
-  return sendViaResend({ to, cc, subject, message, html, replyTo, attachment, from });
+  return sendViaResend({ to, cc, subject, message, html, replyTo, attachment, extras, from });
 }
 
-async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment }) {
+async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras = [] }) {
   const tenant = process.env.MS_TENANT_ID || "common";
   try {
     const tokenResp = await fetch("https://login.microsoftonline.com/" + encodeURIComponent(tenant) + "/oauth2/v2.0/token", {
@@ -176,13 +177,14 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
     if (replyTo && replyTo !== mailbox.ms_email) {
       graphMessage.replyTo = [{ emailAddress: { address: replyTo } }];
     }
-    if (attachment) {
-      graphMessage.attachments = [{
+    const files = [attachment, ...extras].filter((a) => a?.base64 && a?.name);
+    if (files.length) {
+      graphMessage.attachments = files.map((a) => ({
         "@odata.type": "#microsoft.graph.fileAttachment",
-        name: attachment.name,
-        contentType: "application/pdf",
-        contentBytes: attachment.base64,
-      }];
+        name: a.name,
+        contentType: a.mime || "application/pdf",
+        contentBytes: a.base64,
+      }));
     }
 
     const sendResp = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {
@@ -246,7 +248,7 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
   }
 }
 
-async function sendViaResend({ to, cc, subject, message, html, replyTo, attachment, from = "" }) {
+async function sendViaResend({ to, cc, subject, message, html, replyTo, attachment, extras = [], from = "" }) {
   const apiKey = process.env.RESEND_API_KEY;
   /* The caller's address when it asked for one — a renewal reminder the
      company wants sent from no-reply — otherwise the company's own. Both
@@ -277,7 +279,8 @@ async function sendViaResend({ to, cc, subject, message, html, replyTo, attachme
        shared company address, so without it a customer's reply never reaches
        the salesperson who actually quoted them. */
     if (replyTo) payload.reply_to = replyTo;
-    if (attachment) payload.attachments = [{ filename: attachment.name, content: attachment.base64 }];
+    const files = [attachment, ...extras].filter((a) => a?.base64 && a?.name);
+    if (files.length) payload.attachments = files.map((a) => ({ filename: a.name, content: a.base64 }));
 
     const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",

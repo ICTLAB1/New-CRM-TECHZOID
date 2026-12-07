@@ -20,6 +20,14 @@ export interface EmailRequest {
   to: string;
   cc?: string;
   subject: string;
+  /**
+   * Which company this is being sent on behalf of.
+   *
+   * ONLY SO THE SERVER CAN ADD THE COMPANY PROFILE. It is checked there
+   * against the sender's memberships — naming a company here does not
+   * grant anything, and leaving it out costs only the profile.
+   */
+  companyId?: string | null;
   /** The plain-text version. Always sent: some clients prefer it, spam
    *  filters score a message without one worse, and it is what a screen
    *  reader reads. */
@@ -327,6 +335,7 @@ export function netlifyApi(): IntegrationsApi {
         fromAccountId: request.fromAccountId ?? null,
         attachmentBase64: request.attachment?.base64,
         attachmentName: request.attachment?.filename,
+        companyId: request.companyId ?? null,
       });
     },
 

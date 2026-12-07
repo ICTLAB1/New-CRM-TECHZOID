@@ -1,6 +1,7 @@
 import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { checkAttachment, emailList, isEmail, str } from "../lib/validate.mjs";
+import { companyProfileAttachment } from "../lib/companyProfileAttachment.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 
@@ -135,9 +136,23 @@ export async function handler(event) {
     }
   }
 
+  /* ── THE COMPANY PROFILE RIDES WITH THE DOCUMENT ──────────────────
+     Only when there is a document to ride with: this endpoint also sends
+     plain messages and chasers, and a marketing PDF bolted onto a one-line
+     note is not what was asked for. Never fatal — see the module. */
+  const extras = [];
+  if (att.attachment) {
+    const profile = await companyProfileAttachment(admin, {
+      companyId: str(body.companyId, 64),
+      userId: user.id,
+      usedBytes: att.attachment.bytes,
+    });
+    if (profile) extras.push(profile);
+  }
+
   const result = await sendMail({
     admin, userId: user.id, accountId: fromAccountId || null,
-    to, cc, subject, message, html, replyTo, attachment: att.attachment,
+    to, cc, subject, message, html, replyTo, attachment: att.attachment, extras,
   });
 
   if (result.ok) return json(event, 200, { success: true, via: result.via, from: result.from });

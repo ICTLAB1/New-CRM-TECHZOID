@@ -1,0 +1,97 @@
+/**
+ * The company profile PDF, to go out beside a quotation.
+ *
+ * ── WHY THIS IS DECIDED ON THE SERVER ────────────────────────────────
+ *
+ * "Every quotation carries the profile" is a rule, and a rule the browser
+ * opts into is a rule that is off for whoever forgets. The browser already
+ * ships the quotation's own PDF; it does not ship this one. The server
+ * fetches it from `company_profiles` and adds it, so the only way a
+ * quotation goes out without it is if there is none on file.
+ *
+ * It also keeps a two-megabyte marketing PDF off the wire twice — once up
+ * from the browser and once out to the customer — for every send.
+ *
+ * ── THE COMPANY IS CHECKED, NOT TAKEN ON TRUST ───────────────────────
+ *
+ * The browser names the company and a browser can name any company.
+ * Without the membership check, somebody signed in to one business could
+ * attach another business's profile to their own mail. Same check
+ * profile-send.mjs makes, for the same reason.
+ *
+ * ── AND IT NEVER STOPS THE QUOTATION ─────────────────────────────────
+ *
+ * Every failure here returns "no attachment" rather than an error. A
+ * quotation is the message the customer is waiting for; a marketing PDF
+ * that is missing, oversized, or momentarily unreadable must not be what
+ * stops it leaving. The reason is logged, not raised.
+ */
+
+import { checkAttachment } from "./validate.mjs";
+
+/**
+ * How much room the profile may take.
+ *
+ * Microsoft rejects a message whose parts total more than about 4 MB on
+ * this API, and the quotation itself is already on it. 3 MB for the pair
+ * leaves the headers and the HTML body their share — and a profile too
+ * large to send beside a quotation is a profile that needs compressing,
+ * not a quotation that needs to fail.
+ */
+export const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
+
+/**
+ * @param admin      service-role client
+ * @param companyId  the company the quotation belongs to
+ * @param userId     who is sending, for the membership check
+ * @param usedBytes  what the quotation's own attachment already takes
+ * @returns the attachment to add, or null
+ */
+export async function companyProfileAttachment(admin, { companyId, userId, usedBytes = 0 } = {}) {
+  const id = String(companyId ?? "").trim();
+  if (!id || !userId) return null;
+
+  try {
+    const { data: member, error: memberErr } = await admin
+      .from("company_members")
+      .select("user_id")
+      .eq("company_id", id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (memberErr) throw new Error(memberErr.message);
+    if (!member) {
+      console.warn("company profile: not a member of", id, "— nothing attached");
+      return null;
+    }
+
+    const { data: profile, error } = await admin
+      .from("company_profiles")
+      .select("file_name, mime, content")
+      .eq("company_id", id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!profile?.content) return null;
+
+    /* Re-checked here even though the upload checked it: this row can have
+       been written by another route since, or predate a tightened limit. */
+    const att = checkAttachment(profile.content, profile.file_name, MAX_TOTAL_BYTES);
+    if (!att.ok) {
+      console.warn("company profile: not attached —", att.error);
+      return null;
+    }
+
+    if (usedBytes + att.attachment.bytes > MAX_TOTAL_BYTES) {
+      console.warn(
+        "company profile: not attached — the quotation and the profile come to",
+        Math.round((usedBytes + att.attachment.bytes) / 1048576 * 10) / 10,
+        "MB, over the limit",
+      );
+      return null;
+    }
+
+    return { ...att.attachment, mime: profile.mime || "application/pdf" };
+  } catch (err) {
+    console.error("company profile: could not be read —", err?.message ?? err);
+    return null;
+  }
+}
