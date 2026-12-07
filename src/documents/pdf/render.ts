@@ -169,13 +169,23 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     : [];
   /* Baseline of the LAST line, then up. 8mm from the foot of the page for
      one line, exactly as before, so a one-line closing is unchanged. */
-  const footBase = A4.h - 8 - FOOT_BAND_H;
+  /* 8mm of air under the closing line is right when the closing line IS
+     the foot of the page. With the artwork below it that 8mm is a gap
+     between two things that both want to be at the bottom, and it is
+     8mm the partner strip needs to print at full width. */
+  const footBase = A4.h - (BANDED ? 3.4 : 8) - FOOT_BAND_H;
   const footTop = footBase - Math.max(0, footLines.length - 1) * FOOT_LINE;
-  const footRule = footTop - 4;
+  /* No rule above the closing line on the banded design: the artwork's
+     own top edge already draws the line. */
+  const footRule = footTop - (BANDED ? 1.5 : 4);
   /* What content must stay clear of. */
   const footReserve = A4.h - footRule + 2;
 
   let y = M;
+
+  /** Set when the partner bands had to open a page of their own, so the
+   *  terms set below them rather than on a sheet after them. */
+  let stripsOpenedPage = false;
 
   const need = (mm: number): void => {
     if (y + mm > A4.h - footReserve) { pdf.addPage(); y = M; }
@@ -562,7 +572,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const sumW = 78;
     const sumX = M + CW - sumW;
     const leftW = CW - sumW - 7;
-    const rowH = 5.6;
+    const rowH = BANDED ? 5.0 : 5.6;
 
     /* Measure BOTH columns before deciding where the block goes. Sizing the
        break from the summary alone let a fourteen-clause terms column run
@@ -574,7 +584,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       : 0;
 
     const summaryRows = m.money.rows.length + (m.money.advance ? 1 : 0);
-    const wordsH = m.money.amountInWords ? 14 : 0;
+    const wordsH = m.money.amountInWords ? (BANDED ? 11 : 14) : 0;
     const summaryH = 6.4 + summaryRows * rowH + 9 + wordsH + 3;
 
     const usable = A4.h - M - footReserve;
@@ -819,8 +829,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const tp = m.termsPage;
     if (!tp) return;
 
-    pdf.addPage();
-    y = M;
+    /* Not a fresh page when the partner bands have just opened one and
+       are sitting at the top of it: the terms set underneath them. */
+    if (!stripsOpenedPage) {
+      pdf.addPage();
+      y = M;
+    }
+    stripsOpenedPage = false;
 
     pdf.setFont("helvetica", "bold").setFontSize(12.5).setTextColor(...BRAND);
     pdf.text(tp.title, A4.w / 2, y + 6, { align: "center" });
@@ -1400,8 +1415,6 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const bank = m.money.bankBelow ? m.money.bank : null;
     const gap = 5;
     const leftW = bank ? CW * 0.52 : 0;
-    const rightW = bank ? CW - leftW - gap : CW * 0.5;
-    const rightX = M + CW - rightW;
     const stamp = m.signature.stamp;
     /* THE SCAN SQUARE COMES DOWN HERE. The supplied design gives the
        masthead over to artwork, so the square's usual home — the top
@@ -1420,8 +1433,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const scanSize = 21;
     const scanBox = m.scan ? scanSize + SCAN_QUIET * 2 : 0;
     const h = Math.max(bank ? 15 + bank.rows.length * 4.6 : 0, stamp ? 26 : 22, scanBox);
+
     need(h + 5);
     const top = y;
+    const rightW = bank ? CW - leftW - gap : CW * 0.5;
+    const rightX = M + CW - rightW;
 
     if (bank) {
       pdf.setFillColor(...D_TINT_COOL).setDrawColor(...D_LINE).setLineWidth(0.3);
@@ -1475,24 +1491,22 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /** The partner block and the GeM strip, as supplied. */
   function drawStripsBanded(): void {
     const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
-    /* These two are artwork, so they scale cleanly where type would not —
-       and that is worth using. At full width they are 51mm, which on a
-       quotation whose body ends 40mm above the footer means a second page
-       for two pictures, and the terms the customer has to read move from
-       page two to page three. Shrunk to fit the room that is actually
-       left, down to a little over half, they stay legible and the
-       document stays
-       the length it should be. Below that they are a smudge, so they take
-       the next page at full size instead. */
-    /* Against footReserve, not against the band: the closing line and the
-       page number sit ABOVE the footer artwork, and measuring to the
-       artwork's top edge ran the GeM strip straight through them. */
-    const room = A4.h - footReserve - y;
-    const scale = room >= h ? 1 : room >= h * 0.52 ? room / h : 0;
-    if (!scale) { need(h + 2); drawBand(DOC_PARTNERS, y); drawBand(DOC_GEM, y + bandH(DOC_PARTNERS)); y += h + 3; return; }
-    drawBand(DOC_PARTNERS, y, scale);
-    drawBand(DOC_GEM, y + bandH(DOC_PARTNERS) * scale, scale);
-    y += h * scale + 3;
+    /* FULL WIDTH, ALWAYS. An earlier cut shrank these to whatever room
+       was left so the document would not grow a page — and a partner wall
+       set at half size in the middle of the sheet reads as a mistake,
+       which is exactly what it looked like.
+       So they keep their width and take the top of the next page when
+       this one is full. That page is the terms page: drawTermsPage starts
+       below them instead of opening a third sheet, so the terms still
+       begin on page two either way. */
+    if (A4.h - footReserve - y < h + 2) {
+      pdf.addPage();
+      y = M;
+      stripsOpenedPage = true;
+    }
+    drawBand(DOC_PARTNERS, y);
+    drawBand(DOC_GEM, y + bandH(DOC_PARTNERS));
+    y += h + 4;
   }
 
   /* ───────────────────────── compose ───────────────────────── */
@@ -1504,10 +1518,12 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     drawHsnSummary();
     drawNoteBlocks();
     drawBankAndSignBanded();
-    drawStripsBanded();
     /* Only the acceptance annexure is left for drawSignature here: the
-       signature and the seal went out beside the bank card above. */
+       signature and the seal went out beside the bank card above. Before
+       the bands, so it cannot come between them and the terms they are
+       meant to sit directly above. */
     if (m.signature.acceptance) drawSignature();
+    drawStripsBanded();
   } else {
     drawHeaderPlain();
     drawPartiesPlain();
