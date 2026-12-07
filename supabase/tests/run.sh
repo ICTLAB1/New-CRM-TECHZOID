@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run the SQL tests against a throwaway Postgres.
+#
+# The discount floor is a trigger, and what was wrong with it was
+# arithmetic inside that trigger — so it is run, not re-stated in
+# JavaScript and asserted about. This builds only the tables the function
+# under test touches, loads the real migrations, and executes the cases.
+set -euo pipefail
+
+PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}
+DATA=${DATA:-/var/lib/postgresql/sqltest}
+PORT=${PORT:-55432}
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+export PATH="$PGBIN:$PATH"
+command -v initdb >/dev/null || { echo "no postgres at $PGBIN — set PGBIN"; exit 2; }
+
+cleanup() { su postgres -s /bin/bash -c "PATH=$PGBIN:\$PATH pg_ctl -D $DATA stop -m immediate" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+rm -rf "$DATA"; mkdir -p "$DATA"; chown postgres "$DATA"; chmod 700 "$DATA"
+su postgres -s /bin/bash -c "PATH=$PGBIN:\$PATH initdb -D $DATA -U postgres -A trust" >/dev/null
+su postgres -s /bin/bash -c "PATH=$PGBIN:\$PATH pg_ctl -D $DATA -o '-k /tmp -p $PORT -c listen_addresses=' -l $DATA/log start" >/dev/null
+sleep 2
+
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/fixture.sql"
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../075_discount_floor_net.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/discount_floor.sql"

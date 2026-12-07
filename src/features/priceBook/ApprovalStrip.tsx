@@ -3,10 +3,11 @@ import { Button, Chip, Field, Textarea } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { inr } from "../../domain/currency/format";
-import type { LineItem } from "../../domain/tax/types";
+import type { ComputedRow, LineItem } from "../../domain/tax/types";
 import {
   isQuoteExpired,
   linesNeedingApproval,
+  netUnitPrice,
   periodEnd,
   type QuoteLineForApproval,
 } from "../../domain/priceBook/pricing";
@@ -49,6 +50,7 @@ export function ApprovalStrip({
   docNumber,
   pricedFrom,
   items,
+  rows,
   onApplyApproved,
 }: {
   company: string;
@@ -57,6 +59,14 @@ export function ApprovalStrip({
   /** 'YYYY-MM' — which month's list this document was priced from. */
   pricedFrom?: string;
   items: readonly LineItem[];
+  /**
+   * The same lines, totalled. THE FLOOR IS MEASURED AGAINST WHAT IS
+   * ACTUALLY CHARGED, and only the computed row knows that: a line's own
+   * Disc % and its share of any document-wide discount both come off
+   * after the Rate column. Checking the rate let a quotation go out a
+   * quarter below its minimum with the Disc column doing the cutting.
+   */
+  rows: readonly ComputedRow[];
   /** An approved price becomes that line's floor; the editor records it. */
   onApplyApproved: (byLineId: Record<string, number>) => void;
 }) {
@@ -113,16 +123,23 @@ export function ApprovalStrip({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(approvedByLine)]);
 
+  const byId = new Map(rows.map((r) => [String(r.id), r]));
   const short: QuoteLineForApproval[] = items
     .filter((i) => i.priceBookItemId)
-    .map((i) => ({
-      lineId: i.id,
-      sku: String(i.sku ?? minimums.get(String(i.priceBookItemId))?.sku ?? ""),
-      qty: Number(i.qty) || 1,
-      minPrice: minimums.get(String(i.priceBookItemId))?.minPrice ?? null,
-      unitPrice: Number(i.rate) || 0,
-      approvedPrice: approvedByLine[i.id] ?? i.approvedPrice ?? null,
-    }));
+    .map((i) => {
+      const row = byId.get(String(i.id));
+      return {
+        lineId: i.id,
+        sku: String(i.sku ?? minimums.get(String(i.priceBookItemId))?.sku ?? ""),
+        qty: Number(i.qty) || 1,
+        minPrice: minimums.get(String(i.priceBookItemId))?.minPrice ?? null,
+        /* Net of both discounts. Falls back to the rate only when the line
+           has no computed row at all, which is a line that is not on the
+           document being totalled. */
+        unitPrice: row ? netUnitPrice(row) : Number(i.rate) || 0,
+        approvedPrice: approvedByLine[i.id] ?? i.approvedPrice ?? null,
+      };
+    });
   const needed = linesNeedingApproval(short);
 
   const ask = async () => {

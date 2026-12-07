@@ -1,4 +1,5 @@
 import { round2 } from "../money";
+import type { ComputedRow } from "../tax/types";
 
 /**
  * Price book arithmetic: what a salesperson may not go below, and what the
@@ -181,7 +182,18 @@ export interface QuoteLineForApproval {
   qty?: number;
   /** The minimum selling price for this line's item, as the server gave it. */
   minPrice?: number | null;
-  /** What the salesperson typed. */
+  /**
+   * THE PRICE THE CUSTOMER IS ACTUALLY CHARGED, per unit, after this
+   * line's own Disc % and after its share of any document-wide discount.
+   *
+   * It used to be the rate typed in the Rate column, which is the price
+   * BEFORE either discount — so the floor was a floor on a number nobody
+   * pays. A line at the list rate with 25% in the Disc column sailed
+   * through the check and went out a quarter below its minimum, and a
+   * document-wide discount did the same to every line at once. Use
+   * netUnitPrice() to work it out from the computed row rather than
+   * reading `rate`.
+   */
   unitPrice: number;
   /** A price an Admin has already approved for this line, if any. */
   approvedPrice?: number | null;
@@ -211,6 +223,25 @@ export interface ApprovalNeed {
  * reported with previouslyApprovedAt so the Admin can see they are being
  * asked twice.
  */
+/**
+ * What one unit of a line actually costs the customer.
+ *
+ * `gross` is qty x rate; `discAmt` is everything that came off the line —
+ * its own Disc % plus its share of any document-wide discount — so the
+ * difference is what is charged, and dividing by the quantity gives the
+ * unit price the floor has to be measured against.
+ *
+ * THE COMPUTED ROW, NOT THE TYPED FIELDS. The document-wide discount is
+ * apportioned across the lines with clamping and a remainder, and
+ * re-deriving that here would be a second, quieter copy of the arithmetic
+ * that prints on the document.
+ */
+export function netUnitPrice(row: Pick<ComputedRow, "gross" | "discAmt" | "qty">): number {
+  const qty = Number(row.qty);
+  const units = Number.isFinite(qty) && qty > 0 ? qty : 1;
+  return round2(Math.max(0, (Number(row.gross) || 0) - (Number(row.discAmt) || 0)) / units);
+}
+
 export function linesNeedingApproval(lines: readonly QuoteLineForApproval[]): ApprovalNeed[] {
   const out: ApprovalNeed[] = [];
   for (const line of lines) {

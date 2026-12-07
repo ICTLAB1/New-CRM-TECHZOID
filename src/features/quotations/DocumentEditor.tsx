@@ -707,6 +707,7 @@ export function DocumentEditor({
                       docNumber={doc.number}
                       pricedFrom={doc.priceListPeriod}
                       items={doc.items}
+                      rows={totals.rows}
                       onApplyApproved={(byLine) =>
                         setDoc((d) => ({
                           ...d,
