@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { applyPlugin } from "jspdf-autotable";
+import { DOC_FOOTER, DOC_GEM, DOC_MASTHEAD, DOC_PARTNERS, type DocBand } from "../../assets/docBands";
 import type { DocumentModel, LogoSlot, Pair } from "../../domain/documents/model";
 import { STRIP_TITLES } from "../../domain/documents/model";
 import { fitBox } from "../../domain/documents/model";
@@ -93,12 +94,23 @@ const FOOT_GAP = 4;
  * total its own accent colour; two colours on one page read as decoration on a
  * commercial document, so it was taken back out.
  */
-const BRAND = hexToRgb("#16304D");   /* every filled band and heading */
+const BRAND = hexToRgb("#1B3A6E");   /* every filled band and heading — the supplied design's navy */
 const ACCENT = BRAND;                /* the grand total: deliberately the same */
 const INK = hexToRgb("#181818");     /* --ink */
 const MUTED = hexToRgb("#6B6B68");   /* neutral grey, not blue-grey */
 const BORDER = hexToRgb("#DEDEDC");  /* --rule */
 const HEAD_BG = hexToRgb("#F0F3F7"); /* the one tint: summary + table head fill */
+
+/* The design's accents. ORANGE carries the grand total and the left-hand
+   card headers; the two tints separate "who it is billed to" from "where
+   it ships". */
+const D_ORANGE = hexToRgb("#F58220");
+const D_TINT_WARM = hexToRgb("#FDF2E6");
+const D_TINT_COOL = hexToRgb("#EEF4FB");
+const D_LINE = hexToRgb("#DCE3EE");
+
+/** The subtitle under the document's name, from the supplied design. */
+const TITLE_SUB = "For Software Licensing & IT Solutions";
 
 export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   const { model: m, rows } = opts;
@@ -114,6 +126,28 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   const origSplit = pdf.splitTextToSize.bind(pdf);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   pdf.splitTextToSize = ((t: any, w: number, o?: any) => origSplit(pdfSafeText(t), w, o)) as typeof pdf.splitTextToSize;
+
+  /* ── the four fixed bands ────────────────────────────────────────────
+   * The supplied design's masthead, partner block, GeM strip and footer are
+   * artwork, not type: the ISO marks, the twenty partner logos and the two
+   * office addresses are baked into them. That artwork is TECHZOID'S. Any
+   * other company on this CRM would get TechZoid's addresses and TechZoid's
+   * partner list printed on its own quotations, which is worse than a plain
+   * header by a long way — so the bands are used for that company and every
+   * other tenant keeps the typeset header it had.
+   *
+   * If TechZoid moves office or changes its certifications, the bands have
+   * to be re-cut; Settings cannot reach inside a PNG. That trade is recorded
+   * in src/assets/docBands.ts as well, where the artwork lives. */
+  const BANDED = /^\s*techzoid\b/i.test(m.header.companyName);
+  const bandH = (b: DocBand): number => (b.h / b.w) * A4.w;
+  const drawBand = (b: DocBand, yy: number, scale = 1): void => {
+    const w = A4.w * scale;
+    pdf.addImage(b.src, "PNG", (A4.w - w) / 2, yy, w, bandH(b) * scale, undefined, "FAST");
+  };
+  /* The footer is artwork now, so the closing line and the page number sit
+     above it rather than at the foot of the sheet. */
+  const FOOT_BAND_H = BANDED ? bandH(DOC_FOOTER) : 0;
 
   /* ── the footer band, measured before anything is laid out ──────────
      The closing line is a legal disclaimer of no fixed length, and the page
@@ -135,7 +169,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     : [];
   /* Baseline of the LAST line, then up. 8mm from the foot of the page for
      one line, exactly as before, so a one-line closing is unchanged. */
-  const footBase = A4.h - 8;
+  const footBase = A4.h - 8 - FOOT_BAND_H;
   const footTop = footBase - Math.max(0, footLines.length - 1) * FOOT_LINE;
   const footRule = footTop - 4;
   /* What content must stay clear of. */
@@ -168,7 +202,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   };
 
   /* ─────────────────────────── header ─────────────────────────── */
-  function drawHeader(): void {
+  function drawHeaderPlain(): void {
     const top = y;
     const rightW = 74;
     const rightX = M + CW - rightW;
@@ -312,7 +346,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   }
 
   /* ──────────────── details + bill to + ship to ──────────────── */
-  function drawParties(): void {
+  function drawPartiesPlain(): void {
     /* One column for the details, then one per party — two on a quotation
        (Bill To, Ship To), three on a purchase order (Supplier, Bill To,
        Ship To). Sized from the count rather than fixed at three, so adding
@@ -579,7 +613,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     if (m.money.advance) line(m.money.advance.label, m.money.advance.value, true);
 
     /* The one place colour appears. */
-    pdf.setFillColor(...ACCENT);
+    pdf.setFillColor(...(BANDED ? D_ORANGE : ACCENT));
     pdf.rect(sumX, sy, sumW, 9, "F");
     pdf.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(255, 255, 255);
     pdf.text(m.money.grandLabel.toUpperCase(), sumX + 3, sy + 5.9);
@@ -1213,17 +1247,279 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     y = top + stripH + 3;
   }
 
+  /* ════════════════ the supplied design, page one ════════════════ */
+
+  /** Masthead artwork, the document's name, and the reference card. */
+  function drawHeaderBanded(): void {
+    drawBand(DOC_MASTHEAD, 0);
+    const top = bandH(DOC_MASTHEAD) + 4;
+
+    /* The number, the two dates and the revision — the four the design
+       puts in the card. Taken from the model's own labels so a proforma
+       says "Proforma No." and a purchase order "PO No.", rather than a
+       word hardcoded from one company's quotation. */
+    const revision = m.header.meta.find(([k]) => /revision/i.test(k));
+    const cells: Pair[] = [
+      [m.details[0]?.[0] ?? "No.", m.number],
+      ...m.details.slice(1, 3),
+      ...(revision ? [revision] : []),
+    ];
+    const cardW = Math.min(118, cells.length * 29);
+    const cardX = M + CW - cardW;
+    const cardH = 17;
+
+    /* THE TITLE IS FITTED TO WHAT THE CARD LEAVES. At a fixed 25pt
+       "PROFORMA INVOICE" ran straight under the card and the document
+       announced itself as "PROFORMA INV". */
+    pdf.setFont("helvetica", "bold").setTextColor(...BRAND);
+    pdf.setFontSize(fitFont(m.title.toUpperCase(), cardX - M - 5, 25, "line", 11));
+    pdf.text(m.title.toUpperCase(), M, top + 9);
+    pdf.setFont("helvetica", "normal").setTextColor(...MUTED);
+    pdf.setFontSize(fitFont(TITLE_SUB, cardX - M - 5, 8.4, "line", 6));
+    pdf.text(TITLE_SUB, M, top + 15);
+    pdf.setFillColor(255, 255, 255).setDrawColor(...D_ORANGE).setLineWidth(0.5);
+    pdf.roundedRect(cardX, top, cardW, cardH, 2.4, 2.4, "FD");
+    const cellW = cardW / cells.length;
+    cells.forEach(([k, v], i) => {
+      const cx = cardX + i * cellW;
+      if (i > 0) {
+        pdf.setDrawColor(...D_LINE).setLineWidth(0.2);
+        pdf.line(cx, top + 3.2, cx, top + cardH - 3.2);
+      }
+      pdf.setFont("helvetica", "bold").setFontSize(6.8).setTextColor(...MUTED);
+      pdf.text(String(k).toUpperCase(), cx + cellW / 2, top + 6.6, { align: "center" });
+      const value = String(v ?? "—");
+      pdf.setFont("helvetica", "bold").setTextColor(...INK);
+      pdf.setFontSize(fitFont(value, cellW - 4, 8.4, "line", 5.4));
+      pdf.text(value, cx + cellW / 2, top + 12.6, { align: "center" });
+    });
+
+    y = top + cardH + 4;
+  }
+
+  /** Bill To / Ship To as the design's two tinted cards. */
+  function drawPartiesBanded(): void {
+    const n = m.parties.length;
+    const gap = 5;
+    const colW = (CW - gap * (n - 1)) / n;
+    const top = y;
+
+    /* Measured first, drawn second: every card is as tall as the tallest,
+       and the header strip has to be painted before the text that sits on
+       it. A card sized from its own content left a quotation whose ship-to
+       is one line shorter looking like a mistake. */
+    const measure = (party: typeof m.parties[number]): number => {
+      let py = 14;
+      pdf.setFont("helvetica", "bold").setFontSize(9);
+      py += (pdf.splitTextToSize(party.name, colW - 9) as string[]).length * 4;
+      pdf.setFont("helvetica", "normal").setFontSize(7.4);
+      for (const line of party.lines) {
+        py += (pdf.splitTextToSize(line, colW - 9) as string[]).length * 3.2;
+      }
+      return py + 2 + party.rows.filter(([, v]) => v).length * 4.1 + 1.5;
+    };
+    const cardH = Math.max(...m.parties.map(measure), 34);
+    need(cardH + 5);
+
+    m.parties.forEach((party, i) => {
+      const x = M + i * (colW + gap);
+      const warm = i === 0;
+      const tint = warm ? D_TINT_WARM : D_TINT_COOL;
+      const edge = warm ? D_ORANGE : BRAND;
+
+      pdf.setFillColor(255, 255, 255).setDrawColor(...D_LINE).setLineWidth(0.3);
+      pdf.roundedRect(x, top, colW, cardH, 2.4, 2.4, "FD");
+      /* Header strip: rounded at the top, square where it meets the body. */
+      pdf.setFillColor(...tint);
+      pdf.roundedRect(x + 0.2, top + 0.2, colW - 0.4, 9, 2.2, 2.2, "F");
+      pdf.rect(x + 0.2, top + 6, colW - 0.4, 3.2, "F");
+      /* The coloured spine that tells the two cards apart at a glance. */
+      pdf.setFillColor(...edge);
+      pdf.rect(x + 0.2, top + 0.2, 1.4, cardH - 0.4, "F");
+
+      pdf.setFont("helvetica", "bold").setFontSize(8.6).setTextColor(...BRAND);
+      pdf.text(party.heading, x + 6, top + 6.4);
+
+      let py = top + 14;
+      pdf.setFont("helvetica", "bold").setFontSize(9).setTextColor(...INK);
+      const nameLines = pdf.splitTextToSize(party.name, colW - 9) as string[];
+      pdf.text(nameLines, x + 5, py);
+      py += nameLines.length * 4;
+
+      pdf.setFont("helvetica", "normal").setFontSize(7.4).setTextColor(...MUTED);
+      for (const line of party.lines) {
+        const wrapped = pdf.splitTextToSize(line, colW - 9) as string[];
+        pdf.text(wrapped, x + 5, py);
+        py += wrapped.length * 3.2;
+      }
+      py += 2;
+      for (const [k, v] of party.rows) {
+        if (!v) continue;
+        pdf.setFont("helvetica", "normal").setFontSize(7.2).setTextColor(...MUTED);
+        pdf.text(String(k), x + 5, py);
+        pdf.text(":", x + colW * 0.37, py);
+        pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...INK);
+        const val = String(v);
+        pdf.setFontSize(fitFont(val, colW - colW * 0.37 - 7, 7.2, "line", 5));
+        pdf.text(val, x + colW * 0.37 + 3, py);
+        py += 4.1;
+      }
+    });
+
+    y = top + cardH + 3;
+
+    /* Everything the reference card could not hold — the customer id, the
+       sales executive, the enquiry reference, and the reference strip the
+       design has no room for (customer PO, payment and delivery terms).
+       The design shows none of it; dropping it would quietly lose data the
+       model built, and the payment and delivery terms are contractual. So
+       it sets as one quiet rule of small type instead of two boxes that
+       between them cost 24mm — which is the difference between the terms
+       landing on page two and landing on page three. */
+    const rest: Pair[] = [
+      ...m.details.slice(3),
+      ...m.references.map((c) => [c.label, c.value] as Pair),
+    ].filter(([, v]) => v && v !== "—")
+      /* The model offers the enquiry reference in both lists, so without
+         this the line read "Enquiry Reference: ENQ-1 | Enquiry Reference:
+         ENQ-1". Keyed on the value, not the label: the two lists spell the
+         same field differently. */
+      .filter(([, v], i, all) => all.findIndex(([, w]) => w === v) === i);
+    if (rest.length) {
+      pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+      const text = rest.map(([k, v]) => `${k}: ${v}`).join("     |     ");
+      const lines = pdf.splitTextToSize(text, CW) as string[];
+      pdf.text(lines, M, y + 3);
+      y += 1 + lines.length * 3.2;
+    }
+    y += 2;
+  }
+
+  /** Bank card and the signature-and-stamp card, side by side. */
+  function drawBankAndSignBanded(): void {
+    const bank = m.money.bankBelow ? m.money.bank : null;
+    const gap = 5;
+    const leftW = bank ? CW * 0.52 : 0;
+    const rightW = bank ? CW - leftW - gap : CW * 0.5;
+    const rightX = M + CW - rightW;
+    const stamp = m.signature.stamp;
+    /* THE SCAN SQUARE COMES DOWN HERE. The supplied design gives the
+       masthead over to artwork, so the square's usual home — the top
+       right, beside the number — no longer exists, and a document that
+       silently stopped carrying it would be the CRM dropping a feature
+       to suit a picture.
+       This row is where it costs nothing. Beside a quotation's signature
+       card the left half of the row is empty; on a proforma, whose bank
+       details sit here, the card's own rows leave a column clear on the
+       right.
+       21mm here rather than the header's 24: at 24 the square was the one
+       thing making this row taller than the stamp beside it, and those
+       two millimetres were the difference between the partner bands
+       fitting on page one and the terms starting on page three. A 21mm
+       QR reads off a phone at arm's length. */
+    const scanSize = 21;
+    const scanBox = m.scan ? scanSize + SCAN_QUIET * 2 : 0;
+    const h = Math.max(bank ? 15 + bank.rows.length * 4.6 : 0, stamp ? 26 : 22, scanBox);
+    need(h + 5);
+    const top = y;
+
+    if (bank) {
+      pdf.setFillColor(...D_TINT_COOL).setDrawColor(...D_LINE).setLineWidth(0.3);
+      pdf.roundedRect(M, top, leftW, h, 2.4, 2.4, "FD");
+      pdf.setFillColor(...BRAND);
+      pdf.roundedRect(M + 0.2, top + 0.2, leftW - 0.4, 9, 2.2, 2.2, "F");
+      pdf.rect(M + 0.2, top + 6, leftW - 0.4, 3.2, "F");
+      pdf.setFont("helvetica", "bold").setFontSize(8.6).setTextColor(255, 255, 255);
+      pdf.text(bank.heading, M + 5, top + 6.4);
+      let by = top + 14.5;
+      for (const [k, v] of bank.rows) {
+        if (!v) continue;
+        pdf.setFont("helvetica", "normal").setFontSize(7.2).setTextColor(...MUTED);
+        pdf.text(String(k), M + 5, by);
+        pdf.text(":", M + leftW * 0.36, by);
+        pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...INK);
+        const val = String(v);
+        pdf.setFontSize(fitFont(val, leftW - leftW * 0.36 - 8 - scanBox, 7.2, "line", 5));
+        pdf.text(val, M + leftW * 0.36 + 3, by);
+        by += 4.6;
+      }
+    }
+
+    pdf.setFillColor(255, 255, 255).setDrawColor(...D_LINE).setLineWidth(0.3);
+    pdf.roundedRect(rightX, top, rightW, h, 2.4, 2.4, "FD");
+    pdf.setFont("helvetica", "bold").setFontSize(8.2).setTextColor(...INK);
+    pdf.text(pdf.splitTextToSize(m.signature.forLine, rightW * 0.52) as string[], rightX + 5, top + 6);
+    if (stamp) {
+      const box = fitBox(stamp, Math.min(27, rightW * 0.38), h - 7);
+      pdf.addImage(stamp.src, "PNG", rightX + rightW - box.w - 5, top + 3.5, box.w, box.h, undefined, "FAST");
+    }
+    const lineY = top + h - 9;
+    rule(lineY, rightX + 5, rightX + rightW * 0.56, BORDER, 0.3);
+    pdf.setFont("helvetica", "bold").setFontSize(7.4).setTextColor(...INK);
+    pdf.text(m.signature.signatoryName || "Authorised Signatory", rightX + 5, lineY + 4.4);
+    if (m.signature.signatoryName && m.signature.signatoryDesignation) {
+      pdf.setFont("helvetica", "normal").setFontSize(6.4).setTextColor(...MUTED);
+      pdf.text(m.signature.signatoryDesignation, rightX + 5, lineY + 7.6);
+    }
+
+    /* After the cards, not before: the bank card is a filled rounded
+       rectangle and it painted straight over the square. */
+    if (m.scan) {
+      const sx = bank ? M + leftW - scanBox - 4 : M + 2;
+      paintScanSquare(m.scan.payload, sx, top + (h - scanBox) / 2, scanSize);
+    }
+
+    y = top + h + 3;
+  }
+
+  /** The partner block and the GeM strip, as supplied. */
+  function drawStripsBanded(): void {
+    const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
+    /* These two are artwork, so they scale cleanly where type would not —
+       and that is worth using. At full width they are 51mm, which on a
+       quotation whose body ends 40mm above the footer means a second page
+       for two pictures, and the terms the customer has to read move from
+       page two to page three. Shrunk to fit the room that is actually
+       left, down to a little over half, they stay legible and the
+       document stays
+       the length it should be. Below that they are a smudge, so they take
+       the next page at full size instead. */
+    /* Against footReserve, not against the band: the closing line and the
+       page number sit ABOVE the footer artwork, and measuring to the
+       artwork's top edge ran the GeM strip straight through them. */
+    const room = A4.h - footReserve - y;
+    const scale = room >= h ? 1 : room >= h * 0.52 ? room / h : 0;
+    if (!scale) { need(h + 2); drawBand(DOC_PARTNERS, y); drawBand(DOC_GEM, y + bandH(DOC_PARTNERS)); y += h + 3; return; }
+    drawBand(DOC_PARTNERS, y, scale);
+    drawBand(DOC_GEM, y + bandH(DOC_PARTNERS) * scale, scale);
+    y += h * scale + 3;
+  }
+
   /* ───────────────────────── compose ───────────────────────── */
-  drawHeader();
-  drawParties();
-  drawReferences();
-  drawItems();
-  drawMoneyBlock();
-  drawHsnSummary();
-  drawBankDetails();
-  drawNoteBlocks();
-  drawStrips();
-  drawSignature();
+  if (BANDED) {
+    drawHeaderBanded();
+    drawPartiesBanded();
+    drawItems();
+    drawMoneyBlock();
+    drawHsnSummary();
+    drawNoteBlocks();
+    drawBankAndSignBanded();
+    drawStripsBanded();
+    /* Only the acceptance annexure is left for drawSignature here: the
+       signature and the seal went out beside the bank card above. */
+    if (m.signature.acceptance) drawSignature();
+  } else {
+    drawHeaderPlain();
+    drawPartiesPlain();
+    drawReferences();
+    drawItems();
+    drawMoneyBlock();
+    drawHsnSummary();
+    drawBankDetails();
+    drawNoteBlocks();
+    drawStrips();
+    drawSignature();
+  }
   /* Under the signature, where there is room on every kind of document.
      Above it would mean finding a gap that the acceptance box, the bank
      details or a long address might already have taken. */
@@ -1238,7 +1534,8 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   const closingCx = M + closingW / 2;
   for (let i = 1; i <= pages; i++) {
     pdf.setPage(i);
-    rule(footRule);
+    if (BANDED) drawBand(DOC_FOOTER, A4.h - FOOT_BAND_H);
+    else rule(footRule);
     pdf.setFont("helvetica", "normal").setFontSize(FOOT_SIZE).setTextColor(...MUTED);
     footLines.forEach((line, li) => {
       pdf.text(line, closingCx, footTop + li * FOOT_LINE, { align: "center" });

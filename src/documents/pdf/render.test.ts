@@ -347,18 +347,37 @@ describe("the scan code on the page", () => {
     expect(modulesFromPdf(bytes, want.length)).toEqual(want);
   });
 
-  it("is in the top right, beside the number it carries", () => {
-    /* Where somebody looks first, and where a phone can reach it without
-       turning the page over. Pinned because a layout change could move
-       it back to the foot of the page without anything else noticing.
-       PDF coordinates run up from the bottom-left, so the top right is a
-       large y and a large x. */
-    const { model, rows } = modelFor("quotation");
-    const bytes = new Uint8Array(renderDocumentPdf({ model, rows }).output("arraybuffer"));
-    const cells = moduleRects(bytes, scanMatrix(model.scan!.payload).length);
+  it("is in the signature row on the banded design, and the top right without it", () => {
+    /* WHERE IT IS DEPENDS ON WHICH HEAD THE DOCUMENT HAS, and both are
+       pinned because a layout change could drop the square altogether —
+       or put it back at the foot of the page — without anything else
+       noticing. It very nearly did: the supplied artwork gives the top
+       right of the masthead to a photograph, and the first cut of that
+       header simply stopped drawing the square.
+       On the banded head it moves down to the signature row, which is
+       the one band on that page with room to spare. On the typeset head
+       every other company still gets, it stays beside the number.
+       PDF coordinates run up from the bottom-left: a large y is the top
+       of the sheet. */
     const A4_W = 595.28, A4_H = 841.89;
-    expect(Math.max(...cells.map((r) => r.y))).toBeGreaterThan(A4_H * 0.85);
-    expect(Math.min(...cells.map((r) => r.x))).toBeGreaterThan(A4_W * 0.4);
+
+    const banded = modelFor("quotation");
+    const bandedCells = moduleRects(
+      new Uint8Array(renderDocumentPdf(banded).output("arraybuffer")),
+      scanMatrix(banded.model.scan!.payload).length,
+    );
+    /* Below the middle of the page and above the partner bands. */
+    expect(Math.max(...bandedCells.map((r) => r.y))).toBeLessThan(A4_H * 0.5);
+    expect(Math.min(...bandedCells.map((r) => r.y))).toBeGreaterThan(A4_H * 0.15);
+
+    const plain = modelFor("quotation");
+    plain.model.header.companyName = "Northwind Trading LLP";
+    const plainCells = moduleRects(
+      new Uint8Array(renderDocumentPdf(plain).output("arraybuffer")),
+      scanMatrix(plain.model.scan!.payload).length,
+    );
+    expect(Math.max(...plainCells.map((r) => r.y))).toBeGreaterThan(A4_H * 0.85);
+    expect(Math.min(...plainCells.map((r) => r.x))).toBeGreaterThan(A4_W * 0.4);
   });
 
   it("prints the number too, for anyone without a camera", () => {
