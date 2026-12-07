@@ -199,16 +199,26 @@ describe("the signature", () => {
     expect(html).toContain("+91 97114 92098");
   });
 
-  it("DOES NOT PRINT A JOB TITLE — see EmailSender", () => {
-    /* Off at the company's request. The field is gone from EmailSender
-       rather than ignored, so this is really a test that nothing has
-       quietly put a title back: a designation reaching the signature
-       through some other route would show up here. */
-    const html = signatureHtml({ ...SENDER, name: "Abhinav Jain" }, COMPANY);
+  it("PRINTS THE JOB TITLE IT IS GIVEN, AND NO OTHER", () => {
+    /* This used to assert the opposite: titles were off at the company's
+       request, the field was deleted from EmailSender, and the test stood
+       guard against one creeping back through some other route. They are
+       on again, also at the company's request — so what is guarded now is
+       the half that never changed. The title comes from the sender's own
+       profile and from nowhere else; `settings.signatoryDesignation` names
+       whoever signs on behalf of the company, and borrowing it here put
+       one job title under everybody's signature. */
+    expect(signatureHtml({ ...SENDER, designation: "Sales Manager" }, COMPANY))
+      .toContain("Sales Manager");
+
+    /* A sender with no title of their own gets none — not the company's
+       signatory, whose title is in settings and names a different person. */
+    const untitled = { name: "Abhinav Jain", email: SENDER.email, phone: SENDER.phone };
+    const borrowed = signatureHtml(untitled, COMPANY);
     for (const title of ["Managing Director", "Director", "Sales Manager"]) {
-      expect(html).not.toContain(title);
+      expect(borrowed, title).not.toContain(title);
     }
-    expect(buildEmailText(content())).not.toContain("Managing Director");
+    expect(buildEmailText({ ...content(), sender: untitled })).not.toContain("Managing Director");
   });
 
   it("links the email and phone so they are tappable on a phone", () => {
@@ -550,6 +560,53 @@ describe("the greeting", () => {
     expect(html).not.toContain("Dear Customer");
     expect(html).not.toContain("Sir/Madam");
     expect(html).not.toContain("Hi there");
+  });
+});
+
+describe("the sender's job title", () => {
+  /* ── OFF, THEN ON AGAIN ───────────────────────────────────────────
+     It printed, was taken out at the company's request, and is back at
+     the company's request. Tested rather than assumed because the field
+     was deleted outright while it was off, so "it does nothing" was once
+     the correct behaviour and is now a regression. */
+  const withTitle = (over = {}) => {
+    const c = withQuote();
+    return { ...c, sender: { ...c.sender, designation: "Business Development Manager" }, ...over };
+  };
+
+  it("PRINTS UNDER THE NAME ON A DOCUMENT", () => {
+    const html = buildEmailHtml(withTitle());
+    expect(html).toContain("Business Development Manager");
+    expect(html.indexOf(SENDER.name)).toBeLessThan(html.indexOf("Business Development Manager"));
+  });
+
+  it("prints on mail that is not a document too", () => {
+    const html = buildEmailHtml({ ...content(), sender: { ...SENDER, designation: "Account Manager" } });
+    expect(html).toContain("Account Manager");
+  });
+
+  it("IS IN THE PLAIN TEXT AS WELL", () => {
+    /* The text part is a real alternative, not a stripped copy. */
+    expect(buildEmailText(withTitle())).toContain("Business Development Manager");
+  });
+
+  it("SAYS NOTHING WHEN THE PROFILE HAS NONE", () => {
+    /* Blank rather than borrowed from settings.signatoryDesignation,
+       which names whoever signs on behalf of the company — using that
+       here put one job title under everybody's signature. */
+    const c = withQuote();
+    const html = buildEmailHtml({
+      ...c,
+      sender: { name: c.sender.name, email: c.sender.email },
+    });
+    expect(html).not.toContain("Managing Director");
+    expect(html).not.toContain("<br>undefined");
+    expect(html).not.toContain("undefined<br>");
+  });
+
+  it("escapes it, like every other thing a person typed", () => {
+    const html = buildEmailHtml(withTitle({ sender: { ...SENDER, designation: '<script>x</script>' } }));
+    expect(html).not.toContain("<script>x");
   });
 });
 

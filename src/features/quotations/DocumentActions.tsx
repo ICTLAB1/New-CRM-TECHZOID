@@ -187,6 +187,7 @@ export function DocumentActions({
        here put the same title under everybody's signature. Left blank rather
        than borrowed when a profile has none: a wrong job title on a customer
        email is worse than no job title. */
+    designation: currentUser?.designation || "",
     email: currentUser?.email || "",
     phone: String(company["phone"] ?? ""),
   };
