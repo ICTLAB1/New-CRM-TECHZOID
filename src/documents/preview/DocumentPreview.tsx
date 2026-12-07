@@ -419,6 +419,11 @@ export function DocumentPreview({ model: m, rows, brandLogos = {}, scale = 1 }: 
           ) : <div />}
           <div className="doc-for-company">
             <div className="doc-for-line">{m.signature.forLine}</div>
+            {/* IN THE BAND, OVER THE RULE. A seal that floats clear of the
+                signature looks pasted on; a real one is pressed over it. */}
+            {m.signature.stamp ? (
+              <img className="doc-stamp" src={m.signature.stamp.src} alt="" />
+            ) : null}
             <div className="doc-sig-line" />
             <div className="doc-sig-name">{m.signature.signatoryName || "Authorised Signatory"}</div>
             {m.signature.signatoryName && m.signature.signatoryDesignation ? (
@@ -455,7 +460,15 @@ export function DocumentPreview({ model: m, rows, brandLogos = {}, scale = 1 }: 
                   <div className="doc-accept-col" key={party + i}>
                     <div className="doc-accept-for">For and on behalf of</div>
                     <div className="doc-accept-party">{party}</div>
-                    <div className="doc-accept-sign" />
+                    {/* OURS IS ALREADY STAMPED, theirs is not: this sheet
+                        goes to the customer to sign and return, and the
+                        "Company Seal" label under their column is asking
+                        for their seal, not ours. */}
+                    <div className="doc-accept-sign">
+                      {i === 1 && m.signature.stamp
+                        ? <img className="doc-stamp doc-stamp-accept" src={m.signature.stamp.src} alt="" />
+                        : null}
+                    </div>
                     <div className="doc-accept-role">Authorised Signatory</div>
                     {m.termsPage!.acceptance.fields.map((f) => (
                       <div className="doc-accept-field" key={f}><span>{f}:</span><i /></div>

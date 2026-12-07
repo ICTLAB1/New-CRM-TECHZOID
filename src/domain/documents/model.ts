@@ -9,6 +9,7 @@ import { SCAN_CAPTION, scanPayload } from "./scanCode";
 import { buildItemColumns, type ItemColumn } from "./columns";
 import { isOn, type DocTemplate, type SectionKey } from "./template";
 import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
+import { COMPANY_STAMP } from "../../assets/companyStamp";
 
 export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
 
@@ -228,6 +229,11 @@ export interface DocumentModel {
     forLine: string;
     signatoryName: string;
     signatoryDesignation: string;
+    /** The company's round stamp, over the signature band. On the model
+     *  rather than passed to each renderer, for the reason the logo is:
+     *  the preview and the PDF disagreeing about the company's own seal is
+     *  not a thing anybody should have to notice. */
+    stamp: { src: string; w: number; h: number } | null;
     acceptance: { heading: string; fields: string[]; sealLabel: string } | null;
     weAccept: { label: string; methods: string[] } | null;
   };
@@ -760,6 +766,13 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     forLine: (L.forCompanyPrefix || "For") + " " + (c.name || "TechZoid Technologies Private Limited"),
     signatoryName: s.signatoryName || "",
     signatoryDesignation: s.signatoryDesignation || "",
+    /* An uploaded stamp wins; otherwise the company's own, which ships
+       with the app. Only ever a complete one: without its natural size a
+       square seal is drawn as an oval, so a half-configured upload falls
+       back rather than printing wrong. */
+    stamp: c.stamp && c.stampW && c.stampH
+      ? { src: String(c.stamp), w: Number(c.stampW), h: Number(c.stampH) }
+      : COMPANY_STAMP,
     acceptance: showAcceptance
       ? isPurchaseOrder
         ? {

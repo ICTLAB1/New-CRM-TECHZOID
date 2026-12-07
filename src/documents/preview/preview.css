@@ -197,6 +197,13 @@
 .doc-for-company { text-align: right; }
 .doc-for-line { font-size: 2.7mm; font-weight: 700; color: #16304D; }
 .doc-sig-line { margin: 8mm 0 1.5mm auto; width: 55mm; border-bottom: 0.2mm solid #181818; }
+/* ── the company stamp ──
+   Pulled down into the band with a negative margin so it overprints the
+   signature rule, as a seal pressed onto a signed page does. `pointer-events`
+   off because it sits over a rule somebody may be trying to read. */
+.doc-stamp { display: block; width: 24mm; height: auto; margin: 1mm 8mm -6mm auto; pointer-events: none; }
+.doc-accept-sign { position: relative; }
+.doc-stamp-accept { position: absolute; right: 0; bottom: -2mm; width: 22mm; margin: 0; }
 .doc-sig-name { font-size: 2.5mm; font-weight: 700; color: #181818; }
 .doc-sig-designation { font-size: 2.2mm; color: #6B6B68; }
 

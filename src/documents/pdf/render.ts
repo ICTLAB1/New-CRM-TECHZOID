@@ -889,6 +889,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       pdf.text(pdf.splitTextToSize(col.party, colW) as string[], col.x, cy);
       /* Room to sign: a band above the rule, not a rule under the name. */
       cy += 18;
+      /* OURS IS ALREADY STAMPED. This sheet goes to the customer to sign
+         and return, so their column is left clear for their own seal —
+         that is what the "Company Seal" label beneath it is asking for. */
+      if (!col.seal && m.signature.stamp) {
+        const box = fitBox(m.signature.stamp, 22, 22);
+        pdf.addImage(m.signature.stamp.src, "PNG", col.x + colW - box.w, cy - 20, box.w, box.h, undefined, "FAST");
+      }
       rule(cy, col.x, col.x + colW, INK, 0.3);
       cy += 4;
       pdf.setFont("helvetica", "normal").setFontSize(6.6).setTextColor(...MUTED);
@@ -1016,7 +1023,12 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        too), and at a fixed height the last field's rule ran through the
        "Company Seal" label. */
     const fieldCount = m.signature.acceptance?.fields.length ?? 0;
-    const boxH = m.signature.acceptance ? 8 + fieldCount * 7 + 5 : 26;
+    /* ROOM FOR THE STAMP, when there is one. The band between "For
+       {company}" and the signatory's rule is about 12mm at the default
+       height — a 26mm seal dropped into that would print over the rule,
+       the name and whatever follows the block. */
+    const stamp = m.signature.stamp;
+    const boxH = Math.max(m.signature.acceptance ? 8 + fieldCount * 7 + 5 : 26, stamp ? 40 : 0);
     need(boxH);
     const top = y;
 
@@ -1042,7 +1054,19 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     pdf.setFont("helvetica", "bold").setFontSize(7.6).setTextColor(...BRAND);
     pdf.text(m.signature.forLine, M + CW, top + 5, { align: "right" });
 
+    /* THE STAMP GOES ON BEFORE THE RULE AND THE NAME, so those stay
+       legible where it overlaps them — which it should: a seal that floats
+       clear of the signature looks pasted on, and a real one is pressed
+       over it. Kept left of the signatory's name, and clear of the
+       acceptance box, which ends at 55% of the column. */
     const lineY = top + boxH - 8;
+    if (stamp) {
+      /* BELOW the "For {company}" line, which is drawn at top + 5 — the
+         first attempt started at top + 2 and printed the seal straight
+         through the company's own name. */
+      const box = fitBox(stamp, 24, 24);
+      pdf.addImage(stamp.src, "PNG", M + CW - 62, top + 9, box.w, box.h, undefined, "FAST");
+    }
     rule(lineY, M + CW - 62, M + CW);
     pdf.setFont("helvetica", "bold").setFontSize(7).setTextColor(...INK);
     pdf.text(m.signature.signatoryName || "Authorised Signatory", M + CW, lineY + 4, { align: "right" });

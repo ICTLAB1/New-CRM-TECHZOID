@@ -40,6 +40,22 @@ layout nobody designed, and the company's designer produces this file.
    quantised it is 53 KB and the difference is not visible.
 3. Nothing else to change.
 
+## company-stamp.png
+
+The company's round seal, over the signature band of every document that
+carries one — and on our column of the acceptance annexure, never on the
+customer's, whose "Company Seal" label is asking for theirs.
+
+Supplied artwork. Its white ground was made transparent so it overprints
+the signature rule as a real seal does, and it was quantised from 230 KB to
+30 KB because it rides on every signed page.
+
+**The copy the app actually draws is `src/assets/companyStamp.ts`**, as a
+data URI with its pixel size. jsPDF builds the PDF in the browser and
+cannot take a URL — it needs the bytes — and without the natural size a
+square seal is drawn as an oval. This file is the source the bundled one is
+made from. A company that uploads its own stamp in Settings overrides both.
+
 ## The quotation letterhead
 
 `header-photo.png`, `logo-dark.png`, `logo-white.png`, `footer-curve.png`
