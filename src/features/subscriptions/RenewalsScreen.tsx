@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Input, StatTile, SummaryBar, Tabs } from "../../components/primitives";
-import { Modal } from "../../components/Modal";
+import { Confirm, Modal } from "../../components/Modal";
 import { Field, Select } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import {
@@ -57,6 +57,11 @@ export function RenewalsScreen({
   const [waSub, setWaSub] = useState<Subscription | null>(null);
   /* The subscription a renewal reminder is being emailed about. */
   const [emailSub, setEmailSub] = useState<Subscription | null>(null);
+  /* The subscription about to be marked Lost, held while the confirmation
+     is up. Confirmed rather than one-click because the consequence is
+     silence: nothing visibly happens, and three reminders that would have
+     gone out simply never do. */
+  const [stopping, setStopping] = useState<Subscription | null>(null);
 
   const windows = [7, 30, 90] as const;
 
@@ -87,6 +92,24 @@ export function RenewalsScreen({
     onChange(exists ? subscriptions.map((s) => (s.id === sub.id ? sub : s)) : [sub, ...subscriptions]);
     setEditing(null);
     toast("Subscription saved.", "good");
+  };
+
+  /**
+   * Move one subscription's renewal stage without opening the editor.
+   *
+   * "Lost" IS THE SWITCH THAT STOPS THE REMINDERS. It always has been —
+   * `chasable()` in netlify/lib/renewalSchedule.mjs refuses to chase a
+   * subscription marked Lost, and the owner's morning note says why. What
+   * was missing is any way to reach it from here: the stage lived in a
+   * dropdown four fields down inside Edit, so a deal lost to a competitor
+   * went on being chased for another month because nobody knew where to
+   * go and say so.
+   */
+  const setStage = (sub: Subscription, renewalStage: string, note: string) => {
+    const next = normalizeSubscription({ ...sub, renewalStage });
+    onChange(subscriptions.map((s) => (s.id === next.id ? next : s)));
+    setStopping(null);
+    toast(note, "good");
   };
 
   return (
@@ -159,7 +182,17 @@ export function RenewalsScreen({
                       <td data-label="Vendor" className="muted">{s.vendor || "—"}</td>
                       <td data-label="Expires" className="muted">{isPerpetual(s) ? "—" : fmtDate(s.expiryDate)}</td>
                       <td data-label="Status"><Chip tone={tone}>{expiryLabel(s)}</Chip></td>
-                      <td data-label="Stage" className="muted">{isPerpetual(s) ? "—" : s.renewalStage || "—"}</td>
+                      {/* A lost renewal is called out rather than printed
+                          as one more word in grey, because it is the one
+                          stage that changes what the CRM does on its own:
+                          no reminder goes out for it again. */}
+                      <td data-label="Stage" className="muted">
+                        {isPerpetual(s)
+                          ? "—"
+                          : s.renewalStage === "Lost"
+                            ? <Chip>Lost · not chased</Chip>
+                            : s.renewalStage || "—"}
+                      </td>
                       <td data-label="Value" className="num strong">{s.sellPrice ? inrList(s.sellPrice) : "—"}</td>
                       <td data-actions>
                         <span className="row-tight">
@@ -175,6 +208,25 @@ export function RenewalsScreen({
                             <Button size="sm" tone="quiet" onClick={() => setEmailSub(s)}>Email</Button>
                           )}
                           <Button size="sm" tone="quiet" onClick={() => setWaSub(s)}>WhatsApp</Button>
+                          {/* STOP CHASING THIS ONE — the renewal went
+                              elsewhere, or the customer is not renewing.
+                              Not offered on a perpetual licence, which is
+                              never chased in the first place. Reversible
+                              from the same spot, because a deal written
+                              off and then recovered is ordinary. */}
+                          {isPerpetual(s) ? null : (
+                            s.renewalStage === "Lost"
+                              ? (
+                                <Button
+                                  size="sm"
+                                  tone="quiet"
+                                  onClick={() => setStage(s, "Upcoming", "Reminders back on for this renewal.")}
+                                >
+                                  Resume
+                                </Button>
+                              )
+                              : <Button size="sm" tone="quiet" onClick={() => setStopping(s)}>Stop</Button>
+                          )}
                           <Button size="sm" tone="quiet" onClick={() => setEditing(s)}>Edit</Button>
                         </span>
                       </td>
@@ -211,6 +263,28 @@ export function RenewalsScreen({
           />
         );
       })() : null}
+
+      <Confirm
+        open={stopping !== null}
+        title="Stop chasing this renewal?"
+        tone="danger"
+        confirmLabel="Stop reminders"
+        body={
+          <div className="stack">
+            <p style={{ margin: 0 }}>
+              <strong>{stopping?.product || "This subscription"}</strong>
+              {stopping?.customerName ? <> &mdash; {stopping.customerName}</> : null}
+            </p>
+            <p style={{ margin: 0 }}>
+              It will be marked <strong>Lost</strong>, and no renewal reminder will be sent for it
+              again &mdash; not the 60, 30 or 7 day email, and not the WhatsApp. It stays on this
+              screen and you can start again at any time with <strong>Resume</strong>.
+            </p>
+          </div>
+        }
+        onCancel={() => setStopping(null)}
+        onConfirm={() => stopping && setStage(stopping, "Lost", "Marked Lost. No more reminders for this renewal.")}
+      />
 
       {editing ? (
         <SubscriptionModal

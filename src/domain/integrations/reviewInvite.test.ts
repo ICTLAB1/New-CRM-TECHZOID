@@ -106,6 +106,53 @@ describe("whether the strip appears at all", () => {
   });
 });
 
+describe("the button, in Outlook", () => {
+  /* ── THE BUG THIS EXISTS FOR ──────────────────────────────────────
+     Outlook on Windows renders mail with Word's engine, which ignores
+     `display:inline-block` and ignores `padding` on an `<a>`. The button
+     was built with both: padding on the anchor, colour on the cell behind
+     it. In every other client it was a button. In Outlook the cell shrank
+     to the text, and what went out was a cramped dark smear — reported as
+     "no google review is going", because that is what it looks like.
+
+     The fix is the standard email button: padding and colour on the `<td>`,
+     where Word honours them, and the anchor set to `display:block` so it
+     fills the cell it is given. These assertions are written against that
+     shape, so putting the padding back on the anchor fails the build. */
+  const html = client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc);
+  const cell = /<td[^>]*bgcolor[\s\S]*?<\/td>/.exec(html)?.[0] ?? "";
+  const anchor = /<a\s[\s\S]*?>/.exec(cell)?.[0] ?? "";
+
+  it("has a button cell at all", () => {
+    expect(cell, "no <td bgcolor=…> in the strip").not.toBe("");
+    expect(anchor, "no <a> inside the button cell").not.toBe("");
+  });
+
+  it("PUTS THE PADDING ON THE CELL, WHERE WORD HONOURS IT", () => {
+    expect(cell.slice(0, cell.indexOf("<a"))).toMatch(/padding:\s*\d/);
+    expect(anchor, "padding is back on the anchor").not.toMatch(/padding:/);
+  });
+
+  it("NAMES THE COLOUR AS AN ATTRIBUTE, NOT ONLY IN CSS", () => {
+    /* `bgcolor` is what survives a client that drops the style attribute.
+       Without it the cell can come out white — and the label is white
+       text, so the button does not look broken, it looks absent. */
+    expect(cell).toMatch(new RegExp(`bgcolor="${PALETTE.accent}"`));
+  });
+
+  it("MAKES THE LINK FILL THE CELL", () => {
+    /* `inline-block` is the half of the old markup Word ignores outright;
+       `block` is honoured, and is what stops the clickable area being just
+       the glyphs. */
+    expect(anchor).toMatch(/display:\s*block/);
+    expect(anchor).not.toMatch(/inline-block/);
+  });
+
+  it("names a font, because Word's default is not the body's", () => {
+    expect(anchor).toMatch(/font-family:/);
+  });
+});
+
 describe("what it must never say", () => {
   it("DOES NOT ASK FOR FIVE STARS OR OFFER ANYTHING FOR A REVIEW", () => {
     /* Google removes incentivised and solicited-positive reviews, and a

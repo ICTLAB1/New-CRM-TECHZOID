@@ -1,5 +1,6 @@
 import { escapeHtml } from "./html.mjs";
 import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
+import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
 import { TEMPLATES, buildParams } from "./whatsappTemplates.mjs";
@@ -122,6 +123,12 @@ export function renderReminderEmail(row, tone, today, settings = {}) {
   const days = Math.max(0, daysBetween(String(row.due_date).slice(0, 10), today));
   const company = String(settings.companyName || "TechZoid Technologies Pvt. Ltd.");
   const bank = { ...DEFAULT_BANK, ...(settings.bank ?? {}) };
+  /* The partner badges, under the sign-off, as on every other kind of mail
+     the CRM sends. Note this reminder carries NO review invitation — that
+     was taken out deliberately; chasing money and asking for a public
+     rating in the same message is the wrong thing to put in front of
+     somebody. The badges are a signature, not an ask, so they stay. */
+  const strip = partnerStripHtml(partnerStripUrl(settings.company ?? {}), escapeHtml);
   const f = {
     invoice: String(row.invoice_no),
     invoiceDate: fmtDate(row.invoice_date),
@@ -202,6 +209,7 @@ ${bankRows.length ? `<tr><td style="padding:12px 28px"><div style="background:#f
 ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:0">Thank you for your business.</p>
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
+${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
 </td></tr>
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6">${escapeHtml(reminderNotice)}</div>
@@ -245,6 +253,10 @@ export function renderThanksEmail(r, settings = {}) {
   const contactLine = String(settings.contactLine || "").trim();
   const signOff = String(settings.signOff || `Accounts Team\n${company}`).trim();
   const invoice = String(r.invoice_no ?? "");
+  /* The partner badges, under the sign-off, as on every other kind of mail
+     the CRM sends. Payment settings are their own table and carry no
+     company block, so this normally falls through to the hosted artwork. */
+  const strip = partnerStripHtml(partnerStripUrl(settings.company ?? {}), escapeHtml);
 
   const opening = settled
     ? `Thank you. We have received your payment of ${money(now, currency)} against invoice ${invoice}, which is now settled in full.`
@@ -315,6 +327,7 @@ ${facts.map((row, i) => tr(row, i === 1 || (amount > 0 && i === facts.length - 1
 <p style="margin:0">${escapeHtml(closing)}</p>
 ${contactLine ? `<p style="margin:12px 0 0">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
+${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
 </td></tr>
 <tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml)}</td></tr>
 </table>

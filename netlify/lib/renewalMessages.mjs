@@ -1,6 +1,7 @@
 import { escapeHtml } from "./html.mjs";
 import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { siteHref } from "./outreachSignature.mjs";
+import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
 import { fmtDate, greetingName } from "./paymentMessages.mjs";
@@ -207,6 +208,10 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
   const brand = settings.company ?? {};
   const logo = emailLogo(brand);
   const site = siteHref(brand.website);
+  /* The partner badges, same artwork and same rules as a quotation's. A
+     renewal reminder used to stop at the address, which made it look like
+     mail from a different company than the quotation that preceded it. */
+  const strip = partnerStripHtml(partnerStripUrl(brand), escapeHtml);
 
   /* ── THE COUNTDOWN, SAID ONCE AND LOUDLY ──────────────────────────
      The one thing the reader needs before deciding whether to keep
@@ -286,6 +291,7 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 <div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>
 ${addressParts ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(addressParts)}</div>` : ""}
 ${phone || site ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(phone)}${phone && site ? " &middot; " : ""}${site ? `<a href="${escapeHtml(site)}" style="color:${accent};text-decoration:none">${escapeHtml(clean(brand.website))}</a>` : ""}</div>` : ""}
+${strip ? `<div style="padding-top:14px">${strip}</div>` : ""}
 </td></tr>
 
 </table>

@@ -4,6 +4,7 @@ import { adminClient } from "../lib/auth.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { sendWhatsAppTemplate } from "../lib/whatsapp.mjs";
 import { stopReason, TABLE_FOR } from "../lib/followupRules.mjs";
+import { followupCc, followupSender } from "../lib/followupSender.mjs";
 
 /**
  * Send the follow-ups that are due this morning.
@@ -108,6 +109,10 @@ export async function handler() {
      one stopped document takes its whole sequence with it. */
   const docs = new Map();
   const stopped = new Set();
+  /* One profile read per salesperson and one settings read per company,
+     however many of their documents are due this morning. */
+  const owners = new Map();
+  const companySettings = new Map();
 
   for (const row of rows) {
     if (stopped.has(row.doc_id)) { tally.stopped += 1; continue; }
@@ -122,6 +127,17 @@ export async function handler() {
       await cancelSequence(admin, row.doc_id, verdict.why);
       continue;
     }
+
+    /* THE FROM AND THE CC ARE DECIDED HERE, NOT WHEN THE SEQUENCE WAS
+       ARMED. A follow-up can sit in the queue for weeks; the company's
+       choice about no-reply and who is copied is whatever it is on the
+       morning the message actually goes, which is also the only place the
+       server can be sure of it. */
+    const agent = await ownerEmail(admin, owners, row.owner_id);
+    const settings = await settingsOf(admin, companySettings, row.company_id);
+    const sender = followupSender({
+      settings, ownerId: row.owner_id, ownerEmail: agent,
+    });
 
     /* Whichever channel this row was queued on. A WhatsApp row carries a
        template name and its placeholder values rather than words: outside
@@ -140,13 +156,21 @@ export async function handler() {
         })
       : await sendMail({
           admin,
-          userId: row.owner_id,
+          userId: sender.userId,
+          from: sender.from,
           to: row.send_to,
-          cc: splitList(row.cc),
+          cc: followupCc({
+            settings, ownerEmail: agent, existing: row.cc, to: row.send_to,
+          }),
           subject: row.subject,
           message: withNotice(row.message),
           html: row.html ? withNotice(row.html, true) : null,
-          replyTo: row.reply_to || "",
+          /* ON THE NO-REPLY PATH THE OWNER'S ADDRESS IS NOT NEGOTIABLE —
+             it is the only way an answer reaches anybody. Otherwise the
+             choice made on the document when the sequence was armed wins,
+             because somebody picked it for this deal; the company-wide
+             Reply-To is the last resort. */
+          replyTo: sender.from ? sender.replyTo : (row.reply_to || sender.replyTo || ""),
         });
 
     if (result.ok) {
@@ -228,5 +252,51 @@ async function mark(admin, id, patch) {
   if (error) console.error("follow-ups: could not record the outcome of", id, "—", error.message);
 }
 
-const splitList = (value) =>
-  String(value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+/**
+ * The agent's own address, for Reply-To and for the Cc.
+ *
+ * NOT FOR THE COMPANY. `follow_ups` carries its own `company_id` — migration
+ * 033 put one on every record table — and that is the company this document
+ * belongs to. The owner's profile is the wrong place to ask: membership is
+ * `company_members`, a person can belong to more than one company, and
+ * picking one of their memberships could land a document's mail on another
+ * company's settings.
+ *
+ * MEMOISED PER RUN, because a batch is mostly a handful of salespeople with
+ * several documents each: without this, one morning's queue is a hundred
+ * identical profile reads.
+ */
+async function ownerEmail(admin, cache, ownerId) {
+  if (!ownerId) return "";
+  if (cache.has(ownerId)) return cache.get(ownerId);
+
+  let email = "";
+  try {
+    const { data } = await admin
+      .from("profiles").select("email").eq("id", ownerId).maybeSingle();
+    email = String(data?.email ?? "").trim();
+  } catch (err) {
+    /* Swallowed on purpose: a profile that cannot be read means the
+       follow-up falls back to the ordinary mailbox send, which is what it
+       did before any of this existed. It must not stop the queue. */
+    console.error("follow-ups: could not read the owner", ownerId, "—", err?.message ?? err);
+  }
+  cache.set(ownerId, email);
+  return email;
+}
+
+async function settingsOf(admin, cache, companyId) {
+  if (!companyId) return {};
+  if (cache.has(companyId)) return cache.get(companyId);
+
+  let settings = {};
+  try {
+    const { data } = await admin
+      .from("settings").select("data").eq("company_id", companyId).maybeSingle();
+    settings = data?.data ?? {};
+  } catch (err) {
+    console.error("follow-ups: could not read settings for", companyId, "—", err?.message ?? err);
+  }
+  cache.set(companyId, settings);
+  return settings;
+}

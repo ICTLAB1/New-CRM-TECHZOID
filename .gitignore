@@ -29,3 +29,4 @@ supabase/azure/*.raw
 # src/types/v1-reference.d.ts is hand-written.
 src/**/*.js
 scripts/**/*.js
+__pycache__/

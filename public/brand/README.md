@@ -12,24 +12,46 @@ email the CRM sends.
 
 ### email-signature.png
 
-Microsoft Solutions Partner, Adobe Certified Reseller, Cisco Partner — the
-artwork TechZoid was given by those companies. 1200x281, no transparency,
-about 72 KB. Shown at 600px, so it stays sharp on a retina screen.
+Two rows, and they say different things.
 
-**It was flattened onto white before being committed.** The file supplied
-had a fully transparent background, which looks right in a white email and
-disappears in a dark-mode client, where those grey and black wordmarks sit
-on near-black. Compositing it onto the white it was designed for makes it
-safe everywhere, and changes nothing about how it looks.
+**Row one — partner and certification badges.** Microsoft Solutions Partner,
+Adobe Certified Reseller, Cisco Partner. These are claims about a
+relationship, which is why the artwork carries words like "Certified
+Reseller".
 
-### If you replace it
+**Row two — the vendors whose products the company sells.** Sophos,
+SonicWall, Hewlett Packard Enterprise, Corel, Seqrite. A wordmark claims
+nothing beyond "we supply this". Mixed into one row with the badges above,
+eight marks would read as eight equal partnership claims — which is more
+than has been granted.
 
-1. Put the new artwork here under the same name.
-   - PNG, about 1200px wide.
-   - Under about 200 KB. Every email carries it.
-   - **No transparency.** Flatten onto white:
-     `convert in.png -background white -alpha remove -alpha off -resize 1200x -strip out.png`
-2. Nothing else to change.
+1200x292, no transparency, about 118 KB. Shown at 600px, so it stays sharp
+on a retina screen.
+
+**Everything here is flattened onto white.** A transparent logo looks right
+in a white email and disappears in a dark-mode client, where a grey or black
+wordmark sits on near-black.
+
+### If you change what is on it
+
+It is composed by a script. Do not edit the PNG by hand:
+
+```
+python3 scripts/build-signature-strip.py <folder holding the supplied logos>
+```
+
+The script only ever PLACES artwork — it trims the margin off each supplied
+file, scales it and lays the results out. It draws nothing. To add or remove
+a vendor, point its `ROW_TWO` list at the files somebody was given.
+
+### partner-badges.png
+
+Row one on its own, as supplied. The build script reads this and writes
+`email-signature.png`.
+
+**It is a separate file on purpose.** The script used to read the strip it
+was about to overwrite, so a second run stacked the finished two-row strip
+on top of itself, and a third again — each run quietly taller than the last.
 
 ## To turn it off
 

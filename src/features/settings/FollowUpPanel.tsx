@@ -10,6 +10,20 @@ import {
 import { DEFAULT_TEMPLATE_NAMES, TEMPLATE_SETTING } from "../../domain/integrations/interakt";
 import { fnUrl } from "../../data/functions";
 
+/** Where the From and Cc choices live. Must match KEY in
+ *  netlify/lib/followupSender.mjs, which is what reads them. */
+const SENDER_KEY = "followups";
+
+interface FollowUpSender {
+  /** Send from a no-reply address, with replies pointed at the agent. */
+  fromNoReply?: boolean;
+  noReplyAddress?: string;
+  /** Absent means yes. */
+  ccAgent?: boolean;
+  /** Absent means the company's own address; "" means nobody. */
+  ccAdmin?: string;
+}
+
 /**
  * When a sent quotation gets chased, and how the chaser reads.
  *
@@ -45,6 +59,14 @@ export function FollowUpPanel({
   const on = settings["autoFollowUps"] !== false;
   const steps = readSteps(settings["followUpSteps"]);
 
+  /* The From and Cc block. Kept under its own key rather than loose on the
+     settings row, because the server reads it as one — see KEY in
+     netlify/lib/followupSender.mjs. */
+  const sender = (settings[SENDER_KEY] ?? {}) as FollowUpSender;
+  const fromNoReply = sender.fromNoReply === true;
+  const saveSender = (next: FollowUpSender) =>
+    onChange({ ...settings, [SENDER_KEY]: { ...sender, ...next } });
+
   const write = (patch: Record<string, unknown>) => onChange({ ...settings, ...patch });
 
   const setAt = (i: number, patch: Partial<FollowUpStep>) =>
@@ -79,6 +101,85 @@ export function FollowUpPanel({
             can send email but cannot read your mailbox, so a reply is invisible to it. Mark the
             quotation, or press Stop, when a customer comes back to you.
           </span>
+        </div>
+      </Card>
+
+      {/* WHO THE CHASER COMES FROM. A sibling of the same block on the
+          Renewals tab, and deliberately worded the same way: both are
+          automatic mail, and a company that made a decision about one
+          usually wants it for the other. What decides is
+          netlify/lib/followupSender.mjs. */}
+      <Card title="Who it comes from">
+        <div className="stack">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={fromNoReply}
+              disabled={!canEdit}
+              onChange={(e) => saveSender({ fromNoReply: e.target.checked })}
+            />
+            <span>
+              <strong>Send from a no-reply address</strong>
+              <div className="field-hint">
+                A follow-up is sent days later by a scheduler, not by a person, and this says so on
+                its face. Replies still reach somebody: <strong>Reply-To carries the agent&rsquo;s own
+                address</strong>. A follow-up exists to get an answer, so an agent with no address on
+                file is sent from their own mailbox as usual rather than from nowhere.
+              </div>
+            </span>
+          </label>
+
+          {fromNoReply ? (
+            <div style={{ paddingLeft: 28, maxWidth: 360 }}>
+              <Field
+                label="No-reply address"
+                hint="Must be on a domain your email provider has verified, or the send is refused. Leave empty to use the one set for renewal reminders."
+              >
+                <Input
+                  value={sender.noReplyAddress ?? ""}
+                  disabled={!canEdit}
+                  placeholder="no-reply@techzoidtechnologies.com"
+                  onChange={(e) => saveSender({ noReplyAddress: e.target.value })}
+                />
+              </Field>
+            </div>
+          ) : null}
+
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={sender.ccAgent !== false}
+              disabled={!canEdit}
+              onChange={(e) => saveSender({ ccAgent: e.target.checked })}
+            />
+            <span>
+              <strong>Copy the agent</strong>
+              <div className="field-hint">
+                The salesperson who owns the quotation is copied on every chaser sent for it.
+              </div>
+            </span>
+          </label>
+
+          <Field
+            label="Also copy"
+            hint="Left empty, your company address is used. Clear it and save to copy nobody."
+          >
+            <Input
+              value={sender.ccAdmin ?? ""}
+              disabled={!canEdit}
+              placeholder="manager@yourcompany.com"
+              onChange={(e) => saveSender({ ccAdmin: e.target.value })}
+            />
+          </Field>
+
+          {/* THE ONE THING SOMEBODY SETTING THIS SHOULD KNOW. */}
+          <div className="notice">
+            <span>
+              Both go in <strong>Cc, which the customer can see</strong> — and a Reply-all reaches
+              them. That is the right shape for showing a customer who is across their enquiry, and
+              the wrong one for a quiet internal copy.
+            </span>
+          </div>
         </div>
       </Card>
 

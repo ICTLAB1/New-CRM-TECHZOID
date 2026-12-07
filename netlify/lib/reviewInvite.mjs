@@ -61,10 +61,11 @@ export function reviewInviteHtml(url, palette, escape) {
       <div style="margin-top:6px;font-size:13px;line-height:1.6;color:${muted};">${escape(REVIEW_LINE)}</div>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:14px auto 0;">
         <tr>
-          <td style="background:${accent};border-radius:6px;">
+          <td bgcolor="${accent}" align="center"
+              style="background:${accent};border-radius:6px;padding:11px 22px;">
             <a href="${escape(href)}" target="_blank" rel="noopener"
-               style="display:inline-block;padding:10px 22px;font-size:14px;font-weight:700;
-                      color:#ffffff;text-decoration:none;">${escape(REVIEW_BUTTON)}</a>
+               style="display:block;font-family:Arial,Helvetica,sans-serif;font-size:14px;
+                      font-weight:700;line-height:1;color:#ffffff;text-decoration:none;">${escape(REVIEW_BUTTON)}</a>
           </td>
         </tr>
       </table>
