@@ -181,3 +181,31 @@ describe("messages", () => {
     expect(splitList("a@x.com, b@y.com;  junk ")).toEqual(["a@x.com", "b@y.com"]);
   });
 });
+
+describe("the invitation to review us", () => {
+  const row = {
+    customer_name: "Example Trading Co", contact_name: "Mr. Verma",
+    invoice_no: "TZ/26-27/0007", amount: 118000, balance: 118000,
+    due_date: "2026-12-01", currency: "INR",
+  };
+
+  it("IS ON THE CUSTOMER'S REMINDER, in both halves", () => {
+    const m = renderReminderEmail(row, "due", "2026-12-07", {});
+    expect(m.html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+    expect(m.text).toContain("Review us on Google");
+  });
+
+  it("IS NEVER ON THE INTERNAL DIGEST", () => {
+    /* The accounts team's own morning list, naming several customers and
+       what they owe. Nobody there is going to review us. */
+    const d = renderDigest([row], "2026-12-07", {});
+    expect(d.html ?? "").not.toContain("g.page");
+    expect(d.text ?? "").not.toContain("g.page");
+  });
+
+  it("a company can switch it off", () => {
+    const m = renderReminderEmail(row, "due", "2026-12-07", { reviewInvite: false });
+    expect(m.html).not.toContain("g.page");
+    expect(m.text).not.toContain("g.page");
+  });
+});

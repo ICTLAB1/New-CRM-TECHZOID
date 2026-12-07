@@ -347,3 +347,49 @@ describe("what the reminder carries on its face", () => {
     expect(html.toLowerCase()).not.toContain("account number");
   });
 });
+
+describe("the invitation to review us", () => {
+  const sub = { product: "Substance 3D Collection", vendor: "Adobe", seats: 12, expiryDate: "2027-01-06" };
+  const customer = { data: { company: "Example Trading Co", contact: "Mr. Verma" } };
+
+  it("IS ON THE CUSTOMER'S REMINDER, in both halves of the message", () => {
+    const m = renderRenewalEmail({ sub, step: 30, customer, settings: { company: { name: "Example" } } });
+    expect(m.html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+    expect(m.html).toContain("Review us on Google");
+    /* The plain-text part is a real alternative, not a stripped copy, so
+       the link is spelled out rather than hidden behind a button. */
+    expect(m.text).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+  });
+
+  it("IS NEVER ON THE OWNER'S DIGEST", () => {
+    /* Internal mail to our own salesperson, listing other customers'
+       renewals. There is nobody there to review us, and the ask would read
+       as the CRM having lost track of who it is writing to. */
+    const d = renderOwnerDigest(
+      [{ sub, step: 30, customerName: "Example Trading Co", channels: ["email"], blocked: [] }],
+      "2026-12-03",
+      { company: { name: "Example" } },
+    );
+    expect(d.html).not.toContain("g.page");
+    expect(d.html).not.toContain("Review us on Google");
+    expect(d.text).not.toContain("g.page");
+  });
+
+  it("a company can switch it off", () => {
+    const m = renderRenewalEmail({
+      sub, step: 30, customer,
+      settings: { company: { name: "Example" }, reviewInvite: false },
+    });
+    expect(m.html).not.toContain("g.page");
+    expect(m.text).not.toContain("g.page");
+  });
+
+  it("a company can point it at its own profile", () => {
+    const m = renderRenewalEmail({
+      sub, step: 30, customer,
+      settings: { company: { name: "Example" }, reviewUrl: "https://g.page/r/OTHER/review" },
+    });
+    expect(m.html).toContain("https://g.page/r/OTHER/review");
+    expect(m.html).not.toContain("CabWioL1kTckEBM");
+  });
+});

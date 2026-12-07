@@ -1,3 +1,4 @@
+import { reviewInviteHtml, reviewInviteText } from "./reviewInvite";
 import { automatedNotice, type AutomatedKind } from "./automated";
 /**
  * The HTML a customer actually receives.
@@ -251,6 +252,15 @@ export interface EmailContent {
    *  and sent just now leaves it out, because it would be a lie: see
    *  domain/integrations/automated.ts. */
   automated?: AutomatedKind;
+  /**
+   * Where the "review us on Google" button points.
+   *
+   * ABSENT MEANS THE BUILT-IN LINK, so every customer email carries the
+   * invitation without four call sites having to remember to ask for it.
+   * `null` leaves the strip out — which is what the internal mail does,
+   * because a digest to our own salesperson has nobody to review us.
+   */
+  reviewUrl?: string | null;
   /** A festival greeting to open with — see domain/greetings/festive.ts for
    *  when one applies. Absent is the ordinary case, and the sender can
    *  always drop it on the send dialog. */
@@ -281,6 +291,10 @@ const ZEBRA = "#faf9f7";  /* zebra row tint */
    heading colour now, not a navy. */
 const NAVY = HEAD;
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/* The strip's colours, taken from this email's own palette so it reads as
+   part of the message rather than as something bolted on. */
+const REVIEW_PALETTE = { accent: ACCENT, ink: INK, muted: MUTED, rule: RULE, tint: ZEBRA };
 
 /**
  * Escape text for HTML.
@@ -931,6 +945,12 @@ export function buildEmailHtml(content: EmailContent): string {
               ${content.callToAction ? ctaHtml(content.callToAction) : ""}
               ${attachmentNote}
               ${signatureHtml(sender, company)}
+              ${/* AFTER THE SIGNATURE, not before it. The message ends
+                    where the sender's name is; an ask placed above that
+                    interrupts what the customer opened the email to read.
+                    Below it, it is the last thing they see and the first
+                    thing they act on if they are pleased. */ ""}
+              ${reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml)}
             </td>
           </tr>
         </table>
@@ -1100,6 +1120,12 @@ export function buildEmailText(content: EmailContent): string {
       company.cin ? "CIN " + company.cin : "",
     ].filter(Boolean).join(" | "),
   ].filter(Boolean);
+
+  /* BEFORE THE REGISTRATION FOOTER, where the HTML puts it too: after the
+     sender's name, before the small print nobody reads. */
+  const review = reviewInviteText(content.reviewUrl);
+  if (review) out.push("", review);
+
   if (footer.length) out.push("", ...footer);
 
   /* Last, and after the rule that separates the signature: a reader who

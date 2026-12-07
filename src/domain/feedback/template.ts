@@ -1,4 +1,5 @@
 import { escapeHtml } from "../integrations/emailTemplate";
+import { REVIEW_URL } from "../integrations/reviewInvite";
 
 /**
  * Asking a customer for a review.
@@ -31,7 +32,7 @@ It's been a pleasure supporting {Company} with your {product}.
 
 We're a growing team, and honest feedback from customers like you is what helps other businesses decide who to trust with their software. Would you be willing to leave a short review?
 
-Google: https://g.page/r/CabWioL1kTckEBM/review
+Google: ${REVIEW_URL}
 Trustpilot: https://www.trustpilot.com/evaluate/techzoidtechnologies.com
 
 A sentence or two about what worked (pricing, speed, support) is more than enough. And if anything could have gone better, just reply here. We'd love to know.

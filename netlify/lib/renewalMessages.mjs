@@ -1,4 +1,5 @@
 import { escapeHtml } from "./html.mjs";
+import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { siteHref } from "./outreachSignature.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
@@ -39,6 +40,12 @@ import { RENEWAL_STEPS, STEP_WORDING } from "./renewalSchedule.mjs";
  * the first thing a salesperson needs before ringing a customer is whether
  * that customer has already had an email about it this morning.
  */
+
+/* The strip's colours. The ACCENT IS THE EMAIL'S OWN, which changes with
+   the step — blue at sixty days, amber at thirty, red at seven. A fixed
+   colour here put a blue button under an orange one and read as an
+   accident rather than as a second, quieter ask. */
+const reviewPalette = (accent) => ({ accent, ink: "#101828", muted: "#667085", rule: "#eaecf0", tint: "#f9fafb" });
 
 /** Which colour the step reads as. Sixty days is information; seven is a deadline. */
 const ACCENT = { 60: "#1f4fd1", 30: "#b54708", 7: "#b42318" };
@@ -191,6 +198,7 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
     ...(contactLine ? [contactLine, ""] : []),
     "Regards,",
     signOff,
+    ...(reviewInviteText(reviewUrlFor(settings)) ? ["", reviewInviteText(reviewUrlFor(settings))] : []),
     "",
     notice,
   ].join("\n");
@@ -271,6 +279,8 @@ ${logo ? `<tr><td style="padding:22px 28px 0">
 ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
+
+<tr><td style="padding:0 28px 18px">${reviewInviteHtml(reviewUrlFor(settings), reviewPalette(accent), escapeHtml)}</td></tr>
 
 <tr><td style="border-top:1px solid #eaecf0;padding:16px 28px;background:#fcfcfd">
 <div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>

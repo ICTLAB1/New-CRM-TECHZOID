@@ -610,3 +610,50 @@ describe("saying a machine sent it", () => {
     expect(html).not.toContain("%s");
   });
 });
+
+describe("the invitation to review us", () => {
+  /* One builder covers the quotation, the armed follow-ups, a shared
+     link and the company-profile mailshot, so these four assertions are
+     four surfaces. */
+  const base = {
+    body: "Please find the quotation attached.",
+    sender: { name: "Abhinav Jain", email: "abhinav@example.invalid" },
+    company: { name: "Example Reseller Private Limited" },
+  };
+
+  it("IS ON A CUSTOMER EMAIL WITHOUT ANY CALLER ASKING FOR IT", () => {
+    /* Four call sites, and "every email" means none of them should have
+       to remember. Absent means the built-in link. */
+    const html = buildEmailHtml(base as never);
+    expect(html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+    expect(html).toContain("Review us on Google");
+  });
+
+  it("IS IN THE PLAIN-TEXT HALF TOO, spelled out", () => {
+    /* The text part is what a client that refuses HTML shows and what a
+       screen reader reaches, so a button nobody can press is no use: the
+       link itself has to be there. */
+    const text = buildEmailText(base as never);
+    expect(text).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+  });
+
+  it("SITS AFTER THE SIGNATURE, not in the middle of the message", () => {
+    /* The message ends where the sender's name is. An ask above that
+       interrupts what the customer opened the email to read. */
+    const html = buildEmailHtml(base as never);
+    expect(html.indexOf("Abhinav Jain")).toBeGreaterThan(-1);
+    expect(html.indexOf("Review us on Google")).toBeGreaterThan(html.indexOf("Abhinav Jain"));
+  });
+
+  it("CAN BE LEFT OUT for a message that should not carry it", () => {
+    const html = buildEmailHtml({ ...base, reviewUrl: null } as never);
+    expect(html).not.toContain("g.page");
+    expect(buildEmailText({ ...base, reviewUrl: null } as never)).not.toContain("g.page");
+  });
+
+  it("follows a company that uses its own review profile", () => {
+    const html = buildEmailHtml({ ...base, reviewUrl: "https://g.page/r/OTHER/review" } as never);
+    expect(html).toContain("https://g.page/r/OTHER/review");
+    expect(html).not.toContain("CabWioL1kTckEBM");
+  });
+});

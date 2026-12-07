@@ -1,4 +1,5 @@
 import { escapeHtml } from "./html.mjs";
+import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
 import { TEMPLATES, buildParams } from "./whatsappTemplates.mjs";
@@ -32,6 +33,10 @@ export const DEFAULT_TEMPLATES = {
      the approval is. */
   final: "payment_overdue_reminder",
 };
+
+/* The strip's colours, from this email's own palette. The accent matches
+   the body text's own emphasis rather than introducing a second one. */
+const REVIEW_PALETTE = { accent: "#1f4fd1", ink: "#101828", muted: "#667085", rule: "#eaecf0", tint: "#f9fafb" };
 
 export function money(amount, currency = "INR") {
   const code = String(currency || "INR").toUpperCase();
@@ -152,6 +157,7 @@ export function renderReminderEmail(row, tone, today, settings = {}) {
     "",
     "Regards,",
     signOff,
+    ...(reviewInviteText(reviewUrlFor(settings)) ? ["", reviewInviteText(reviewUrlFor(settings))] : []),
     "",
     reminderNotice,
   ].join("\n");
@@ -184,6 +190,7 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 <p style="margin:0">Thank you for your business.</p>
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
+<tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml)}</td></tr>
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6">${escapeHtml(reminderNotice)}</div>
 </td></tr></table></body></html>`;
@@ -268,6 +275,7 @@ export function renderThanksEmail(r, settings = {}) {
     ...(contactLine ? [contactLine, ""] : []),
     "Regards,",
     signOff,
+    ...(reviewInviteText(reviewUrlFor(settings)) ? ["", reviewInviteText(reviewUrlFor(settings))] : []),
     "",
     NOTE,
   ].join("\n");
@@ -296,6 +304,7 @@ ${facts.map((row, i) => tr(row, i === 1 || (amount > 0 && i === facts.length - 1
 ${contactLine ? `<p style="margin:12px 0 0">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
+<tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml)}</td></tr>
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px">${escapeHtml(NOTE)}</div>
 </td></tr></table></body></html>`;

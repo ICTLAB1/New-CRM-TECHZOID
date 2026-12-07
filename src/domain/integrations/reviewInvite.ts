@@ -1,0 +1,99 @@
+/**
+ * The invitation to leave a Google review, at the foot of a customer email.
+ *
+ * ── ONE DESIGN, TWO LANGUAGES ────────────────────────────────────────
+ *
+ * The same strip has to appear on mail built in the browser (quotations,
+ * follow-ups, shared links, the company profile) and on mail built on the
+ * server (payment and renewal reminders). The two sides do not import each
+ * other — see the note on `escapeHtml`, which is duplicated for the same
+ * reason — so this file has a twin at netlify/lib/reviewInvite.mjs, and a
+ * test imports both and fails if the link or the words drift apart.
+ *
+ * ── WHY STARS AS TEXT AND NOT A PICTURE ──────────────────────────────
+ *
+ * Outlook blocks images by default and Gmail strips `data:` URIs, so a row
+ * of star images is a row of empty boxes for a large share of readers — on
+ * the one element whose whole job is to catch the eye. "★★★★★" is a
+ * character every mail client has had for twenty years, and it is gold
+ * because the colour is in the text, not in a file somebody has to allow.
+ *
+ * ── WHAT IT DOES NOT DO ──────────────────────────────────────────────
+ *
+ * It does not promise anything for a review, mention a discount, or ask for
+ * five stars. Google's policies forbid incentivised and solicited-positive
+ * reviews, and a business whose reviews are removed for it loses the ones
+ * it earned honestly as well.
+ */
+
+/**
+ * TechZoid's own review link, from their Google Business profile.
+ *
+ * A company that configures `reviewUrl` in Settings overrides it. The
+ * default is here rather than in the database so the strip works on a
+ * deployment nobody has configured, which is every deployment on the day
+ * this ships.
+ */
+export const REVIEW_URL = "https://g.page/r/CabWioL1kTckEBM/review";
+
+/** The invitation, in the words that appear on screen. */
+export const REVIEW_HEADING = "How did we do?";
+export const REVIEW_LINE =
+  "If we got this right, a line on Google helps the next company find us — it takes a minute.";
+export const REVIEW_BUTTON = "Review us on Google";
+
+const STARS = "★★★★★";
+
+/** An https link, or nothing. A review button that goes somewhere else is
+ *  worse than no button, and this appears on every customer email. */
+export function reviewHref(url?: string | null): string {
+  const v = String(url ?? "").trim();
+  if (!v) return "";
+  return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : "";
+}
+
+/**
+ * The strip, as an email-safe table.
+ *
+ * @param url     where the button goes; omit for the built-in link, pass
+ *                null or "" to leave the strip out entirely.
+ * @param palette the surrounding email's colours, so it reads as part of
+ *                the message rather than as something bolted on.
+ */
+export function reviewInviteHtml(
+  url: string | null | undefined,
+  palette: { accent: string; ink: string; muted: string; rule: string; tint: string },
+  escape: (v: unknown) => string,
+): string {
+  const href = reviewHref(url === undefined ? REVIEW_URL : url);
+  if (!href) return "";
+  const { accent, ink, muted, rule, tint } = palette;
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+     style="border:1px solid ${rule};border-radius:10px;background:${tint};margin:4px 0 20px;">
+  <tr>
+    <td style="padding:18px 20px;text-align:center;">
+      <div style="font-size:22px;line-height:1;letter-spacing:3px;color:#f0a500;">${STARS}</div>
+      <div style="margin-top:10px;font-size:15px;font-weight:700;color:${ink};">${escape(REVIEW_HEADING)}</div>
+      <div style="margin-top:6px;font-size:13px;line-height:1.6;color:${muted};">${escape(REVIEW_LINE)}</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:14px auto 0;">
+        <tr>
+          <td style="background:${accent};border-radius:6px;">
+            <a href="${escape(href)}" target="_blank" rel="noopener"
+               style="display:inline-block;padding:10px 22px;font-size:14px;font-weight:700;
+                      color:#ffffff;text-decoration:none;">${escape(REVIEW_BUTTON)}</a>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>`;
+}
+
+/** The same invitation for the plain-text part, which is a real
+ *  alternative and not a stripped copy — so the link is spelled out. */
+export function reviewInviteText(url?: string | null): string {
+  const href = reviewHref(url === undefined ? REVIEW_URL : url);
+  if (!href) return "";
+  return [REVIEW_HEADING, REVIEW_LINE, `${REVIEW_BUTTON}: ${href}`].join("\n");
+}
