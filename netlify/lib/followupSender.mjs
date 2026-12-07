@@ -9,18 +9,28 @@
  * are — so the From can be the no-reply address, exactly as the renewal
  * reminders already can.
  *
- * ── REPLY-TO IS THE WHOLE POINT, AGAIN ───────────────────────────────
+ * ── A SHARED MAILBOX, NOT A NO-REPLY ─────────────────────────────────
  *
- * A follow-up's only job is to get an answer. A no-reply From with nothing
- * in Reply-To is a message that asks a question and then hangs up: the
- * customer answers, it bounces, and the one deal that was still alive is
- * lost silently.
+ * This was first built around renewalSender.mjs's no-reply rule, which
+ * refuses to send unless the agent has an address for Reply-To: a no-reply
+ * From with nothing to answer asks a question and then hangs up, and the
+ * one deal that was still alive is lost silently.
  *
- * So, as in renewalSender.mjs, the no-reply path is used ONLY when the
- * account owner has an address to send the reply to. With no owner address
- * it falls back to the ordinary mailbox send rather than going out
- * unanswerable. Worse branding is recoverable; an unanswerable follow-up
- * is not.
+ * `sales@` is not that. It is a mailbox somebody reads, so a reply that
+ * lands there reaches a person whatever is in Reply-To, and the guard that
+ * made sense for a no-reply would here mean refusing to use the company's
+ * own address because one salesperson has no email on file.
+ *
+ * Reply-To still carries the agent when there is one, because they own the
+ * quotation — and they are on the Cc either way, so a Reply-all finds both.
+ *
+ * ── IT GOES THROUGH THE COMPANY TRANSPORT ────────────────────────────
+ *
+ * Naming a From means the send cannot go through the agent's own Microsoft
+ * mailbox: Graph sends as the mailbox it authenticated with and cannot be
+ * told to say anything else. So these go out through Resend, and do NOT
+ * appear in anybody's Sent Items. That is the trade for every follow-up
+ * coming from one address.
  *
  * ── WHO IS COPIED, AND WHY VISIBLY ───────────────────────────────────
  *
@@ -34,7 +44,6 @@
  */
 
 import { EMAIL_RE } from "./validate.mjs";
-import { DEFAULT_NO_REPLY } from "./renewalSender.mjs";
 import { MAX_CC } from "./renewalCc.mjs";
 
 const clean = (v) => String(v ?? "").trim();
@@ -42,6 +51,16 @@ const SEPARATORS = /[,;\s]+/;
 
 /** Where the follow-up switches live in the company's settings row. */
 export const KEY = "followups";
+
+/**
+ * Where follow-ups go out from unless the company says otherwise.
+ *
+ * The same address sendViaResend already falls back to, so it is the house
+ * From this transport is set up for rather than a new one to verify.
+ * Setting `fromAddress` to "" sends from each agent's own mailbox instead,
+ * which is what happened before any of this existed.
+ */
+export const DEFAULT_FROM = "sales@techzoidtechnologies.com";
 
 /**
  * How to address one follow-up.
@@ -55,20 +74,29 @@ export function followupSender({ settings = {}, ownerId = null, ownerEmail = "" 
   const block = settings?.[KEY] ?? {};
   const owner = clean(ownerEmail);
 
-  if (block.fromNoReply === true && owner) {
+  /* Unset means the default; "" means each agent's own mailbox. The two
+     have to be distinguishable, which is why this is not `|| DEFAULT_FROM`:
+     a company that deliberately cleared the field would have had it handed
+     straight back. */
+  const configured = block.fromAddress === undefined ? DEFAULT_FROM : clean(block.fromAddress);
+
+  /* ANYTHING THAT IS NOT AN ADDRESS FALLS BACK rather than being sent.
+     The field is free text. A typo here would otherwise be a From header
+     the transport refuses, which is not a worse-looking follow-up, it is
+     no follow-up at all — and nothing on the row would say why. */
+  if (EMAIL_RE.test(configured)) {
     return {
-      /* Dropped on purpose. Microsoft Graph sends as the mailbox it
-         authenticated with and cannot be told to say anything else, so a
-         no-reply From has to go through the company transport. Leaving
-         `userId` set would have the mailbox win and the company's choice be
-         silently ignored — the same trap renewalSender.mjs documents. */
+      /* Dropped on purpose. Graph sends as the mailbox it authenticated
+         with and cannot be told to say anything else, so a named From has
+         to go through the company transport. Leaving `userId` set would
+         have the mailbox win and the company's choice be silently ignored
+         — the same trap renewalSender.mjs documents. */
       userId: null,
-      /* One address to configure. A company that set a no-reply for its
-         renewal reminders does not have to set it again here, but can. */
-      from: clean(block.noReplyAddress)
-        || clean(settings?.renewals?.noReplyAddress)
-        || DEFAULT_NO_REPLY,
-      replyTo: owner,
+      from: configured,
+      /* The agent owns the quotation, so a plain Reply should reach them.
+         With no address on file the reply goes to the From, which is a
+         mailbox somebody reads — see the note above. */
+      replyTo: owner || clean(settings.replyTo),
     };
   }
 

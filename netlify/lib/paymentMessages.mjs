@@ -1,5 +1,5 @@
 import { escapeHtml } from "./html.mjs";
-import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
+import { reviewBadgeUrl, reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
@@ -329,7 +329,7 @@ ${contactLine ? `<p style="margin:12px 0 0">${escapeHtml(contactLine)}</p>` : ""
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 ${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
 </td></tr>
-<tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml)}</td></tr>
+<tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml, reviewBadgeUrl())}</td></tr>
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px">${escapeHtml(NOTE)}</div>
 </td></tr></table></body></html>`;

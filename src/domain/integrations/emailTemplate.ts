@@ -91,6 +91,11 @@ export interface EmailCompany {
    * blocked, so it should say in words what the strip claims in pictures.
    */
   signatureImage?: { src: string; alt: string; width?: number } | null;
+
+  /** The Google review badge, absolute, or "" for the text stars. Resolved
+   *  in emailIdentity.ts under the same rule as the strip above: a relative
+   *  path in an email resolves against nothing. */
+  reviewBadge?: string;
 }
 
 /** One line on the summary table. Everything is PRE-FORMATTED: the template
@@ -950,7 +955,7 @@ export function buildEmailHtml(content: EmailContent): string {
                     interrupts what the customer opened the email to read.
                     Below it, it is the last thing they see and the first
                     thing they act on if they are pleased. */ ""}
-              ${reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml)}
+              ${reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml, company.reviewBadge)}
             </td>
           </tr>
         </table>

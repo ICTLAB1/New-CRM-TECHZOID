@@ -1,5 +1,5 @@
 import { escapeHtml } from "./html.mjs";
-import { reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
+import { reviewBadgeUrl, reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { siteHref } from "./outreachSignature.mjs";
 import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
@@ -285,7 +285,7 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 <p style="margin:0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
 
-<tr><td style="padding:0 28px 18px">${reviewInviteHtml(reviewUrlFor(settings), reviewPalette(accent), escapeHtml)}</td></tr>
+<tr><td style="padding:0 28px 18px">${reviewInviteHtml(reviewUrlFor(settings), reviewPalette(accent), escapeHtml, reviewBadgeUrl())}</td></tr>
 
 <tr><td style="border-top:1px solid #eaecf0;padding:16px 28px;background:#fcfcfd">
 <div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>

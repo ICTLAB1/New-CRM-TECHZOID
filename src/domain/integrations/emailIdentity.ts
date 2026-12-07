@@ -1,3 +1,4 @@
+import { REVIEW_BADGE_PATH } from "./reviewInvite";
 import type { EmailCompany } from "./emailTemplate";
 
 /**
@@ -238,6 +239,17 @@ export function emailCompanyFrom(
      words regardless, so a reader loses artwork and no information. */
   const src = /^https:\/\//i.test(resolved) ? resolved : "";
 
+  /* THE GOOGLE REVIEW BADGE, UNDER THE SAME RULE AND FOR THE SAME REASON.
+     Absolute or nothing: with no origin the invitation falls back to the
+     text stars it has always used, which costs artwork and no information.
+     A company can point `reviewBadge` at its own, or set it to "" to go
+     back to the stars everywhere. */
+  const badgeConfigured = text(company["reviewBadge"]).trim();
+  const badgeChosen = badgeConfigured
+    || (company["reviewBadge"] === undefined ? REVIEW_BADGE_PATH : "");
+  const badgeResolved = badgeChosen ? absoluteUrl(badgeChosen, options.origin) : "";
+  const reviewBadge = /^https:\/\//i.test(badgeResolved) ? badgeResolved : "";
+
   /* THE OFFICES, FROM THE SETTINGS SOMEBODY CAN EDIT. India is assembled
      from the address fields on the company tab — the same ones printed on
      a quotation — so it cannot drift from the letterhead. The UAE office
@@ -281,5 +293,6 @@ export function emailCompanyFrom(
     signatureImage: src
       ? { src, alt: text(company["signatureImageAlt"]) || SIGNATURE_IMAGE_ALT, width: 600 }
       : null,
+    reviewBadge,
   };
 }

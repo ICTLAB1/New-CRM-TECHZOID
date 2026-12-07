@@ -38,6 +38,18 @@ describe("the two copies of the invitation", () => {
       .toBe(client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc));
   });
 
+  it("RENDER THE SAME HTML WITH THE BADGE TOO", () => {
+    /* The badge arrived as a fourth argument, which is exactly the shape of
+       change that gets made on one side and forgotten on the other. */
+    const badge = "https://crm.example.com/brand/google-review.png";
+    expect(server.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc, badge))
+      .toBe(client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc, badge));
+  });
+
+  it("name the same badge file", () => {
+    expect(server.REVIEW_BADGE_PATH).toBe(client.REVIEW_BADGE_PATH);
+  });
+
   it("render the same plain text", () => {
     expect(server.reviewInviteText(client.REVIEW_URL))
       .toBe(client.reviewInviteText(client.REVIEW_URL));
@@ -103,6 +115,45 @@ describe("whether the strip appears at all", () => {
     for (const v of [undefined, null, 0, "", "false", "no"]) {
       expect(server.reviewUrlFor({ reviewInvite: v }), JSON.stringify(v)).toBe(server.REVIEW_URL);
     }
+  });
+});
+
+describe("the Google review badge", () => {
+  const BADGE = "https://crm.example.com/brand/google-review.png";
+  const withBadge = client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc, BADGE);
+
+  it("is shown when there is an address to serve it from", () => {
+    expect(withBadge).toContain(BADGE);
+  });
+
+  it("KEEPS THE STARS AS ITS ALT TEXT", () => {
+    /* The whole reason the stars were text in the first place is that
+       Outlook blocks pictures by default. Swapping them for a picture
+       without this would hand a large share of readers an empty box where
+       the eye-catching part of the strip used to be. */
+    expect(withBadge).toMatch(/alt="★★★★★"/);
+  });
+
+  it("FALLS BACK TO THE TEXT STARS WITH NO ADDRESS", () => {
+    /* A relative src in an email resolves against nothing, so the choice
+       is stars or a broken image. */
+    for (const none of [undefined, null, "", "   ", "/brand/google-review.png"]) {
+      const html = client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc, none);
+      expect(html, String(none)).toContain("★★★★★");
+      expect(html, String(none)).not.toContain("<img");
+    }
+  });
+
+  it("REFUSES A BADGE THAT IS NOT AN https ADDRESS", () => {
+    for (const bad of ["http://x/b.png", "javascript:alert(1)", 'https://x/" onerror="y']) {
+      const html = client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc, bad);
+      expect(html, bad).not.toContain("<img");
+      expect(html, bad).toContain("★★★★★");
+    }
+  });
+
+  it("cannot overflow a phone", () => {
+    expect(withBadge).toContain("max-width:60%");
   });
 });
 

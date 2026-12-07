@@ -1,67 +1,79 @@
 import { describe, expect, it } from "vitest";
-import { followupCc, followupSender } from "./followupSender.mjs";
-import { DEFAULT_NO_REPLY } from "./renewalSender.mjs";
+import { DEFAULT_FROM, followupCc, followupSender } from "./followupSender.mjs";
 import { MAX_CC } from "./renewalCc.mjs";
 
 const OWNER = "11111111-1111-1111-1111-111111111111";
 const agent = "ayush@techzoid.example";
 
 describe("where a follow-up goes out from", () => {
-  it("IS THE AGENT'S OWN MAILBOX UNLESS TOLD OTHERWISE", () => {
-    /* The behaviour every existing follow-up already has. Nothing about
-       this change may alter what a company that has not asked for it
-       gets. */
+  it("IS THE COMPANY'S SALES ADDRESS", () => {
+    /* What was asked for: every chaser leaves from one address, whichever
+       salesperson armed it. */
     expect(followupSender({ settings: {}, ownerId: OWNER, ownerEmail: agent }))
-      .toEqual({ userId: OWNER, from: "", replyTo: "" });
+      .toEqual({ userId: null, from: DEFAULT_FROM, replyTo: agent });
   });
 
-  it("goes from no-reply once the company switches it on", () => {
-    expect(followupSender({
-      settings: { followups: { fromNoReply: true } }, ownerId: OWNER, ownerEmail: agent,
-    })).toEqual({ userId: null, from: DEFAULT_NO_REPLY, replyTo: agent });
+  it("is the address sendViaResend already falls back to", () => {
+    /* Not a new address somebody has to get verified with the mail
+       provider before any of this works. */
+    expect(DEFAULT_FROM).toBe("sales@techzoidtechnologies.com");
   });
 
-  it("DROPS THE MAILBOX WHEN IT SENDS FROM NO-REPLY", () => {
+  it("DROPS THE AGENT'S MAILBOX WHEN IT NAMES A FROM", () => {
     /* Graph sends as the mailbox it authenticated with and cannot be told
        to say anything else. A userId left set here would win, and the
        company's choice would be ignored with nothing to show for it. */
-    const out = followupSender({
-      settings: { followups: { fromNoReply: true } }, ownerId: OWNER, ownerEmail: agent,
-    });
-    expect(out.userId).toBeNull();
+    expect(followupSender({ settings: {}, ownerId: OWNER, ownerEmail: agent }).userId)
+      .toBeNull();
   });
 
-  it("WILL NOT SEND AN UNANSWERABLE FOLLOW-UP", () => {
-    /* The one guard that matters. A follow-up exists to get a reply; from
-       no-reply with no Reply-To, the customer answers into a hole and the
-       live deal is lost silently. With no owner address, the ordinary
-       mailbox send is the correct outcome, not no-reply. */
-    const out = followupSender({
-      settings: { followups: { fromNoReply: true } }, ownerId: OWNER, ownerEmail: "",
-    });
-    expect(out.from, "sent from no-reply with nowhere to reply").toBe("");
-    expect(out.userId).toBe(OWNER);
+  it("STILL SENDS WHEN THE AGENT HAS NO ADDRESS", () => {
+    /* The rule this inherited from the renewal reminders refused to send
+       in this case, because THAT From is a no-reply and a reply to it
+       reaches nobody. This one is a mailbox somebody reads, so refusing
+       would mean not using the company's own address because one
+       salesperson has no email on file. */
+    expect(followupSender({ settings: {}, ownerId: OWNER, ownerEmail: "" }))
+      .toEqual({ userId: null, from: DEFAULT_FROM, replyTo: "" });
   });
 
-  it("ONLY `true` SWITCHES IT ON", () => {
-    for (const v of [undefined, null, 0, "", "true", "yes", 1]) {
-      expect(
-        followupSender({ settings: { followups: { fromNoReply: v } }, ownerId: OWNER, ownerEmail: agent }).from,
-        JSON.stringify(v),
-      ).toBe("");
+  it("points a reply at the agent, then at the company, then at the From", () => {
+    const R = (ownerEmail, replyTo) =>
+      followupSender({ settings: { replyTo }, ownerId: OWNER, ownerEmail }).replyTo;
+
+    expect(R(agent, "office@techzoid.example")).toBe(agent);
+    expect(R("", "office@techzoid.example")).toBe("office@techzoid.example");
+    /* Nothing in Reply-To means the reply goes to sales@, which is read. */
+    expect(R("", "")).toBe("");
+  });
+
+  it("a company can name a different address", () => {
+    expect(followupSender({
+      settings: { followups: { fromAddress: "renewals@techzoid.example" } },
+      ownerId: OWNER, ownerEmail: agent,
+    }).from).toBe("renewals@techzoid.example");
+  });
+
+  it("AN EMPTY FIELD MEANS THE AGENT'S OWN MAILBOX, NOT THE DEFAULT", () => {
+    /* Unset and cleared have to be different, or a company that
+       deliberately emptied the field gets it handed straight back and
+       cannot turn this off at all. */
+    expect(followupSender({
+      settings: { followups: { fromAddress: "" } }, ownerId: OWNER, ownerEmail: agent,
+    })).toEqual({ userId: OWNER, from: "", replyTo: "" });
+  });
+
+  it("FALLS BACK RATHER THAN SENDING A FROM THE TRANSPORT WILL REFUSE", () => {
+    /* The field is free text. A typo is not a worse-looking follow-up, it
+       is no follow-up — the send is rejected and nothing on the row says
+       why. The agent's own mailbox is the safe answer. */
+    for (const bad of ["sales@", "not an address", "sales at techzoid.example", "<>"]) {
+      const out = followupSender({
+        settings: { followups: { fromAddress: bad } }, ownerId: OWNER, ownerEmail: agent,
+      });
+      expect(out.from, bad).toBe("");
+      expect(out.userId, bad).toBe(OWNER);
     }
-  });
-
-  it("uses its own no-reply address, then the renewals one, then the default", () => {
-    const S = (followups, renewals) => followupSender({
-      settings: { followups, renewals }, ownerId: OWNER, ownerEmail: agent,
-    }).from;
-
-    expect(S({ fromNoReply: true, noReplyAddress: "a@x.com" }, { noReplyAddress: "b@x.com" })).toBe("a@x.com");
-    /* One address to configure: a company that set one for its renewal
-       reminders should not have to type it again here. */
-    expect(S({ fromNoReply: true }, { noReplyAddress: "b@x.com" })).toBe("b@x.com");
-    expect(S({ fromNoReply: true }, {})).toBe(DEFAULT_NO_REPLY);
   });
 });
 

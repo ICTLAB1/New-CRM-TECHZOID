@@ -12,6 +12,8 @@
  * explained in that file.
  */
 
+import { publicOrigin } from "../functions/portal-link.mjs";
+
 export const REVIEW_URL = "https://g.page/r/CabWioL1kTckEBM/review";
 
 export const REVIEW_HEADING = "How did we do?";
@@ -20,6 +22,17 @@ export const REVIEW_LINE =
 export const REVIEW_BUTTON = "Review us on Google";
 
 const STARS = "★★★★★";
+
+/**
+ * TechZoid's "Leave us a Google review" badge, served from the CRM's site.
+ *
+ * SUPPLIED, NOT DRAWN. It carries Google's own mark; see the rule in
+ * public/brand/README.md. Nothing here generates or approximates it.
+ */
+export const REVIEW_BADGE_PATH = "/brand/google-review.png";
+
+/** An https address with nothing in it that could break out of `src="…"`. */
+const HTTPS_URL = /^https:\/\/[^\s"'<>]+$/i;
 
 /** An https link, or nothing. */
 export function reviewHref(url) {
@@ -41,22 +54,47 @@ export function reviewUrlFor(settings = {}) {
 }
 
 /**
+ * Where the badge is served from, absolute, or "" when the site's public
+ * address is not configured — in which case the strip falls back to the
+ * text stars rather than printing a broken image.
+ *
+ * Server-side only, like `reviewUrlFor` above: the browser resolves its own
+ * brand URLs in emailIdentity.ts, which is where its origin lives.
+ */
+export function reviewBadgeUrl(env = process.env) {
+  const origin = publicOrigin(env);
+  return origin ? `${origin}${REVIEW_BADGE_PATH}` : "";
+}
+
+/**
  * The strip, as an email-safe table.
  *
  * @param url     where the button goes; "" leaves the strip out.
  * @param palette the surrounding email's colours.
  * @param escape  that renderer's own HTML escaper.
  */
-export function reviewInviteHtml(url, palette, escape) {
+export function reviewInviteHtml(url, palette, escape, badgeUrl) {
   const href = reviewHref(url);
   if (!href) return "";
   const { accent, ink, muted, rule, tint } = palette;
+
+  /* THE BADGE, AND THE STARS AS ITS ALT TEXT.
+     Outlook blocks pictures by default, which is the whole reason the stars
+     were text in the first place. Putting them in `alt` keeps that: a
+     reader with images off still gets ★★★★★ where the badge would be,
+     rather than a gap or a filename. With no absolute address to serve it
+     from, the text stars are used as before — a relative src in an email
+     resolves against nothing. */
+  const badge = HTTPS_URL.test(String(badgeUrl ?? "").trim())
+    ? `<img src="${escape(String(badgeUrl).trim())}" alt="${escape(STARS)}" width="170"
+             style="border:0;max-width:60%;height:auto;" />`
+    : `<div style="font-size:22px;line-height:1;letter-spacing:3px;color:#f0a500;">${STARS}</div>`;
 
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
      style="border:1px solid ${rule};border-radius:10px;background:${tint};margin:22px 0 20px;">
   <tr>
     <td style="padding:18px 20px;text-align:center;">
-      <div style="font-size:22px;line-height:1;letter-spacing:3px;color:#f0a500;">${STARS}</div>
+      ${badge}
       <div style="margin-top:10px;font-size:15px;font-weight:700;color:${ink};">${escape(REVIEW_HEADING)}</div>
       <div style="margin-top:6px;font-size:13px;line-height:1.6;color:${muted};">${escape(REVIEW_LINE)}</div>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:14px auto 0;">

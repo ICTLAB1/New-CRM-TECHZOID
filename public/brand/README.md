@@ -12,46 +12,54 @@ email the CRM sends.
 
 ### email-signature.png
 
-Two rows, and they say different things.
+Two rows. Top: Microsoft Solutions Partner, Adobe Certified Reseller,
+Autodesk Authorized Reseller, Cisco Partner. Bottom: Sophos, SonicWall,
+Hewlett Packard Enterprise, Corel, Seqrite.
 
-**Row one — partner and certification badges.** Microsoft Solutions Partner,
-Adobe Certified Reseller, Cisco Partner. These are claims about a
-relationship, which is why the artwork carries words like "Certified
-Reseller".
+1200x400, no transparency, about 53 KB. Shown at 600px, so it stays sharp on
+a retina screen.
 
-**Row two — the vendors whose products the company sells.** Sophos,
-SonicWall, Hewlett Packard Enterprise, Corel, Seqrite. A wordmark claims
-nothing beyond "we supply this". Mixed into one row with the badges above,
-eight marks would read as eight equal partnership claims — which is more
-than has been granted.
+**Supplied whole, as one finished piece of artwork.** There was briefly a
+script here that composed the strip out of separate logo files. It is gone,
+and nothing should replace it: a layout assembled in this repository is a
+layout nobody designed, and the company's designer produces this file.
 
-1200x292, no transparency, about 118 KB. Shown at 600px, so it stays sharp
-on a retina screen.
+### If you replace it
 
-**Everything here is flattened onto white.** A transparent logo looks right
-in a white email and disappears in a dark-mode client, where a grey or black
-wordmark sits on near-black.
+1. Put the new artwork here under the same name.
+2. 1200px wide, **no transparency**, under about 200 KB — every email
+   carries it. A supplied file is usually neither; this does all three:
 
-### If you change what is on it
+   ```
+   convert in.png -background white -alpha remove -alpha off \
+           -resize 1200x -colors 256 -strip email-signature.png
+   ```
 
-It is composed by a script. Do not edit the PNG by hand:
+   `-colors 256` is what brings it under the limit. Straight from the
+   designer this file was 350 KB, which is most of the weight of an email;
+   quantised it is 53 KB and the difference is not visible.
+3. Nothing else to change.
 
-```
-python3 scripts/build-signature-strip.py <folder holding the supplied logos>
-```
+## google-review.png
 
-The script only ever PLACES artwork — it trims the margin off each supplied
-file, scales it and lays the results out. It draws nothing. To add or remove
-a vendor, point its `ROW_TWO` list at the files somebody was given.
+The "Leave us a Google review" badge, at the top of the review invitation
+at the foot of customer emails. 279x128, no transparency, about 6 KB, shown
+at 170px.
 
-### partner-badges.png
+**Trimmed, and not enlarged.** As supplied it was a 300x300 square with the
+artwork floating in the middle of it, which at any sensible width made the
+badge itself tiny. Trimmed to its own edges it fills the space. Resizing it
+*up* to look sharper only blurred it and took the file from 6 KB to 50 KB.
 
-Row one on its own, as supplied. The build script reads this and writes
-`email-signature.png`.
+**Its alt text is the stars — `★★★★★`.** Outlook blocks pictures by
+default. The stars in this strip were text for exactly that reason, so
+replacing them with a picture without carrying them into `alt` would have
+handed a large share of readers an empty box where the eye-catching part of
+the invitation used to be.
 
-**It is a separate file on purpose.** The script used to read the strip it
-was about to overwrite, so a second run stacked the finished two-row strip
-on top of itself, and a third again — each run quietly taller than the last.
+The strip falls back to text stars whenever there is no absolute https
+address to serve this from. A relative `src` in an email resolves against
+nothing.
 
 ## To turn it off
 

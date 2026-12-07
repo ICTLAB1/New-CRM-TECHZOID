@@ -14,10 +14,14 @@ import { fnUrl } from "../../data/functions";
  *  netlify/lib/followupSender.mjs, which is what reads them. */
 const SENDER_KEY = "followups";
 
+/** The address follow-ups leave from unless this company changes it.
+ *  Must match DEFAULT_FROM in netlify/lib/followupSender.mjs, which is what
+ *  actually decides — this copy only fills the box on screen. */
+const DEFAULT_FROM = "sales@techzoidtechnologies.com";
+
 interface FollowUpSender {
-  /** Send from a no-reply address, with replies pointed at the agent. */
-  fromNoReply?: boolean;
-  noReplyAddress?: string;
+  /** Absent means DEFAULT_FROM; "" means each agent's own mailbox. */
+  fromAddress?: string;
   /** Absent means yes. */
   ccAgent?: boolean;
   /** Absent means the company's own address; "" means nobody. */
@@ -63,7 +67,7 @@ export function FollowUpPanel({
      settings row, because the server reads it as one — see KEY in
      netlify/lib/followupSender.mjs. */
   const sender = (settings[SENDER_KEY] ?? {}) as FollowUpSender;
-  const fromNoReply = sender.fromNoReply === true;
+  const fromAddress = sender.fromAddress === undefined ? DEFAULT_FROM : sender.fromAddress;
   const saveSender = (next: FollowUpSender) =>
     onChange({ ...settings, [SENDER_KEY]: { ...sender, ...next } });
 
@@ -111,39 +115,24 @@ export function FollowUpPanel({
           netlify/lib/followupSender.mjs. */}
       <Card title="Who it comes from">
         <div className="stack">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={fromNoReply}
+          <Field
+            label="Send every follow-up from"
+            hint="Must be on a domain your email provider has verified, or the send is refused. Clear it to send each one from the agent's own mailbox instead."
+          >
+            <Input
+              value={fromAddress}
               disabled={!canEdit}
-              onChange={(e) => saveSender({ fromNoReply: e.target.checked })}
+              placeholder={DEFAULT_FROM}
+              onChange={(e) => saveSender({ fromAddress: e.target.value })}
             />
-            <span>
-              <strong>Send from a no-reply address</strong>
-              <div className="field-hint">
-                A follow-up is sent days later by a scheduler, not by a person, and this says so on
-                its face. Replies still reach somebody: <strong>Reply-To carries the agent&rsquo;s own
-                address</strong>. A follow-up exists to get an answer, so an agent with no address on
-                file is sent from their own mailbox as usual rather than from nowhere.
-              </div>
-            </span>
-          </label>
+          </Field>
 
-          {fromNoReply ? (
-            <div style={{ paddingLeft: 28, maxWidth: 360 }}>
-              <Field
-                label="No-reply address"
-                hint="Must be on a domain your email provider has verified, or the send is refused. Leave empty to use the one set for renewal reminders."
-              >
-                <Input
-                  value={sender.noReplyAddress ?? ""}
-                  disabled={!canEdit}
-                  placeholder="no-reply@techzoidtechnologies.com"
-                  onChange={(e) => saveSender({ noReplyAddress: e.target.value })}
-                />
-              </Field>
-            </div>
-          ) : null}
+          <div className="field-hint">
+            A chaser is sent days later by a scheduler, not by the person who wrote the quotation,
+            so it leaves from one address however many salespeople there are. A reply still reaches
+            the right person: <strong>Reply-To carries the agent&rsquo;s own address</strong>, and
+            they are on the Cc as well.
+          </div>
 
           <label className="check">
             <input
@@ -172,12 +161,21 @@ export function FollowUpPanel({
             />
           </Field>
 
-          {/* THE ONE THING SOMEBODY SETTING THIS SHOULD KNOW. */}
+          {/* THE TWO THINGS SOMEBODY SETTING THIS SHOULD KNOW. */}
           <div className="notice">
             <span>
               Both go in <strong>Cc, which the customer can see</strong> — and a Reply-all reaches
               them. That is the right shape for showing a customer who is across their enquiry, and
               the wrong one for a quiet internal copy.
+            </span>
+          </div>
+          <div className="notice">
+            <span>
+              While a From address is set here, follow-ups go out through the company&rsquo;s own
+              mail service rather than the agent&rsquo;s Microsoft mailbox — Microsoft can only send
+              as the mailbox it signed in with. So they will{" "}
+              <strong>not appear in anyone&rsquo;s Sent Items</strong>. They are still listed
+              against the quotation, which is where anybody looks for them.
             </span>
           </div>
         </div>
