@@ -393,3 +393,57 @@ describe("the invitation to review us", () => {
     expect(m.html).not.toContain("CabWioL1kTckEBM");
   });
 });
+
+describe("the letterhead on a renewal reminder", () => {
+  /**
+   * A customer gets a quotation and, weeks later, a reminder that the
+   * licences on it are coming up for renewal. On two different
+   * letterheads that is the company looking like two companies — so this
+   * reminder is built from the same letterhead the quotation email is,
+   * and netlify/lib/letterhead.test.mjs is what stops the two copies of
+   * it drifting apart.
+   */
+  const SETTINGS = {
+    company: {
+      name: "TechZoid Technologies Private Limited",
+      address: "407, 4th Floor, Pearl Business Park", city: "New Delhi", state: "Delhi",
+      pincode: "110034", gstin: "07AAGCT9158R1Z0", pan: "AAGCT9158R",
+      cin: "U72900DL2016PTC302635",
+    },
+    uaeOffice: { address: "Free Zone C1 Building,\nAjman, UAE" },
+  };
+  const SUB = {
+    product: "Microsoft 365 Business Premium", vendor: "Microsoft",
+    seats: 25, term: "1 Year", expiryDate: "2027-02-05",
+  };
+  const mail = (step = 60) => renderRenewalEmail({
+    sub: SUB, step, customer: { contact: "Rahul Dubey", company: "ABC Private Limited" },
+    settings: SETTINGS,
+  }).html;
+
+  it("CARRIES THE LETTERHEAD, BOTH OFFICES AND THE REGISTRATIONS", () => {
+    const html = mail();
+    expect(html).toContain("Your Technology");
+    expect(html).toContain("India Office");
+    expect(html).toContain("UAE Office");
+    expect(html).toContain("07AAGCT9158R1Z0");
+    expect(html).toContain("U72900DL2016PTC302635");
+  });
+
+  it("STILL MARKS THE STEP IN ITS OWN COLOUR", () => {
+    /* The one thing a reminder has that a quotation does not. Sixty days
+       reading the same as seven is the whole point of the schedule being
+       three steps, and a letterhead is not a reason to lose it. */
+    expect(mail(60)).toContain("#1f4fd1");
+    expect(mail(30)).toContain("#b54708");
+    expect(mail(7)).toContain("#b42318");
+  });
+
+  it("keeps everything the reminder is for", () => {
+    const html = mail();
+    expect(html).toContain("Microsoft 365 Business Premium");
+    expect(html).toContain("Rahul Dubey");
+    /* No price, ever — see the note at the top of renewalMessages.mjs. */
+    expect(html).not.toMatch(/₹|Rs\./);
+  });
+});

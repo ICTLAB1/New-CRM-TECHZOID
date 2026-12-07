@@ -227,3 +227,71 @@ describe("the invitation to review us", () => {
     expect(t.text).not.toContain("g.page");
   });
 });
+
+describe("the letterhead on a payment message", () => {
+  /**
+   * THESE READ A DIFFERENT SETTINGS TABLE from every other kind of mail
+   * the CRM sends. `payment_tracker_settings` holds the schedule and the
+   * wording and carries no company block at all — no name, no addresses,
+   * no GSTIN. So the caller fetches the company row and passes it, and
+   * these check that it is actually used, and that a message still goes
+   * out when it is missing.
+   */
+  const BRAND = {
+    company: {
+      name: "TechZoid Technologies Private Limited",
+      address: "407, 4th Floor, Pearl Business Park", city: "New Delhi", state: "Delhi",
+      pincode: "110034", gstin: "07AAGCT9158R1Z0", pan: "AAGCT9158R",
+    },
+    uaeOffice: { address: "Free Zone C1 Building, Ajman, UAE" },
+  };
+  const BILL = {
+    invoice_no: "TZ/2026-27/0042", contact_name: "Rahul Dubey", currency: "INR",
+    amount: 118000, amount_paid: 0, invoice_date: "2026-11-10", due_date: "2026-12-07",
+  };
+  const RECEIPT = {
+    invoice_no: "TZ/2026-27/0042", contact_name: "Rahul Dubey", currency: "INR",
+    amount: 118000, amount_paid: 118000, paid_now: 118000, paid_on: "2026-12-07",
+  };
+
+  it("CARRIES THE SAME LETTERHEAD A QUOTATION DOES", () => {
+    const html = renderReminderEmail(BILL, "due", "2026-12-07", {}, BRAND).html;
+    expect(html).toContain("Your Technology");
+    expect(html).toContain("India Office");
+    expect(html).toContain("UAE Office");
+    expect(html).toContain("07AAGCT9158R1Z0");
+  });
+
+  it("carries it on the acknowledgement too", () => {
+    const html = renderThanksEmail(RECEIPT, {}, BRAND).html;
+    expect(html).toContain("Your Technology");
+    expect(html).toContain("07AAGCT9158R1Z0");
+  });
+
+  it("STILL SENDS WITH NO COMPANY ROW, on the plain header it had", () => {
+    /* A reminder about money that is owed is not a thing to withhold
+       because a settings row would not read. */
+    const html = renderReminderEmail(BILL, "due", "2026-12-07", {}).html;
+    expect(html).toContain("Payment due today");
+    expect(html).toContain("TZ/2026-27/0042");
+    expect(html).not.toContain("Your Technology");
+  });
+
+  it("SIGNS OFF WITH THE NAME THE LETTERHEAD PRINTS", () => {
+    /* The tracker's own row rarely names the company, so this fell
+       through to a hardcoded "Pvt. Ltd." while the letterhead eleven
+       lines above said "Private Limited" — two spellings of one company
+       in one email. */
+    const html = renderReminderEmail(BILL, "due", "2026-12-07", {}, BRAND).html;
+    expect(html).toContain("TechZoid Technologies Private Limited");
+    expect(html).not.toContain("Pvt. Ltd.");
+  });
+
+  it("does not print the old signature strip underneath it as well", () => {
+    /* Its artwork has the navy-and-orange wave baked in, and with the
+       footer band below it the message ended in two swooshes with a white
+       stripe between them. */
+    const html = renderReminderEmail(BILL, "due", "2026-12-07", {}, BRAND).html;
+    expect(html).not.toContain("email-signature.png");
+  });
+});

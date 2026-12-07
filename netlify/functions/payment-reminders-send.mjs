@@ -4,6 +4,7 @@ import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { billFromRow, daysBetween, scheduleFrom, stepDueToday, toneFor } from "../lib/paymentRules.mjs";
 import { renderReminderEmail } from "../lib/paymentMessages.mjs";
+import { companyBrand } from "../lib/letterhead.mjs";
 import { sendReminder } from "../lib/paymentSender.mjs";
 import { handler as runMorning } from "./payment-reminders-run.mjs";
 
@@ -61,7 +62,7 @@ export async function handler(event) {
       invoice_date: today, due_date: today,
     };
     const tone = ["upcoming", "due", "overdue", "firm", "final"].includes(body.tone) ? body.tone : "overdue";
-    const mail = renderReminderEmail(sample, tone, today, settings);
+    const mail = renderReminderEmail(sample, tone, today, settings, await companyBrand(admin, body.companyId));
     const result = await sendMail({
       admin, userId: settings.sendFromUserId || userId, to,
       subject: "[TEST] " + mail.subject, message: mail.text, html: mail.html,
@@ -91,7 +92,8 @@ export async function handler(event) {
   const tone = scheduled?.tone ?? (days < 0 ? "upcoming" : toneFor(days, schedule));
 
   if (body.action === "preview") {
-    return json(event, 200, { tone, ...renderReminderEmail(row, tone, today, settings) });
+    const brand = await companyBrand(admin, row.company_id);
+    return json(event, 200, { tone, ...renderReminderEmail(row, tone, today, settings, brand) });
   }
 
   if (body.action === "send") {

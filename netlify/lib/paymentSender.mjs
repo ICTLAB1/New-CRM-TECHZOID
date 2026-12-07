@@ -3,6 +3,7 @@ import { sendWhatsAppTemplate } from "./whatsapp.mjs";
 import { sendMessage } from "./whatsappSender.mjs";
 import { TEMPLATES } from "./whatsappTemplates.mjs";
 import { renderReminderEmail, renderThanksEmail, whatsappFor } from "./paymentMessages.mjs";
+import { companyBrand } from "./letterhead.mjs";
 
 /**
  * Send one reminder for one bill on one channel — exactly once.
@@ -86,7 +87,7 @@ export async function sendReminder({ admin, row, step, tone, channel, today, set
       });
     }
   } else {
-    const mail = renderReminderEmail(row, tone, today, settings);
+    const mail = renderReminderEmail(row, tone, today, settings, await companyBrand(admin, row.company_id));
     const cc = [...splitList(settings.ccEmails), ...splitList(row.cc)];
     result = await sendMail({
       admin,
@@ -181,7 +182,7 @@ export async function sendThanks({ admin, receipt, settings, today }) {
   }
   if (!claimed || claimed.length === 0) return { state: "already" };
 
-  const mail = renderThanksEmail(receipt, settings);
+  const mail = renderThanksEmail(receipt, settings, await companyBrand(admin, receipt.company_id));
   /* The customer's own further contacts, and not the company's ccEmails
      list: that exists so somebody sees the chasing, and copying it on
      every acknowledgement turns an accounts inbox into a feed. */

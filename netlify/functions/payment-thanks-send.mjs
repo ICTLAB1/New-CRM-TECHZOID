@@ -2,6 +2,7 @@ import { officeToday } from "../lib/today.mjs";
 import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { renderThanksEmail } from "../lib/paymentMessages.mjs";
+import { companyBrand } from "../lib/letterhead.mjs";
 import { sendThanks } from "../lib/paymentSender.mjs";
 import { notifyOnWhatsApp } from "../lib/whatsappAuto.mjs";
 
@@ -73,7 +74,8 @@ export async function handler(event) {
   }
 
   if (body.action === "preview") {
-    return json(event, 200, { to: receipt.email, ...renderThanksEmail(receipt, settings) });
+    const brand = await companyBrand(admin, receipt.company_id);
+    return json(event, 200, { to: receipt.email, ...renderThanksEmail(receipt, settings, brand) });
   }
   if (body.action !== "send") return fail(event, 400, "Unknown action.");
 

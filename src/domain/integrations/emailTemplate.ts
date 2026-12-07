@@ -640,7 +640,9 @@ const VRULE = `<td width="1" style="width:1px;background:${LINE};font-size:0;lin
  * text, so it can be changed from here, and it is still there for the many
  * readers whose client blocks pictures.
  */
-function letterheadHtml(company: EmailCompany): string {
+/* Exported for netlify/lib/letterhead.test.mjs, which holds the server
+   twin of this beside it and fails on any difference. */
+export function letterheadHtml(company: EmailCompany): string {
   /* A logo somebody configured wins; the bundled wordmark is the
      fallback. The other way round, a company that set its own would see
      ours on every quotation and have no way to tell why. */
@@ -900,7 +902,9 @@ function senderBlockHtml(company: EmailCompany, sender: EmailSender): string {
  * unselectable, uncopyable and wrong the day somebody updates them. Only
  * the wordmark and the curve above are images.
  */
-function footerBandHtml(company: EmailCompany, registration: string): string {
+/* Exported for netlify/lib/letterhead.test.mjs, which holds the server
+   twin of this beside it and fails on any difference. */
+export function footerBandHtml(company: EmailCompany, registration: string): string {
   const curve = asset(company, "footer-curve.png");
   const mark = pic(asset(company, "logo-white.png"), 150, company.name ?? "");
 

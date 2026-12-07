@@ -4,6 +4,7 @@ import { siteHref } from "./outreachSignature.mjs";
 import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
+import { footerBandHtml, letterheadCompany, letterheadHtml, partnerWallHtml, registrationLine, WIDE } from "./letterhead.mjs";
 import { fmtDate, greetingName } from "./paymentMessages.mjs";
 import { RENEWAL_STEPS, STEP_WORDING } from "./renewalSchedule.mjs";
 
@@ -242,40 +243,27 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
     .map((v) => clean(v)).filter(Boolean).join(", ");
   const phone = clean(brand.phone);
 
-  /* BOTH OFFICES, THE WAY A QUOTATION PRINTS THEM. This footer named only
-     the India address; a company with two of them had the second one
-     appear on its quotations and vanish from every reminder.
-     `uaeOffice` is its own settings section, the same one the browser
-     reads — see the offices in emailIdentity.ts.
-
-     LABELLED ONLY WHEN THERE ARE TWO. One lone "INDIA" over a single
-     address reads as though the other office has closed, so the label
-     appears only when it is distinguishing something. */
-  const uaeAddress = clean(settings.uaeOffice?.address).replace(/\s*\n\s*/g, ", ");
-  const offices = [
-    { label: "INDIA", address: addressParts },
-    { label: "UAE", address: uaeAddress },
-  ].filter((o) => o.address);
-  const officeLines = offices
-    .map((o) => {
-      const tag = offices.length > 1
-        ? `<span style="color:${accent};font-weight:700">${o.label}</span>&nbsp; `
-        : "";
-      return `<div style="font-size:12px;color:#667085;padding-top:3px">${tag}${escapeHtml(o.address)}</div>`;
-    })
-    .join("");
+  /* BOTH OFFICES, THE REGISTRATIONS AND THE WORDMARK NOW COME FROM THE
+     LETTERHEAD the quotation email is built from, so a customer who got a
+     quotation and then a reminder about the same licences sees one
+     company rather than two. See netlify/lib/letterhead.mjs, and the
+     twin test that stops the two copies drifting apart. */
+  const lh = letterheadCompany(settings, publicOrigin());
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e7ec">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${WIDE}px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e7ec">
 
-<tr><td style="height:4px;background:${accent}"></td></tr>
+${letterheadHtml(lh)}
 
-${logo ? `<tr><td style="padding:22px 28px 0">
-<img src="${escapeHtml(logo)}" alt="${escapeHtml(company)}" width="150" style="display:block;border:0;width:150px;height:auto">
-</td></tr>` : ""}
+${/* The step's colour still marks the message — it is the one thing a
+      reminder has that a quotation does not, and sixty days reading the
+      same as seven is the whole point of the schedule being three steps.
+      It sits under the letterhead now rather than above it, so the
+      company's own mark is the first thing in the message. */ ""}
+<tr><td style="padding:14px 28px 0"><div style="height:3px;background:${accent};font-size:0;line-height:0">&nbsp;</div></td></tr>
 
-<tr><td style="padding:${logo ? "18px" : "26px"} 28px 0">
+<tr><td style="padding:16px 28px 0">
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${accent};border-radius:999px;padding:5px 13px">
 <span style="font-size:12px;font-weight:700;color:#ffffff;letter-spacing:.03em">${escapeHtml(countdown)}</span>
 </td></tr></table>
@@ -310,12 +298,11 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 
 <tr><td style="padding:0 28px 18px">${reviewInviteHtml(reviewUrlFor(settings), reviewPalette(accent), escapeHtml, reviewBadgeUrl())}</td></tr>
 
-<tr><td style="border-top:1px solid #eaecf0;padding:16px 28px;background:#fcfcfd">
-<div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>
-${officeLines}
-${phone || site ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(phone)}${phone && site ? " &middot; " : ""}${site ? `<a href="${escapeHtml(site)}" style="color:${accent};text-decoration:none">${escapeHtml(clean(brand.website))}</a>` : ""}</div>` : ""}
-${strip ? `<div style="padding-top:14px">${strip}</div>` : ""}
-</td></tr>
+${phone || site ? `<tr><td style="border-top:1px solid #eaecf0;padding:13px 28px;background:#fcfcfd;font-size:12px;color:#667085">${escapeHtml(phone)}${phone && site ? " &middot; " : ""}${site ? `<a href="${escapeHtml(site)}" style="color:${accent};text-decoration:none">${escapeHtml(clean(brand.website))}</a>` : ""}</td></tr>` : ""}
+
+${partnerWallHtml(lh) || (strip ? `<tr><td style="padding:4px 28px 10px">${strip}</td></tr>` : "")}
+
+${footerBandHtml(lh, registrationLine(lh))}
 
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6;max-width:600px">${escapeHtml(notice)}</div>

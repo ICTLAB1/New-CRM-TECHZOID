@@ -2,6 +2,8 @@ import { escapeHtml } from "./html.mjs";
 import { reviewBadgeUrl, reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { partnerStripHtml, partnerStripUrl } from "./partnerStrip.mjs";
 import { automatedNotice } from "./automatedNotice.mjs";
+import { publicOrigin } from "../functions/portal-link.mjs";
+import { footerBandHtml, letterheadCompany, letterheadHtml, partnerWallHtml, registrationLine, WIDE } from "./letterhead.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
 import { TEMPLATES, buildParams } from "./whatsappTemplates.mjs";
 
@@ -116,12 +118,39 @@ function lines(tone, days, f) {
  * The ACKNOWLEDGEMENT below keeps it. That one goes out when the money has
  * arrived, which is the best moment there is to ask.
  */
-export function renderReminderEmail(row, tone, today, settings = {}) {
+/**
+ * The letterhead, when the caller supplied the company settings row.
+ *
+ * THESE MESSAGES READ A DIFFERENT SETTINGS TABLE. Payment reminders are
+ * configured in `payment_tracker_settings`, which carries the schedule and
+ * the wording and no company block at all — no name, no addresses, no
+ * GSTIN. So the caller passes the company `settings` row alongside it, and
+ * without one these fall back to the plain header they had rather than
+ * printing a letterhead with the company's name missing from it.
+ */
+function head(brand, accent) {
+  const lh = letterheadCompany(brand, publicOrigin());
+  if (!lh.name) return { top: `<tr><td style="height:4px;background:${accent}"></td></tr>`, foot: "" };
+  return {
+    top: `${letterheadHtml(lh)}
+<tr><td style="padding:14px 28px 0"><div style="height:3px;background:${accent};font-size:0;line-height:0">&nbsp;</div></td></tr>`,
+    foot: `${partnerWallHtml(lh)}${footerBandHtml(lh, registrationLine(lh))}`,
+  };
+}
+
+export function renderReminderEmail(row, tone, today, settings = {}, brand = {}) {
   const currency = row.currency || "INR";
   const outstanding = outstandingOf({ amount: row.amount, amountPaid: row.amount_paid });
   const paidSome = (Number(row.amount_paid) || 0) > 0;
   const days = Math.max(0, daysBetween(String(row.due_date).slice(0, 10), today));
-  const company = String(settings.companyName || "TechZoid Technologies Pvt. Ltd.");
+  /* THE COMPANY'S REAL NAME WHEN WE HAVE IT. `settings` here is the
+     payment tracker's own row, where `companyName` is usually unset — so
+     this fell through to a hardcoded "Pvt. Ltd." while the letterhead
+     above it, built from the company row, said "Private Limited". Two
+     spellings of one company, eleven lines apart, in the same email. */
+  const company = String(
+    settings.companyName || brand?.company?.name || "TechZoid Technologies Pvt. Ltd.",
+  ).trim();
   const bank = { ...DEFAULT_BANK, ...(settings.bank ?? {}) };
   /* The partner badges, under the sign-off, as on every other kind of mail
      the CRM sends. Note this reminder carries NO review invitation — that
@@ -183,15 +212,17 @@ export function renderReminderEmail(row, tone, today, settings = {}) {
   ].join("\n");
 
   const accent = tone === "final" ? "#b42318" : tone === "firm" ? "#b54708" : "#1f4fd1";
+  const letter = head(brand, accent);
+
   const tr = ([k, v], strong) =>
     `<tr><td style="padding:6px 0;color:#667085;font-size:13px">${escapeHtml(k)}</td>` +
     `<td style="padding:6px 0;text-align:right;font-size:13px;${strong ? "font-weight:700;color:#101828" : "color:#344054"}">${escapeHtml(v)}</td></tr>`;
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e4e7ec">
-<tr><td style="height:4px;background:${accent}"></td></tr>
-<tr><td style="padding:26px 28px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${letter.foot ? WIDE : 560}px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e4e7ec">
+${letter.top}
+<tr><td style="padding:${letter.foot ? "16px" : "26px"} 28px 8px">
 <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${accent};font-weight:700">${escapeHtml(tone === "upcoming" ? "Payment reminder" : tone === "due" ? "Payment due today" : "Payment overdue")}</div>
 <p style="margin:16px 0 0;font-size:14px;line-height:1.6">Dear ${escapeHtml(name)},</p>
 <p style="margin:12px 0 0;font-size:14px;line-height:1.6">${escapeHtml(words.opening)}</p>
@@ -209,8 +240,9 @@ ${bankRows.length ? `<tr><td style="padding:12px 28px"><div style="background:#f
 ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:0">Thank you for your business.</p>
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
-${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
+${letter.foot || !strip ? "" : `<div style="padding-top:16px">${strip}</div>`}
 </td></tr>
+${letter.foot}
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6">${escapeHtml(reminderNotice)}</div>
 </td></tr></table></body></html>`;
@@ -239,7 +271,7 @@ ${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
  * @param {object} r         the payment, as recorded
  * @param {object} settings  the company's tracker settings
  */
-export function renderThanksEmail(r, settings = {}) {
+export function renderThanksEmail(r, settings = {}, brand = {}) {
   const currency = r.currency || "INR";
   const amount = Number(r.amount) || 0;
   const received = Number(r.amount_paid) || 0;
@@ -249,7 +281,14 @@ export function renderThanksEmail(r, settings = {}) {
   const balance = Math.max(0, Math.round((amount - received) * 100) / 100);
   const settled = amount > 0 && balance < 0.005;
   const name = greetingName(r);
-  const company = String(settings.companyName || "TechZoid Technologies Pvt. Ltd.");
+  /* THE COMPANY'S REAL NAME WHEN WE HAVE IT. `settings` here is the
+     payment tracker's own row, where `companyName` is usually unset — so
+     this fell through to a hardcoded "Pvt. Ltd." while the letterhead
+     above it, built from the company row, said "Private Limited". Two
+     spellings of one company, eleven lines apart, in the same email. */
+  const company = String(
+    settings.companyName || brand?.company?.name || "TechZoid Technologies Pvt. Ltd.",
+  ).trim();
   const contactLine = String(settings.contactLine || "").trim();
   const signOff = String(settings.signOff || `Accounts Team\n${company}`).trim();
   const invoice = String(r.invoice_no ?? "");
@@ -305,15 +344,16 @@ export function renderThanksEmail(r, settings = {}) {
   ].join("\n");
 
   const accent = "#067647";
+  const letter = head(brand, accent);
   const tr = ([k, v], strong) =>
     `<tr><td style="padding:6px 0;color:#667085;font-size:13px">${escapeHtml(k)}</td>` +
     `<td style="padding:6px 0;text-align:right;font-size:13px;${strong ? "font-weight:700;color:#101828" : "color:#344054"}">${escapeHtml(v)}</td></tr>`;
 
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e4e7ec">
-<tr><td style="height:4px;background:${accent}"></td></tr>
-<tr><td style="padding:26px 28px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${letter.foot ? WIDE : 560}px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e4e7ec">
+${letter.top}
+<tr><td style="padding:${letter.foot ? "16px" : "26px"} 28px 8px">
 <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${accent};font-weight:700">${escapeHtml(settled ? "Payment received in full" : "Payment received")}</div>
 <p style="margin:16px 0 0;font-size:14px;line-height:1.6">Dear ${escapeHtml(name)},</p>
 <p style="margin:12px 0 0;font-size:14px;line-height:1.6">${escapeHtml(opening)}</p>
@@ -327,9 +367,10 @@ ${facts.map((row, i) => tr(row, i === 1 || (amount > 0 && i === facts.length - 1
 <p style="margin:0">${escapeHtml(closing)}</p>
 ${contactLine ? `<p style="margin:12px 0 0">${escapeHtml(contactLine)}</p>` : ""}
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
-${strip ? `<div style="padding-top:16px">${strip}</div>` : ""}
+${letter.foot || !strip ? "" : `<div style="padding-top:16px">${strip}</div>`}
 </td></tr>
 <tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml, reviewBadgeUrl())}</td></tr>
+${letter.foot}
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px">${escapeHtml(NOTE)}</div>
 </td></tr></table></body></html>`;
