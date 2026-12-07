@@ -80,7 +80,7 @@ echo "Setting blob CORS on ${AZURE_STORAGE_ACCOUNT} for ${#ORIGINS[@]} origin(s)
 #
 # PUT AND NOT PATCH. The rule set is replaced, so running this twice is
 # harmless and an origin removed from SITE_ORIGIN is actually removed.
-: "${AZURE_RESOURCE_GROUP:?export AZURE_RESOURCE_GROUP=<the storage account's resource group>}"
+: "${AZURE_RESOURCE_GROUP:?export AZURE_RESOURCE_GROUP=<resource group holding the storage account>}"
 
 SUB="$(az account show --query id -o tsv)"
 API="2023-05-01"

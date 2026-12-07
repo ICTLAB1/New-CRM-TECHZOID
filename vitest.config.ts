@@ -7,7 +7,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "netlify/**/*.test.mjs", "api/**/*.test.mjs"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "netlify/**/*.test.mjs", "api/**/*.test.mjs", "infra/**/*.test.mjs"],
     /* `api/netlify` is a symlink to `netlify/`, so the function handlers
        resolve from inside the deployment root. Without this, every test
        under netlify/ is discovered twice — once by each path — which does
