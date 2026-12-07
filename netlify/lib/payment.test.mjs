@@ -13,7 +13,7 @@ const { sendMail } = await import("./mailer.mjs");
 const { sendWhatsAppTemplate } = await import("./whatsapp.mjs");
 const { sendMessage } = await import("./whatsappSender.mjs");
 const { sendReminder, splitList } = await import("./paymentSender.mjs");
-const { renderReminderEmail, whatsappFor, renderDigest, money } = await import("./paymentMessages.mjs");
+const { renderReminderEmail, renderThanksEmail, whatsappFor, renderDigest, money } = await import("./paymentMessages.mjs");
 
 const row = {
   id: "b1", company_id: "c1", owner_id: "u1", invoice_no: "TZ/26-27/0142", customer_name: "Sharma Architects LLP",
@@ -189,10 +189,17 @@ describe("the invitation to review us", () => {
     due_date: "2026-12-01", currency: "INR",
   };
 
-  it("IS ON THE CUSTOMER'S REMINDER, in both halves", () => {
-    const m = renderReminderEmail(row, "due", "2026-12-07", {});
-    expect(m.html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
-    expect(m.text).toContain("Review us on Google");
+  it("IS NEVER ON THE CHASER, whatever the tone", () => {
+    /* Every other customer email carries it. This one does not: "you owe
+       us a lakh and eighteen thousand" and "would you say something nice
+       about us in public" do not belong in one message. A customer who is
+       late because they are unhappy has just been handed the form. */
+    for (const tone of ["due", "overdue", "final"]) {
+      const m = renderReminderEmail(row, tone, "2026-12-07", {});
+      expect(m.html, tone).not.toContain("g.page");
+      expect(m.html, tone).not.toContain("Review us on Google");
+      expect(m.text, tone).not.toContain("g.page");
+    }
   });
 
   it("IS NEVER ON THE INTERNAL DIGEST", () => {
@@ -203,9 +210,20 @@ describe("the invitation to review us", () => {
     expect(d.text ?? "").not.toContain("g.page");
   });
 
-  it("a company can switch it off", () => {
-    const m = renderReminderEmail(row, "due", "2026-12-07", { reviewInvite: false });
-    expect(m.html).not.toContain("g.page");
-    expect(m.text).not.toContain("g.page");
+  it("IS ON THE ACKNOWLEDGEMENT, which is the best moment to ask", () => {
+    /* The money has arrived and nothing is being asked of them. */
+    const t = renderThanksEmail(
+      { ...row, paid_amount: 118000, balance: 0, paid_on: "2026-12-05" }, {},
+    );
+    expect(t.html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
+    expect(t.text).toContain("Review us on Google");
+  });
+
+  it("a company can switch the acknowledgement's off too", () => {
+    const t = renderThanksEmail(
+      { ...row, paid_amount: 118000, balance: 0, paid_on: "2026-12-05" }, { reviewInvite: false },
+    );
+    expect(t.html).not.toContain("g.page");
+    expect(t.text).not.toContain("g.page");
   });
 });

@@ -101,6 +101,20 @@ function lines(tone, days, f) {
  * @param {string} today     yyyy-mm-dd
  * @param {object} settings  the company's tracker settings
  */
+/*
+ * ── NO REVIEW INVITATION ON THIS ONE ─────────────────────────────────
+ *
+ * Every other customer email carries the "review us on Google" strip. The
+ * chaser does not, at the company's instruction and for the obvious
+ * reason: "you owe us a lakh and eighteen thousand" and "would you say
+ * something nice about us in public" do not belong in one message. A
+ * customer who is late because they are unhappy has just been handed the
+ * form, and one who is late because somebody is on leave is being asked
+ * for a favour at the worst possible moment.
+ *
+ * The ACKNOWLEDGEMENT below keeps it. That one goes out when the money has
+ * arrived, which is the best moment there is to ask.
+ */
 export function renderReminderEmail(row, tone, today, settings = {}) {
   const currency = row.currency || "INR";
   const outstanding = outstandingOf({ amount: row.amount, amountPaid: row.amount_paid });
@@ -157,7 +171,6 @@ export function renderReminderEmail(row, tone, today, settings = {}) {
     "",
     "Regards,",
     signOff,
-    ...(reviewInviteText(reviewUrlFor(settings)) ? ["", reviewInviteText(reviewUrlFor(settings))] : []),
     "",
     reminderNotice,
   ].join("\n");
@@ -190,7 +203,6 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 <p style="margin:0">Thank you for your business.</p>
 <p style="margin:12px 0 0">Regards,<br>${escapeHtml(signOff).replace(/\n/g, "<br>")}</p>
 </td></tr>
-<tr><td style="padding:0 28px 22px">${reviewInviteHtml(reviewUrlFor(settings), REVIEW_PALETTE, escapeHtml)}</td></tr>
 </table>
 <div style="font-size:11px;color:#98a2b3;padding:12px;line-height:1.6">${escapeHtml(reminderNotice)}</div>
 </td></tr></table></body></html>`;
