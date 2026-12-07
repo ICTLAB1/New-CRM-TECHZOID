@@ -163,8 +163,12 @@ jobs:
       # *.azurestaticapps.net address, which to a browser are two different
       # origins; setting one leaves attachments broken on the other, in the
       # same invisible way as setting none.
+      # NOT ALLOWED TO FAIL THE DEPLOY. Attachments being broken is bad;
+      # the API not shipping because the CORS call was refused is worse,
+      # and that is exactly what happened the first time this ran.
       - name: let the browser reach Blob Storage
         if: steps.access.outputs.ready == 'yes'
+        continue-on-error: true
         env:
           SITE_ORIGIN: "https://crm.ttpldelhi.com https://happy-wave-0df67e900.3.azurestaticapps.net"
         run: |
@@ -174,7 +178,7 @@ jobs:
             echo "::warning::expected one storage account in $RG, found ${#NAMES[@]} (${NAMES[*]:-none}). Blob CORS not set; run infra/fix-blob-cors.sh with AZURE_STORAGE_ACCOUNT."
             exit 0
           fi
-          AZURE_STORAGE_ACCOUNT="${NAMES[0]}" bash infra/fix-blob-cors.sh
+          AZURE_STORAGE_ACCOUNT="${NAMES[0]}" AZURE_RESOURCE_GROUP="$RG" bash infra/fix-blob-cors.sh
 
       - name: deploy the API
         if: steps.access.outputs.ready == 'yes'

@@ -64,6 +64,29 @@ done
 
 echo "Setting blob CORS on ${AZURE_STORAGE_ACCOUNT} for ${#ORIGINS[@]} origin(s): ${SITE_ORIGIN}"
 
+# ── THE MANAGEMENT PLANE, NOT `az storage cors` ──────────────────────
+#
+# `az storage cors` is a DATA-plane command: it authenticates with an
+# account key or a SAS, and it does not take --auth-mode login at all —
+# passing it fails with "unrecognized arguments", which is how this was
+# found. There is no key to fall back on either: the account is created
+# with allowSharedKeyAccess:false on purpose, so the function app reaches
+# storage with its managed identity and nobody has to hold, rotate or
+# accidentally paste an account key.
+#
+# So the rules are set through ARM, with the signed-in identity — the same
+# resource and the same schema infra/main.bicep declares, which is why the
+# two cannot say different things.
+#
+# PUT AND NOT PATCH. The rule set is replaced, so running this twice is
+# harmless and an origin removed from SITE_ORIGIN is actually removed.
+: "${AZURE_RESOURCE_GROUP:?export AZURE_RESOURCE_GROUP=<the storage account's resource group>}"
+
+SUB="$(az account show --query id -o tsv)"
+API="2023-05-01"
+URL="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${AZURE_RESOURCE_GROUP}"
+URL="${URL}/providers/Microsoft.Storage/storageAccounts/${AZURE_STORAGE_ACCOUNT}/blobServices/default?api-version=${API}"
+
 # GET and HEAD to open an attachment, PUT to upload one, OPTIONS for the
 # preflight itself. No DELETE: removals go through /api/blob, which is where
 # the permission decision belongs.
@@ -73,20 +96,27 @@ echo "Setting blob CORS on ${AZURE_STORAGE_ACCOUNT} for ${#ORIGINS[@]} origin(s)
 # non-simple and forces a preflight. Leaving it out fails the uploads it is
 # needed for, while downloads carry on working — which looks like a
 # different bug entirely.
-az storage cors clear --services b --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login
-az storage cors add \
-  --services b \
-  --account-name "$AZURE_STORAGE_ACCOUNT" \
-  --auth-mode login \
-  --origins "${ORIGINS[@]}" \
-  --methods GET HEAD PUT OPTIONS \
-  --allowed-headers x-ms-blob-type content-type x-ms-blob-content-type \
-  --exposed-headers x-ms-request-id \
-  --max-age 3600
+RULES="$(
+  printf '%s\n' "${ORIGINS[@]}" | python3 -c '
+import json, sys
+origins = [o.strip() for o in sys.stdin if o.strip()]
+print(json.dumps({"properties": {"cors": {"corsRules": [
+    {"allowedOrigins": [o],
+     "allowedMethods": ["GET", "HEAD", "PUT", "OPTIONS"],
+     "allowedHeaders": ["x-ms-blob-type", "content-type", "x-ms-blob-content-type"],
+     "exposedHeaders": ["x-ms-request-id"],
+     "maxAgeInSeconds": 3600}
+    for o in origins]}}}))
+'
+)"
+
+az rest --method put --url "$URL" --headers "Content-Type=application/json" --body "$RULES" -o none
 
 echo
 echo "Done. Current rules:"
-az storage cors list --services b --account-name "$AZURE_STORAGE_ACCOUNT" --auth-mode login -o table
+az rest --method get --url "$URL" \
+  --query "properties.cors.corsRules[].{origins:join(',',allowedOrigins),methods:join(',',allowedMethods),maxAge:maxAgeInSeconds}" \
+  -o table
 
 echo
 echo "Now reload the CRM and attach a file. If it still fails, the browser"
