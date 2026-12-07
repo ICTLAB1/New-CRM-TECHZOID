@@ -31,9 +31,15 @@
 # ── USAGE ─────────────────────────────────────────────────────────────
 #
 #   az login
-#   SITE_ORIGIN=https://crm.example.com \
+#   SITE_ORIGIN="https://crm.example.com https://example.azurestaticapps.net" \
 #   AZURE_STORAGE_ACCOUNT=<account> \
 #     infra/fix-blob-cors.sh
+#
+# MORE THAN ONE ORIGIN, SPACE-SEPARATED, because a CRM reached on both a
+# custom domain and its *.azurestaticapps.net address is two origins to the
+# browser. Setting only one leaves attachments broken on the other, in the
+# same invisible way as setting none — and which one a person is on depends
+# on the link they followed.
 #
 # Find the account name with:
 #   az storage account list -g <resource-group> --query "[].name" -o tsv
@@ -41,17 +47,22 @@
 set -euo pipefail
 
 : "${AZURE_STORAGE_ACCOUNT:?export AZURE_STORAGE_ACCOUNT=<storage account name>}"
-: "${SITE_ORIGIN:?export SITE_ORIGIN=https://crm.example.com — the address the CRM is served on}"
+: "${SITE_ORIGIN:?export SITE_ORIGIN=https://crm.example.com — every address the CRM is served on, space-separated}"
 
-case "$SITE_ORIGIN" in
-  https://*) ;;
-  # A SCHEME IS NOT OPTIONAL. Azure matches the Origin header exactly, and
-  # the browser always sends a scheme — so "crm.example.com" without one
-  # matches nothing and fails in the same invisible way as no rule at all.
-  *) echo "SITE_ORIGIN must start with https:// — got '$SITE_ORIGIN'" >&2; exit 2 ;;
-esac
+# A SCHEME IS NOT OPTIONAL, on any of them. Azure matches the Origin header
+# exactly, and the browser always sends a scheme — so "crm.example.com"
+# without one matches nothing and fails in the same invisible way as no
+# rule at all. Checked per origin, because one bad entry in a list would
+# otherwise be the one nobody notices.
+read -r -a ORIGINS <<< "$SITE_ORIGIN"
+for o in "${ORIGINS[@]}"; do
+  case "$o" in
+    https://*) ;;
+    *) echo "every SITE_ORIGIN must start with https:// — got '$o'" >&2; exit 2 ;;
+  esac
+done
 
-echo "Setting blob CORS on ${AZURE_STORAGE_ACCOUNT} for ${SITE_ORIGIN}"
+echo "Setting blob CORS on ${AZURE_STORAGE_ACCOUNT} for ${#ORIGINS[@]} origin(s): ${SITE_ORIGIN}"
 
 # GET and HEAD to open an attachment, PUT to upload one, OPTIONS for the
 # preflight itself. No DELETE: removals go through /api/blob, which is where
@@ -67,7 +78,7 @@ az storage cors add \
   --services b \
   --account-name "$AZURE_STORAGE_ACCOUNT" \
   --auth-mode login \
-  --origins "$SITE_ORIGIN" \
+  --origins "${ORIGINS[@]}" \
   --methods GET HEAD PUT OPTIONS \
   --allowed-headers x-ms-blob-type content-type x-ms-blob-content-type \
   --exposed-headers x-ms-request-id \

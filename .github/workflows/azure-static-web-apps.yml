@@ -144,6 +144,38 @@ jobs:
           echo "::add-mask::$DB"
           DB="$DB" bash infra/migrate.sh
 
+      # ── LET THE BROWSER REACH BLOB STORAGE ──────────────────────────
+      # Attachment bytes do not go through /api: the browser asks for a
+      # signed URL and then talks to <account>.blob.core.windows.net
+      # directly, to keep a 20MB upload out of a function billed by the
+      # second. That request is cross-origin, and a storage account with no
+      # CORS rule makes the browser refuse to send it — "TypeError: Failed
+      # to fetch", with nothing in any server log, because no request ever
+      # reached a server.
+      #
+      # ON EVERY DEPLOY, not once by hand. The rules are declared in
+      # infra/main.bicep too, but an account that already exists does not
+      # get them until a full apply, and the fix is the kind of thing that
+      # is done once and silently undone by the next rebuild. Setting them
+      # here costs a second and makes them true after every deploy.
+      #
+      # BOTH ORIGINS. The CRM is reached on its custom domain and on its
+      # *.azurestaticapps.net address, which to a browser are two different
+      # origins; setting one leaves attachments broken on the other, in the
+      # same invisible way as setting none.
+      - name: let the browser reach Blob Storage
+        if: steps.access.outputs.ready == 'yes'
+        env:
+          SITE_ORIGIN: "https://crm.ttpldelhi.com https://happy-wave-0df67e900.3.azurestaticapps.net"
+        run: |
+          set -euo pipefail
+          mapfile -t NAMES < <(az storage account list -g "$RG" --query "[].name" -o tsv)
+          if [ "${#NAMES[@]}" -ne 1 ]; then
+            echo "::warning::expected one storage account in $RG, found ${#NAMES[@]} (${NAMES[*]:-none}). Blob CORS not set; run infra/fix-blob-cors.sh with AZURE_STORAGE_ACCOUNT."
+            exit 0
+          fi
+          AZURE_STORAGE_ACCOUNT="${NAMES[0]}" bash infra/fix-blob-cors.sh
+
       - name: deploy the API
         if: steps.access.outputs.ready == 'yes'
         run: |
