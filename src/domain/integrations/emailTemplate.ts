@@ -513,8 +513,14 @@ function headerHtml(company: EmailCompany): string {
             style="display:block;width:150px;max-width:150px;height:auto;border:0;margin:0 0 12px;" />`
     : "";
 
+  /* NO HEAVY RULE UNDER IT. There was a 2px bar in the head colour here,
+     which is the one thing that made this header read as a different
+     design from the renewal reminders' — they open with the accent strip
+     at the very top of the card and then simply the mark. The card's own
+     top bar does that job now, and a second rule four lines below it was
+     the letterhead stated twice. */
   return `<tr>
-    <td style="padding:22px 18px 16px;border-bottom:2px solid ${HEAD};">
+    <td style="padding:22px 28px 14px;">
       ${mark}
       ${words}
     </td>
@@ -933,11 +939,16 @@ export function buildEmailHtml(content: EmailContent): string {
     <tr>
       <td align="center">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"
-               style="width:100%;max-width:600px;background:${CARD};border:1px solid ${RULE};border-radius:8px;font-family:${FONT};">
+               style="width:100%;max-width:600px;background:${CARD};border:1px solid ${RULE};border-radius:12px;overflow:hidden;font-family:${FONT};">
+          ${/* THE ACCENT BAR, as on the renewal reminders. A quotation and
+                the reminder that chases it sat side by side looking like
+                mail from two companies; this is the cheapest half of
+                closing that, and it is the first thing the eye lands on. */ ""}
+          <tr><td style="height:4px;background:${ACCENT};"></td></tr>
           ${headerHtml(company)}
           ${content.hero ? heroHtml(content.hero) : ""}
           <tr>
-            <td style="padding:22px 18px 26px;">
+            <td style="padding:22px 28px 26px;">
               ${greetingHtml}
               ${heading}
               ${forwardNoteHtml(content.forwardNote)}
@@ -958,26 +969,38 @@ export function buildEmailHtml(content: EmailContent): string {
               ${reviewInviteHtml(content.reviewUrl, REVIEW_PALETTE, escapeHtml, company.reviewBadge)}
             </td>
           </tr>
-        </table>
 
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;font-family:${FONT};">
+          ${/* THE COMPANY BAND, INSIDE THE CARD — the renewal's shape.
+                It used to be a centred block of grey text floating on the
+                page below the card, which read as a mail footer bolted on
+                rather than as part of the letter. Left-aligned and on its
+                own tint, as the reminders have it.
+
+                NOT REPEATING THE CERTIFICATIONS: the signature above states
+                them in one line, and saying it again six lines lower is the
+                same claim twice in one message. */ ""}
           <tr>
-            <td style="padding:16px 18px 0;text-align:center;font-size:12px;line-height:1.7;color:${MUTED};">
-              ${company.name ? `<div style="font-weight:600;color:${INK};">${escapeHtml(company.name)}</div>` : ""}
-              ${addressLine ? `<div>${escapeHtml(addressLine)}</div>` : ""}
-              ${footerFacts ? `<div>${footerFacts}</div>` : ""}
-              ${registration ? `<div>${registration}</div>` : ""}
-              ${/* NOT REPEATED HERE. The signature above states the
-                    certifications in one line; saying it again six lines
-                    lower is the same claim twice in one message. */ ""}
-              ${content.automated
-                ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid ${RULE};font-size:11px;line-height:1.6;">`
-                  + escapeHtml(automatedNotice(content.automated, company.name ?? ""))
-                  + "</div>"
-                : ""}
+            <td style="border-top:1px solid ${RULE};background:${ZEBRA};padding:16px 28px;font-size:12px;line-height:1.7;color:${MUTED};">
+              ${company.name ? `<div style="font-size:13px;font-weight:700;color:${INK};">${escapeHtml(company.name)}</div>` : ""}
+              ${addressLine ? `<div style="padding-top:3px;">${escapeHtml(addressLine)}</div>` : ""}
+              ${footerFacts ? `<div style="padding-top:3px;">${footerFacts}</div>` : ""}
+              ${registration ? `<div style="padding-top:3px;">${registration}</div>` : ""}
             </td>
           </tr>
         </table>
+
+        ${/* AND THE AUTOMATED NOTICE OUTSIDE IT, small and grey, where the
+              reminders put it. It is a statement about the message rather
+              than part of it, so it does not belong inside the letter. */ ""}
+        ${content.automated
+          ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:100%;max-width:600px;font-family:${FONT};">
+               <tr>
+                 <td style="padding:12px 18px 0;font-size:11px;line-height:1.6;color:${MUTED};">`
+            + escapeHtml(automatedNotice(content.automated, company.name ?? ""))
+            + `</td>
+               </tr>
+             </table>`
+          : ""}
       </td>
     </tr>
   </table>

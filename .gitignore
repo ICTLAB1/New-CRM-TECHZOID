@@ -30,3 +30,5 @@ supabase/azure/*.raw
 src/**/*.js
 scripts/**/*.js
 __pycache__/
+previews/
+make-previews.mts

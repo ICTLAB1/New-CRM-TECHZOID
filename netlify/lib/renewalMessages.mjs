@@ -242,6 +242,29 @@ export function renderRenewalEmail({ sub = {}, step, customer = {}, settings = {
     .map((v) => clean(v)).filter(Boolean).join(", ");
   const phone = clean(brand.phone);
 
+  /* BOTH OFFICES, THE WAY A QUOTATION PRINTS THEM. This footer named only
+     the India address; a company with two of them had the second one
+     appear on its quotations and vanish from every reminder.
+     `uaeOffice` is its own settings section, the same one the browser
+     reads — see the offices in emailIdentity.ts.
+
+     LABELLED ONLY WHEN THERE ARE TWO. One lone "INDIA" over a single
+     address reads as though the other office has closed, so the label
+     appears only when it is distinguishing something. */
+  const uaeAddress = clean(settings.uaeOffice?.address).replace(/\s*\n\s*/g, ", ");
+  const offices = [
+    { label: "INDIA", address: addressParts },
+    { label: "UAE", address: uaeAddress },
+  ].filter((o) => o.address);
+  const officeLines = offices
+    .map((o) => {
+      const tag = offices.length > 1
+        ? `<span style="color:${accent};font-weight:700">${o.label}</span>&nbsp; `
+        : "";
+      return `<div style="font-size:12px;color:#667085;padding-top:3px">${tag}${escapeHtml(o.address)}</div>`;
+    })
+    .join("");
+
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e7ec">
@@ -289,7 +312,7 @@ ${contactLine ? `<p style="margin:0 0 12px">${escapeHtml(contactLine)}</p>` : ""
 
 <tr><td style="border-top:1px solid #eaecf0;padding:16px 28px;background:#fcfcfd">
 <div style="font-size:13px;font-weight:700;color:#101828">${escapeHtml(company)}</div>
-${addressParts ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(addressParts)}</div>` : ""}
+${officeLines}
 ${phone || site ? `<div style="font-size:12px;color:#667085;padding-top:3px">${escapeHtml(phone)}${phone && site ? " &middot; " : ""}${site ? `<a href="${escapeHtml(site)}" style="color:${accent};text-decoration:none">${escapeHtml(clean(brand.website))}</a>` : ""}</div>` : ""}
 ${strip ? `<div style="padding-top:14px">${strip}</div>` : ""}
 </td></tr>
