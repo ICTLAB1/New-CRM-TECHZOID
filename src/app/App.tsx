@@ -116,7 +116,7 @@ function LiveApp() {
 }
 
 function LiveWorkbench({ user }: { user: SignedInUser }) {
-  useAutoUpdate();
+  const update = useAutoUpdate();
   /* Which company, THEN the workspace. Every query the store makes is
      narrowed to the active company, so loading the other way round fetches
      one company's records only to discard them — and for somebody who
@@ -178,6 +178,18 @@ function LiveWorkbench({ user }: { user: SignedInUser }) {
         <div className="page-banner notice notice-bad">
           <span>{ws.saveError}</span>
           <Button size="sm" tone="quiet" onClick={ws.dismissSaveError}>Dismiss</Button>
+        </div>
+      ) : update.ready ? (
+        /* A FAILED SAVE COMES FIRST. Both can be true at once, and one of
+           them is about work that has just been lost; a new version can
+           wait the few seconds it takes to read the other.
+
+           NO DISMISS. The CRM reloads itself at the next quiet moment
+           anyway, so dismissing would hide the notice without stopping
+           what it announces — which is worse than not offering it. */
+        <div className="page-banner notice notice-good">
+          <span>A new version of the CRM is ready. It will load itself when you pause, or take it now.</span>
+          <Button size="sm" tone="primary" onClick={update.apply}>Reload now</Button>
         </div>
       ) : null}
     />

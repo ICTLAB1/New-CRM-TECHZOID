@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /**
  * Pick up a new version of the CRM without anybody pressing Ctrl+Shift+R.
@@ -11,6 +11,14 @@ import { useEffect } from "react";
  * so it waits for a safe moment: the tab visible, no panel or dialog open
  * (every editor here is one), no field focused, and nothing typed or
  * clicked for a minute. Until then it simply checks again shortly.
+ *
+ * AND IT SAYS SO, which it did not. For somebody actually working — a
+ * dialog open, typing, clicking — that quiet minute may never arrive, so
+ * the reload waited for ever and nothing on screen admitted an update was
+ * sitting there. The only symptom was still running last week's code and
+ * having to press Ctrl+Shift+R, which is exactly the thing this exists to
+ * avoid. It now reports when one is ready, so the banner can offer it and
+ * the person can take it at a moment they choose.
  *
  * The DATA is not what this is for — the workspace already refetches every
  * 45 seconds and whenever the tab comes back into view (useWorkspace.ts).
@@ -41,7 +49,18 @@ function safeToReload(lastActivity: number): boolean {
   return Date.now() - lastActivity > QUIET_MS;
 }
 
-export function useAutoUpdate(enabled = true): void {
+export interface AutoUpdate {
+  /** A newer build is on the server and this page is not running it. */
+  ready: boolean;
+  /** Take it now. Offered rather than taken, because the person knows
+   *  whether they are in the middle of something and this does not. */
+  apply: () => void;
+}
+
+export function useAutoUpdate(enabled = true): AutoUpdate {
+  const [ready, setReady] = useState(false);
+  const apply = useCallback(() => { window.location.reload(); }, []);
+
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return;
     const current = runningScript();
@@ -56,9 +75,14 @@ export function useAutoUpdate(enabled = true): void {
     let pending = false;
     const tick = async () => {
       try {
+        /* ASKED ONLY UNTIL THE ANSWER IS YES. Once a newer build is known
+           the server is not asked again, which is also what keeps the
+           offer on screen: a build that appeared and then vanished cannot
+           withdraw it from somebody who was about to press it. */
         if (!pending) {
           const latest = await latestScript();
           pending = !!latest && latest !== current;
+          setReady(pending);
         }
         if (pending && safeToReload(lastActivity)) {
           window.location.reload();
@@ -76,4 +100,6 @@ export function useAutoUpdate(enabled = true): void {
       events.forEach((e) => window.removeEventListener(e, touch));
     };
   }, [enabled]);
+
+  return { ready, apply };
 }
