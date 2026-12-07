@@ -183,10 +183,6 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
   let y = M;
 
-  /** Set when the partner bands had to open a page of their own, so the
-   *  terms set below them rather than on a sheet after them. */
-  let stripsOpenedPage = false;
-
   const need = (mm: number): void => {
     if (y + mm > A4.h - footReserve) { pdf.addPage(); y = M; }
   };
@@ -572,7 +568,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const sumW = 78;
     const sumX = M + CW - sumW;
     const leftW = CW - sumW - 7;
-    const rowH = BANDED ? 5.0 : 5.6;
+    const rowH = BANDED ? 4.5 : 5.6;
 
     /* Measure BOTH columns before deciding where the block goes. Sizing the
        break from the summary alone let a fourteen-clause terms column run
@@ -584,7 +580,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       : 0;
 
     const summaryRows = m.money.rows.length + (m.money.advance ? 1 : 0);
-    const wordsH = m.money.amountInWords ? (BANDED ? 11 : 14) : 0;
+    const wordsH = m.money.amountInWords ? (BANDED ? 9 : 14) : 0;
     const summaryH = 6.4 + summaryRows * rowH + 9 + wordsH + 3;
 
     const usable = A4.h - M - footReserve;
@@ -672,7 +668,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       }
     }
 
-    y = Math.max(sy, ly) + 4;
+    y = Math.max(sy, ly) + (BANDED ? 2.5 : 4);
   }
 
   /* ─────────────────── HSN / SAC summary ─────────────────── */
@@ -829,13 +825,17 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const tp = m.termsPage;
     if (!tp) return;
 
-    /* Not a fresh page when the partner bands have just opened one and
-       are sitting at the top of it: the terms set underneath them. */
-    if (!stripsOpenedPage) {
+    /* A SHEET OF ITS OWN ONLY WHEN THIS ONE IS SPENT. On the banded
+       design the signature row and the partner bands can spill onto a
+       second page and leave 170mm of it empty — and opening a third
+       sheet for the terms then puts them on page three behind a page
+       that is nine tenths white. They set below whatever is already
+       there when there is a useful amount of page left.
+       The typeset design keeps its clean break: nothing spills there. */
+    if (!BANDED || A4.h - footReserve - y < 120) {
       pdf.addPage();
       y = M;
     }
-    stripsOpenedPage = false;
 
     pdf.setFont("helvetica", "bold").setFontSize(12.5).setTextColor(...BRAND);
     pdf.text(tp.title, A4.w / 2, y + 6, { align: "center" });
@@ -1267,7 +1267,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /** Masthead artwork, the document's name, and the reference card. */
   function drawHeaderBanded(): void {
     drawBand(DOC_MASTHEAD, 0);
-    const top = bandH(DOC_MASTHEAD) + 4;
+    const top = bandH(DOC_MASTHEAD) + 3;
 
     /* The number, the two dates and the revision — the four the design
        puts in the card. Taken from the model's own labels so a proforma
@@ -1281,7 +1281,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     ];
     const cardW = Math.min(118, cells.length * 29);
     const cardX = M + CW - cardW;
-    const cardH = 17;
+    const cardH = 15;
 
     /* THE TITLE IS FITTED TO WHAT THE CARD LEAVES. At a fixed 25pt
        "PROFORMA INVOICE" ran straight under the card and the document
@@ -1302,11 +1302,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         pdf.line(cx, top + 3.2, cx, top + cardH - 3.2);
       }
       pdf.setFont("helvetica", "bold").setFontSize(6.8).setTextColor(...MUTED);
-      pdf.text(String(k).toUpperCase(), cx + cellW / 2, top + 6.6, { align: "center" });
+      pdf.text(String(k).toUpperCase(), cx + cellW / 2, top + 6, { align: "center" });
       const value = String(v ?? "—");
       pdf.setFont("helvetica", "bold").setTextColor(...INK);
-      pdf.setFontSize(fitFont(value, cellW - 4, 8.4, "line", 5.4));
-      pdf.text(value, cx + cellW / 2, top + 12.6, { align: "center" });
+      pdf.setFontSize(fitFont(value, cellW - 4, 8, "line", 5.4));
+      pdf.text(value, cx + cellW / 2, top + 11.4, { align: "center" });
     });
 
     y = top + cardH + 4;
@@ -1324,16 +1324,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        it. A card sized from its own content left a quotation whose ship-to
        is one line shorter looking like a mistake. */
     const measure = (party: typeof m.parties[number]): number => {
-      let py = 14;
-      pdf.setFont("helvetica", "bold").setFontSize(9);
-      py += (pdf.splitTextToSize(party.name, colW - 9) as string[]).length * 4;
-      pdf.setFont("helvetica", "normal").setFontSize(7.4);
+      let py = 12.5;
+      pdf.setFont("helvetica", "bold").setFontSize(8.4);
+      py += (pdf.splitTextToSize(party.name, colW - 9) as string[]).length * 3.6;
+      pdf.setFont("helvetica", "normal").setFontSize(6.9);
       for (const line of party.lines) {
-        py += (pdf.splitTextToSize(line, colW - 9) as string[]).length * 3.2;
+        py += (pdf.splitTextToSize(line, colW - 9) as string[]).length * 2.9;
       }
-      return py + 2 + party.rows.filter(([, v]) => v).length * 4.1 + 1.5;
+      return py + 1.5 + party.rows.filter(([, v]) => v).length * 3.7 + 1;
     };
-    const cardH = Math.max(...m.parties.map(measure), 34);
+    const cardH = Math.max(...m.parties.map(measure), 31);
     need(cardH + 5);
 
     m.parties.forEach((party, i) => {
@@ -1352,36 +1352,36 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       pdf.setFillColor(...edge);
       pdf.rect(x + 0.2, top + 0.2, 1.4, cardH - 0.4, "F");
 
-      pdf.setFont("helvetica", "bold").setFontSize(8.6).setTextColor(...BRAND);
-      pdf.text(party.heading, x + 6, top + 6.4);
+      pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...BRAND);
+      pdf.text(party.heading, x + 6, top + 6.2);
 
-      let py = top + 14;
-      pdf.setFont("helvetica", "bold").setFontSize(9).setTextColor(...INK);
+      let py = top + 12.5;
+      pdf.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(...INK);
       const nameLines = pdf.splitTextToSize(party.name, colW - 9) as string[];
       pdf.text(nameLines, x + 5, py);
-      py += nameLines.length * 4;
+      py += nameLines.length * 3.6;
 
-      pdf.setFont("helvetica", "normal").setFontSize(7.4).setTextColor(...MUTED);
+      pdf.setFont("helvetica", "normal").setFontSize(6.9).setTextColor(...MUTED);
       for (const line of party.lines) {
         const wrapped = pdf.splitTextToSize(line, colW - 9) as string[];
         pdf.text(wrapped, x + 5, py);
-        py += wrapped.length * 3.2;
+        py += wrapped.length * 2.9;
       }
       py += 2;
       for (const [k, v] of party.rows) {
         if (!v) continue;
-        pdf.setFont("helvetica", "normal").setFontSize(7.2).setTextColor(...MUTED);
+        pdf.setFont("helvetica", "normal").setFontSize(6.7).setTextColor(...MUTED);
         pdf.text(String(k), x + 5, py);
         pdf.text(":", x + colW * 0.37, py);
-        pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...INK);
+        pdf.setFont("helvetica", "bold").setFontSize(6.7).setTextColor(...INK);
         const val = String(v);
-        pdf.setFontSize(fitFont(val, colW - colW * 0.37 - 7, 7.2, "line", 5));
+        pdf.setFontSize(fitFont(val, colW - colW * 0.37 - 7, 6.7, "line", 5));
         pdf.text(val, x + colW * 0.37 + 3, py);
-        py += 4.1;
+        py += 3.7;
       }
     });
 
-    y = top + cardH + 3;
+    y = top + cardH + 2;
 
     /* Everything the reference card could not hold — the customer id, the
        sales executive, the enquiry reference, and the reference strip the
@@ -1405,7 +1405,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       const text = rest.map(([k, v]) => `${k}: ${v}`).join("     |     ");
       const lines = pdf.splitTextToSize(text, CW) as string[];
       pdf.text(lines, M, y + 3);
-      y += 1 + lines.length * 3.2;
+      y += 1 + lines.length * 3.0;
     }
     y += 2;
   }
@@ -1432,7 +1432,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        QR reads off a phone at arm's length. */
     const scanSize = 21;
     const scanBox = m.scan ? scanSize + SCAN_QUIET * 2 : 0;
-    const h = Math.max(bank ? 15 + bank.rows.length * 4.6 : 0, stamp ? 26 : 22, scanBox);
+    const h = Math.max(bank ? 15 + bank.rows.length * 4.6 : 0, stamp ? 21 : 19, scanBox);
 
     need(h + 5);
     const top = y;
@@ -1466,8 +1466,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     pdf.setFont("helvetica", "bold").setFontSize(8.2).setTextColor(...INK);
     pdf.text(pdf.splitTextToSize(m.signature.forLine, rightW * 0.52) as string[], rightX + 5, top + 6);
     if (stamp) {
-      const box = fitBox(stamp, Math.min(27, rightW * 0.38), h - 7);
-      pdf.addImage(stamp.src, "PNG", rightX + rightW - box.w - 5, top + 3.5, box.w, box.h, undefined, "FAST");
+      /* h - 3, not h - 7: the card is tight enough now that a seal
+         inset on both edges came out at 14mm, which is a sticker, not a
+         company stamp. A millimetre and a half of air is all it needs. */
+      const box = fitBox(stamp, Math.min(27, rightW * 0.38), h - 3);
+      pdf.addImage(stamp.src, "PNG", rightX + rightW - box.w - 5, top + 1.5, box.w, box.h, undefined, "FAST");
     }
     const lineY = top + h - 9;
     rule(lineY, rightX + 5, rightX + rightW * 0.56, BORDER, 0.3);
@@ -1499,10 +1502,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        this one is full. That page is the terms page: drawTermsPage starts
        below them instead of opening a third sheet, so the terms still
        begin on page two either way. */
-    if (A4.h - footReserve - y < h + 2) {
+    if (A4.h - footReserve - y < h + 1) {
       pdf.addPage();
       y = M;
-      stripsOpenedPage = true;
     }
     drawBand(DOC_PARTNERS, y);
     drawBand(DOC_GEM, y + bandH(DOC_PARTNERS));
