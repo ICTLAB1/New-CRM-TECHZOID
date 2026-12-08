@@ -1,4 +1,4 @@
-import { computeDocument } from "../../src/domain/tax/compute";
+import { computeDocument } from "./taxCompute.mjs";
 import { isVisibleToCustomer, publicDocument } from "./portalView.mjs";
 
 /**

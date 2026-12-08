@@ -219,7 +219,22 @@ export function bridge(name, dir = FUNCTIONS_DIR) {
       /* The handler's own errors are its business — it has already decided
          what to tell the caller. This is for the ones it did not catch, and
          the detail goes to the log, never into the body. */
-      (context?.error ?? console.error)(`${name} failed:`, err?.stack ?? err);
+      /* BOUND, not plucked off the object. `context.error` reads a private
+         field on the InvocationContext, so calling it detached throws
+         "Cannot read private member from an object whose class did not
+         declare it" — from inside the catch, which then replaces the real
+         error with that one. website-quotes-push failed 179 times out of
+         179 and every single log line said the TypeError instead of the
+         import error that actually caused it. */
+      const log = typeof context?.error === "function"
+        ? (...args) => context.error(...args)
+        : console.error;
+      try {
+        log(`${name} failed:`, err?.stack ?? err);
+      } catch {
+        /* Never let logging a failure become the failure. */
+        console.error(`${name} failed:`, err?.stack ?? err);
+      }
       return { status: 500, jsonBody: { error: "Something went wrong." } };
     }
   };

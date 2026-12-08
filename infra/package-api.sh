@@ -12,6 +12,18 @@ cp -RL "$ROOT/api/." "$PKG/"
 rm -rf "$PKG/netlify"
 cp -R "$ROOT/netlify" "$PKG/netlify"
 mkdir -p "$PKG/api" && cp -R "$ROOT/api/lib" "$PKG/api/lib"
+# ── the totals, compiled ────────────────────────────────────────────
+# netlify/lib/taxCompute.mjs is a shim onto src/domain/tax/compute.ts,
+# which is right for the tests and impossible in the package: src/ is not
+# shipped, and Node cannot import TypeScript anyway. So the real module is
+# built over the top of the shim, and the deployed code runs the same
+# arithmetic as the browser rather than a second hand-written copy of it.
+#
+# website-quotes-push failed on every single run until this existed.
+npx --prefix "$ROOT" esbuild "$ROOT/src/domain/tax/compute.ts" \
+  --bundle --format=esm --platform=node --log-level=warning \
+  --outfile="$PKG/netlify/lib/taxCompute.mjs"
+
 find "$PKG" -name "*.test.mjs" -delete
 rm -f "$OUT"
 ( cd "$PKG" && zip -qr "$OUT" . )
