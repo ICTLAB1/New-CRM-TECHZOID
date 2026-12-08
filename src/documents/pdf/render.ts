@@ -892,7 +892,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
     /* ---- acceptance ---- */
     const statement = pdf.splitTextToSize(tp.acceptance.statement, CW - 8) as string[];
-    const SIGN_H = 46;
+    const SIGN_H = 50;
     const blockH = 10 + statement.length * 4 + 6 + SIGN_H;
     /* The whole block or none of it. An acceptance whose signature lines
        start on the next page is a page nobody can sign. */
@@ -936,14 +936,28 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       cy += 4.5;
       pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...BRAND);
       pdf.text(pdf.splitTextToSize(col.party, colW) as string[], col.x, cy);
-      /* Room to sign: a band above the rule, not a rule under the name. */
-      cy += 18;
+      /* Room to sign: a band above the rule, not a rule under the name.
+         22, not 18, because our seal goes in it and a 22mm seal in an
+         18mm band has to hang out of one end of it. */
+      cy += 22;
       /* OURS IS ALREADY STAMPED. This sheet goes to the customer to sign
          and return, so their column is left clear for their own seal —
-         that is what the "Company Seal" label beneath it is asking for. */
+         that is what the "Company Seal" label beneath it is asking for.
+
+         CLEAR OF THE RULE, unlike the seal on the signature band of page
+         one. There the overlap is right: a real seal is pressed over a
+         signature and one floating clear of it looks pasted on. Here the
+         rule is not a decoration, it is the line a person has to sign,
+         and ours was printed straight through it — across the space the
+         customer needs, on the one page of the document we are asking
+         them to sign and send back. */
       if (!col.seal && m.signature.stamp) {
-        const box = fitBox(m.signature.stamp, 22, 22);
-        pdf.addImage(m.signature.stamp.src, "PNG", col.x + colW - box.w, cy - 20, box.w, box.h, undefined, "FAST");
+        const box = fitBox(m.signature.stamp, 19, 19);
+        pdf.addImage(
+          m.signature.stamp.src, "PNG",
+          col.x + colW - box.w - 2, cy - box.h - 2,
+          box.w, box.h, undefined, "FAST",
+        );
       }
       rule(cy, col.x, col.x + colW, INK, 0.3);
       cy += 4;
