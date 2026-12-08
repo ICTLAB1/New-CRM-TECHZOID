@@ -320,7 +320,16 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       }
       runtime: {
         name: 'node'
-        version: '20'
+        /* NOT 20, which Azure stopped supporting on 30 April 2026, and not
+           22, which it stops supporting on 30 April 2027 — a year is not
+           worth a second migration. 24 is supported to 30 April 2029, the
+           same date as 26, so the newer one buys nothing and costs the
+           risk of being first.
+           CHANGING THIS FILE DOES NOT CHANGE THE RUNNING APP: the deploy
+           workflow ships the code and the migrations, not the
+           infrastructure. The live app's functionAppConfig.runtime has to
+           be moved with it — infra/apply-all.sh, or one ARM call. */
+        version: '24'
       }
     }
     siteConfig: {

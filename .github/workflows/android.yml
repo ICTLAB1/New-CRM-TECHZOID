@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       # Android Gradle Plugin 8.7 needs a JDK of 17 or newer; the runner's
       # default has moved before now and a mismatch fails deep inside
