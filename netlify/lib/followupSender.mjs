@@ -24,13 +24,24 @@
  * Reply-To still carries the agent when there is one, because they own the
  * quotation — and they are on the Cc either way, so a Reply-all finds both.
  *
- * ── IT GOES THROUGH THE COMPANY TRANSPORT ────────────────────────────
+ * ── TWO WAYS TO SEND FROM ONE ADDRESS, AND ONE OF THEM IS BETTER ─────
  *
- * Naming a From means the send cannot go through the agent's own Microsoft
- * mailbox: Graph sends as the mailbox it authenticated with and cannot be
- * told to say anything else. So these go out through Resend, and do NOT
- * appear in anybody's Sent Items. That is the trade for every follow-up
- * coming from one address.
+ * CONNECTED SHARED MAILBOX (`sendFromAccountId`). sales@ is connected to
+ * the CRM in Settings → Integrations, and the send goes through Microsoft
+ * as that mailbox. The From really is sales@, a copy lands in the shared
+ * mailbox's own Sent Items, a reply goes where a reply should, and no
+ * third-party service is involved at all. This is what a company already
+ * running Microsoft 365 should use, and it is what the Payment Tracker
+ * has done all along via the same `email_accounts` row.
+ *
+ * A TYPED ADDRESS (`fromAddress`). Naming a From as a plain string rules
+ * out Microsoft entirely — Graph sends as the mailbox it authenticated
+ * with and cannot be told to say anything else — so the message has to go
+ * through the fallback provider instead. It works, but it needs that
+ * provider configured and working, and nothing lands in anyone's Sent
+ * Items. Kept for a company with no Microsoft mailbox to connect.
+ *
+ * The mailbox wins when both are set.
  *
  * ── WHO IS COPIED, AND WHY VISIBLY ───────────────────────────────────
  *
@@ -68,11 +79,26 @@ export const DEFAULT_FROM = "sales@techzoidtechnologies.com";
  * @param settings   the company settings row's data
  * @param ownerId    whose document this is
  * @param ownerEmail that person's address, or "" if they have none
- * @returns the fields to hand to sendMail: `userId`, `from`, `replyTo`
+ * @returns the fields to hand to sendMail: `accountId`, `userId`, `from`, `replyTo`
  */
 export function followupSender({ settings = {}, ownerId = null, ownerEmail = "" } = {}) {
   const block = settings?.[KEY] ?? {};
   const owner = clean(ownerEmail);
+
+  /* THE CONNECTED MAILBOX FIRST. It gives the same single From address
+     without leaving Microsoft, so it is preferred over the typed one
+     whenever both are configured. `from` stays empty: sendMail reads the
+     address off the mailbox itself, and setting both would commit the
+     send to the provider path this is here to avoid. */
+  const accountId = clean(block.sendFromAccountId);
+  if (accountId) {
+    return {
+      accountId,
+      userId: null,
+      from: "",
+      replyTo: owner || clean(settings.replyTo),
+    };
+  }
 
   /* Unset means the default; "" means each agent's own mailbox. The two
      have to be distinguishable, which is why this is not `|| DEFAULT_FROM`:
@@ -86,6 +112,7 @@ export function followupSender({ settings = {}, ownerId = null, ownerEmail = "" 
      no follow-up at all — and nothing on the row would say why. */
   if (EMAIL_RE.test(configured)) {
     return {
+      accountId: null,
       /* Dropped on purpose. Graph sends as the mailbox it authenticated
          with and cannot be told to say anything else, so a named From has
          to go through the company transport. Leaving `userId` set would
@@ -100,7 +127,7 @@ export function followupSender({ settings = {}, ownerId = null, ownerEmail = "" 
     };
   }
 
-  return { userId: ownerId || null, from: "", replyTo: clean(settings.replyTo) };
+  return { accountId: null, userId: ownerId || null, from: "", replyTo: clean(settings.replyTo) };
 }
 
 /**

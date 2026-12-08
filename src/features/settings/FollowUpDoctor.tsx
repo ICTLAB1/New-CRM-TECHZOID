@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Chip } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
-import { diagnoseFollowUps, runFollowUpsNow, type FollowUpDiagnosis } from "../../data/verification";
+import { diagnoseFollowUps, retryFailedFollowUps, runFollowUpsNow, type FollowUpDiagnosis } from "../../data/verification";
 
 /**
  * Why isn't a follow-up going out.
@@ -61,7 +61,7 @@ function checks(d: FollowUpDiagnosis): Check[] {
 
 export function FollowUpDoctor() {
   const toast = useToast();
-  const [busy, setBusy] = useState<"" | "check" | "run">("");
+  const [busy, setBusy] = useState<"" | "check" | "run" | "retry">("");
   const [d, setD] = useState<FollowUpDiagnosis | null>(null);
   const [error, setError] = useState("");
 
@@ -73,9 +73,9 @@ export function FollowUpDoctor() {
     setBusy("");
   };
 
-  const run = async () => {
-    setBusy("run");
-    const answer = await runFollowUpsNow();
+  const run = async (mode: "run" | "retry" = "run") => {
+    setBusy(mode);
+    const answer = mode === "retry" ? await retryFailedFollowUps() : await runFollowUpsNow();
     if (!answer.ok) {
       toast(answer.message, "bad");
     } else {
@@ -106,6 +106,14 @@ export function FollowUpDoctor() {
         {d ? (
           <Button size="sm" tone="quiet" onClick={() => void run()} loading={busy === "run"} loadingLabel="Sending…">
             Send due follow-ups now
+          </Button>
+        ) : null}
+        {/* Separate button, and deliberately not the default one. Retrying
+            sends mail that already failed once, so it is worth having to
+            mean it — after the cause is fixed, not before. */}
+        {d && d.queue.failed > 0 ? (
+          <Button size="sm" tone="quiet" onClick={() => void run("retry")} loading={busy === "retry"} loadingLabel="Retrying…">
+            Retry the {d.queue.failed} that failed
           </Button>
         ) : null}
       </div>

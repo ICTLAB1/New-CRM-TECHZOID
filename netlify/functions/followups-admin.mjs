@@ -40,12 +40,15 @@ export async function handler(event) {
   const body = readJson(event) ?? {};
   const admin = adminClient();
 
-  if (body.action === "run") {
+  if (body.action === "run" || body.action === "retry") {
     /* The same code the schedule runs, on demand. Not a second
        implementation — a second implementation of "should this still be
        sent" is how a customer gets chased for a decision they already
        gave. */
-    const result = await runDueFollowUps();
+    /* "retry" also sweeps up what failed — see the note on the queue
+       read in followups-run. A person asks for it after fixing whatever
+       stopped the send; nothing asks for it on a schedule. */
+    const result = await runDueFollowUps({ retryFailed: body.action === "retry" });
     let tally = null;
     try { tally = JSON.parse(result.body); } catch { /* a non-JSON body is reported as-is below */ }
     return json(event, 200, { ran: true, tally, note: result.statusCode === 200 ? null : String(result.body) });

@@ -174,3 +174,19 @@ export const diagnoseFollowUps = () => followUpAdmin<FollowUpDiagnosis>({ action
  *  find out whether it works. Runs the same code the schedule runs. */
 export const runFollowUpsNow = () =>
   followUpAdmin<{ ran: boolean; tally: Record<string, number> | null; note: string | null }>({ action: "run" });
+
+/**
+ * The same run, but sweeping up what FAILED as well.
+ *
+ * A failed row is never picked up again on the schedule, and for the
+ * ordinary case that is right: a refused address fails the same way every
+ * morning, and a chaser that retries itself daily into a dead mailbox is
+ * worse than one that stops.
+ *
+ * After an outage it is wrong. Those rows were not bad, the transport was
+ * down, and nothing would ever have sent them — fourteen were lost that
+ * way the day a provider key died. So this exists as something a person
+ * presses once, after fixing the cause. Nothing automatic calls it.
+ */
+export const retryFailedFollowUps = () =>
+  followUpAdmin<{ ran: boolean; tally: Record<string, number> | null; note: string | null }>({ action: "retry" });

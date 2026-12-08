@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Card, Field, Input, Select } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import { FollowUpDoctor } from "./FollowUpDoctor";
@@ -9,6 +9,7 @@ import {
 } from "../../domain/followups/followups";
 import { DEFAULT_TEMPLATE_NAMES, TEMPLATE_SETTING } from "../../domain/integrations/interakt";
 import { fnUrl } from "../../data/functions";
+import { mySendingAccounts } from "../../data/outreach";
 
 /** Where the From and Cc choices live. Must match KEY in
  *  netlify/lib/followupSender.mjs, which is what reads them. */
@@ -22,6 +23,8 @@ const DEFAULT_FROM = "sales@techzoidtechnologies.com";
 interface FollowUpSender {
   /** Absent means DEFAULT_FROM; "" means each agent's own mailbox. */
   fromAddress?: string;
+  /** A connected shared mailbox to send through, which beats fromAddress. */
+  sendFromAccountId?: string;
   /** Absent means yes. */
   ccAgent?: boolean;
   /** Absent means the company's own address; "" means nobody. */
@@ -68,6 +71,16 @@ export function FollowUpPanel({
      netlify/lib/followupSender.mjs. */
   const sender = (settings[SENDER_KEY] ?? {}) as FollowUpSender;
   const fromAddress = sender.fromAddress === undefined ? DEFAULT_FROM : sender.fromAddress;
+
+  /* The company's connected mailboxes — sales@, accounts@. Sending through
+     one of these keeps the whole thing inside Microsoft, which a typed
+     address cannot: see the note at the top of followupSender.mjs. */
+  const [mailboxes, setMailboxes] = useState<{ id: string; email: string }[]>([]);
+  useEffect(() => {
+    mySendingAccounts()
+      .then((rows) => setMailboxes(rows.map((r) => ({ id: r.id, email: r.email }))))
+      .catch(() => setMailboxes([]));
+  }, []);
   const saveSender = (next: FollowUpSender) =>
     onChange({ ...settings, [SENDER_KEY]: { ...sender, ...next } });
 
@@ -117,15 +130,60 @@ export function FollowUpPanel({
         <div className="stack">
           <Field
             label="Send every follow-up from"
-            hint="Must be on a domain your email provider has verified, or the send is refused. Clear it to send each one from the agent's own mailbox instead."
+            hint={sender.sendFromAccountId
+              ? "Sent through this mailbox in Microsoft 365, so the copy lands in its own Sent Items."
+              : "A connected mailbox is the better answer if you have one — a typed address cannot go through Microsoft 365."}
           >
-            <Input
-              value={fromAddress}
+            {/* ONE QUESTION, TWO KINDS OF ANSWER, and they are not equal.
+                A connected mailbox sends through Microsoft as itself: the
+                From really is that address, a copy lands in its Sent
+                Items, and no outside service is involved. A typed address
+                cannot do that — Microsoft only sends as the mailbox that
+                signed in — so it has to go out through the fallback
+                provider, which has to be configured and working. */}
+            <Select
+              value={sender.sendFromAccountId ? `box:${sender.sendFromAccountId}` : "typed"}
               disabled={!canEdit}
-              placeholder={DEFAULT_FROM}
-              onChange={(e) => saveSender({ fromAddress: e.target.value })}
-            />
+              onChange={(e) => {
+                const v = e.target.value;
+                saveSender(v.startsWith("box:")
+                  ? { sendFromAccountId: v.slice(4) }
+                  : { sendFromAccountId: "" });
+              }}
+            >
+              {mailboxes.length > 0 && (
+                <optgroup label="A connected mailbox — through Microsoft 365">
+                  {mailboxes.map((m) => <option key={m.id} value={`box:${m.id}`}>{m.email}</option>)}
+                </optgroup>
+              )}
+              <optgroup label="Or type an address — through the fallback provider">
+                <option value="typed">{fromAddress || "the agent's own mailbox"}</option>
+              </optgroup>
+            </Select>
           </Field>
+
+          {mailboxes.length === 0 ? (
+            <div className="field-hint">
+              No shared mailbox is connected yet. Connecting <strong>sales@</strong> in
+              Settings &rarr; Integrations lets follow-ups go out as that address through
+              Microsoft 365, with a copy in its Sent Items and nothing relying on an
+              outside provider.
+            </div>
+          ) : null}
+
+          {!sender.sendFromAccountId ? (
+            <Field
+              label="Address to send from"
+              hint="Must be on a domain your email provider has verified, or the send is refused. Clear it to send each one from the agent's own mailbox instead."
+            >
+              <Input
+                value={fromAddress}
+                disabled={!canEdit}
+                placeholder={DEFAULT_FROM}
+                onChange={(e) => saveSender({ fromAddress: e.target.value })}
+              />
+            </Field>
+          ) : null}
 
           <div className="field-hint">
             A chaser is sent days later by a scheduler, not by the person who wrote the quotation,

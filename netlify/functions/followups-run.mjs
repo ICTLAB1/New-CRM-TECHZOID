@@ -78,7 +78,7 @@ function escapeHtml(value) {
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export async function handler() {
+export async function handler(opts = {}) {
   let admin;
   try {
     admin = adminClient();
@@ -89,10 +89,28 @@ export async function handler() {
 
   const today = officeToday();
 
+  /* ── WHICH ROWS ARE DUE ───────────────────────────────────────────
+     `scheduled` and nothing else, on the schedule. A row that failed is
+     NOT picked up again, and that is right for the ordinary case: a
+     refused address or an oversized attachment fails the same way every
+     morning, and a chaser that retries itself daily into a dead mailbox
+     is worse than one that stops.
+
+     IT IS WRONG AFTER AN OUTAGE. When the transport itself was down —
+     a dead provider key, a mailbox disconnected for a day — those rows
+     are not bad, they were unlucky, and nothing in this job would ever
+     send them. Fourteen were lost that way on 8 December.
+
+     So retrying is a decision a person makes, once, after the cause is
+     fixed: the admin endpoint passes retryFailed and those rows are
+     swept back in with the genuinely due ones. It is not a loop, and
+     nothing automatic sets it. */
+  const states = opts.retryFailed ? ["scheduled", "failed"] : ["scheduled"];
+
   const { data, error } = await admin
     .from("follow_ups")
     .select("*")
-    .eq("state", "scheduled")
+    .in("state", states)
     .lte("due_on", today)
     .order("due_on", { ascending: true })
     .limit(BATCH);
@@ -156,6 +174,7 @@ export async function handler() {
         })
       : await sendMail({
           admin,
+          accountId: sender.accountId,
           userId: sender.userId,
           from: sender.from,
           /* A follow-up that cannot leave is worse than one from the

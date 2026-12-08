@@ -10,7 +10,7 @@ describe("where a follow-up goes out from", () => {
     /* What was asked for: every chaser leaves from one address, whichever
        salesperson armed it. */
     expect(followupSender({ settings: {}, ownerId: OWNER, ownerEmail: agent }))
-      .toEqual({ userId: null, from: DEFAULT_FROM, replyTo: agent });
+      .toEqual({ accountId: null, userId: null, from: DEFAULT_FROM, replyTo: agent });
   });
 
   it("is the address sendViaResend already falls back to", () => {
@@ -34,7 +34,7 @@ describe("where a follow-up goes out from", () => {
        would mean not using the company's own address because one
        salesperson has no email on file. */
     expect(followupSender({ settings: {}, ownerId: OWNER, ownerEmail: "" }))
-      .toEqual({ userId: null, from: DEFAULT_FROM, replyTo: "" });
+      .toEqual({ accountId: null, userId: null, from: DEFAULT_FROM, replyTo: "" });
   });
 
   it("points a reply at the agent, then at the company, then at the From", () => {
@@ -60,7 +60,7 @@ describe("where a follow-up goes out from", () => {
        cannot turn this off at all. */
     expect(followupSender({
       settings: { followups: { fromAddress: "" } }, ownerId: OWNER, ownerEmail: agent,
-    })).toEqual({ userId: OWNER, from: "", replyTo: "" });
+    })).toEqual({ accountId: null, userId: OWNER, from: "", replyTo: "" });
   });
 
   it("FALLS BACK RATHER THAN SENDING A FROM THE TRANSPORT WILL REFUSE", () => {
@@ -153,5 +153,55 @@ describe("who is copied", () => {
     });
     expect(out).toHaveLength(MAX_CC);
     expect(out).toEqual(many);
+  });
+});
+
+describe("sending through a connected shared mailbox", () => {
+  /**
+   * WHY THIS IS THE RIGHT ANSWER FOR A MICROSOFT COMPANY.
+   *
+   * A typed From rules Microsoft out — Graph sends as the mailbox it
+   * signed in with — so the message has to go through the fallback
+   * provider. That provider then has to be configured and working, and
+   * when its key died, every follow-up for a day failed at 04:00 with
+   * nobody watching.
+   *
+   * A CONNECTED sales@ gives the same single From address through
+   * Microsoft itself: nothing third-party, and a copy in the shared
+   * mailbox's Sent Items, which the typed route loses.
+   */
+  const withBox = (extra = {}) => followupSender({
+    settings: { followups: { sendFromAccountId: "acc-1", ...extra } },
+    ownerId: "owner-1", ownerEmail: "ayush@techzoid.test",
+  });
+
+  it("NAMES THE MAILBOX AND NOT AN ADDRESS", () => {
+    const out = withBox();
+    expect(out.accountId).toBe("acc-1");
+    /* Both would commit the send to the provider path this exists to
+       avoid; sendMail reads the address off the mailbox itself. */
+    expect(out.from).toBe("");
+    expect(out.userId).toBeNull();
+  });
+
+  it("STILL POINTS A REPLY AT THE AGENT", () => {
+    expect(withBox().replyTo).toBe("ayush@techzoid.test");
+  });
+
+  it("WINS OVER A TYPED ADDRESS when a company has set both", () => {
+    /* The two express the same wish. One of them keeps the mail inside
+       Microsoft and leaves a sent copy, so it is not a coin toss. */
+    const out = withBox({ fromAddress: "sales@techzoidtechnologies.com" });
+    expect(out.accountId).toBe("acc-1");
+    expect(out.from).toBe("");
+  });
+
+  it("falls back to the typed address when no mailbox is chosen", () => {
+    const out = followupSender({
+      settings: { followups: { sendFromAccountId: "" } },
+      ownerId: "owner-1", ownerEmail: "ayush@techzoid.test",
+    });
+    expect(out.accountId).toBeNull();
+    expect(out.from).toBe("sales@techzoidtechnologies.com");
   });
 });
