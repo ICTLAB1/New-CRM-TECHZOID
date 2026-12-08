@@ -529,3 +529,53 @@ describe("the header beside the scan code", () => {
     expect(joined).toContain("TECHZOID TECHNOLOGIES PRIVATE LIMITED");
   });
 });
+
+describe("the signature, once and only once", () => {
+  /**
+   * THE DUPLICATE THIS PINS.
+   *
+   * drawSignature() draws the signature block unconditionally — only the
+   * acceptance box beside it is optional. The banded design draws the
+   * signature and the seal beside the bank card instead, and then called
+   * drawSignature() for the acceptance box, which quietly drew a SECOND
+   * "For {company}", a second seal and a second signatory line directly
+   * underneath the first. Two identical signature blocks on one page, on
+   * the document a customer reads.
+   *
+   * The comment at that call site said "only the acceptance annexure is
+   * left for drawSignature here", which was simply untrue, and a comment
+   * is not a test.
+   */
+  const withAcceptance = (name: string) => {
+    const totals = computeDocument(doc, "Delhi");
+    const model = buildDocumentModel({
+      doc,
+      settings: { ...settings, company: { ...(settings as never as { company: object }).company, name } },
+      totals,
+      docType: "quotation",
+      template: {
+        ...DEFAULT_DOC_TEMPLATE,
+        sections: { ...DEFAULT_DOC_TEMPLATE.sections, customerAcceptance: true },
+      },
+      bankAccount: { name: "HDFC Bank Ltd", accountName: "TechZoid", account: "50200045678901", ifsc: "HDFC0000123" },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    expect(model.signature.acceptance, "the fixture must actually have an acceptance box").not.toBeNull();
+    const text = pdfText(new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer")));
+    const first = name.split(" ")[0]!;
+    return (text.match(new RegExp("For " + first, "g")) ?? []).length;
+  };
+
+  it("PRINTS ONE SIGNATURE BLOCK ON THE BANDED DESIGN, not two", () => {
+    /* The acceptance annexure on the terms page carries its own "For and
+       on behalf of" wording, not this one, so the count is page one's. */
+    expect(withAcceptance("TechZoid Technologies Private Limited")).toBe(1);
+  });
+
+  it("still prints exactly one on the typeset design every other company gets", () => {
+    /* There drawSignature draws both, and must go on doing so: without
+       it a document leaves the building never having had a signature
+       block printed at all. */
+    expect(withAcceptance("Northwind Trading LLP")).toBe(1);
+  });
+});

@@ -1080,7 +1080,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   }
 
   /* ─────────────────────── signature block ─────────────────────── */
-  function drawSignature(): void {
+  function drawSignature({ signatureBlock = true } = {}): void {
     /* Sized from the number of fields, not fixed: a purchase order's
        acknowledgement asks for four (it wants the signatory's designation
        too), and at a fixed height the last field's rule ran through the
@@ -1091,7 +1091,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        height — a 26mm seal dropped into that would print over the rule,
        the name and whatever follows the block. */
     const stamp = m.signature.stamp;
-    const boxH = Math.max(m.signature.acceptance ? 8 + fieldCount * 7 + 5 : 26, stamp ? 40 : 0);
+    const accH = m.signature.acceptance ? 8 + fieldCount * 7 + 5 : 0;
+    /* WITHOUT THE SIGNATURE BLOCK the box is only as tall as its own
+       fields: the extra height exists to give the seal and the signatory's
+       rule somewhere to go, and neither is being drawn. */
+    const boxH = signatureBlock ? Math.max(accH || 26, stamp ? 40 : 0) : accH;
     need(boxH);
     const top = y;
 
@@ -1111,9 +1115,21 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       pdf.text(m.signature.acceptance.sealLabel, M + accW - 3, top + boxH - 3, { align: "right" });
     }
 
-    /* "For {company}", a blank band for a physical signature and seal, then
-       the signatory's line — drawn unconditionally, since a document leaves
-       the building without ever having had this printed at all. */
+    /* ── THE SIGNATURE BLOCK, WHICH IS NOT ALWAYS THIS FUNCTION'S JOB ──
+       On the typeset design it is: "For {company}", a band to sign in and
+       the signatory's line, drawn whether or not an acceptance box went
+       beside it, because otherwise a document leaves the building having
+       never had one printed at all.
+
+       On the banded design the signature and the seal have already gone
+       out beside the bank card, so drawing them again here put TWO
+       identical signature blocks, each with its own seal, one under the
+       other on the same page. That is what this flag is for; the caller
+       that already drew them turns it off. */
+    if (!signatureBlock) {
+      y = top + boxH + 4;
+      return;
+    }
     pdf.setFont("helvetica", "bold").setFontSize(7.6).setTextColor(...BRAND);
     pdf.text(m.signature.forLine, M + CW, top + 5, { align: "right" });
 
@@ -1534,11 +1550,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     drawHsnSummary();
     drawNoteBlocks();
     drawBankAndSignBanded();
-    /* Only the acceptance annexure is left for drawSignature here: the
-       signature and the seal went out beside the bank card above. Before
-       the bands, so it cannot come between them and the terms they are
-       meant to sit directly above. */
-    if (m.signature.acceptance) drawSignature();
+    /* ONLY the acceptance box — the signature and the seal went out
+       beside the bank card above, and asking for them twice is what this
+       argument exists to stop. Before the bands, so it cannot come
+       between them and the terms they sit directly above. */
+    if (m.signature.acceptance) drawSignature({ signatureBlock: false });
     drawStripsBanded();
   } else {
     drawHeaderPlain();
