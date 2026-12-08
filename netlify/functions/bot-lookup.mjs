@@ -1,5 +1,5 @@
 import { adminClient } from "../lib/auth.mjs";
-import { buildSummary, matchCustomers, verifyRequest } from "../lib/botLookup.mjs";
+import { buildSummary, matchCustomers, senderConfirms, verifyRequest } from "../lib/botLookup.mjs";
 import { officeToday } from "../lib/today.mjs";
 
 /**
@@ -19,13 +19,15 @@ export async function handler(event) {
   const raw = event.body || "";
   if (raw.length > MAX_BODY_BYTES) return { statusCode: 413, body: "Payload too large" };
 
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return { statusCode: 400, body: "Bad request" }; }
+  const phone = String(parsed?.phone ?? "");
+
   const secret = process.env.WHATSAPP_APP_SECRET ?? "";
-  if (!secret) return { statusCode: 503, body: "Not configured" };
-  if (!verifyRequest(raw, event.headers?.["x-tz-signature"], secret)) {
+  const signed = secret && verifyRequest(raw, event.headers?.["x-tz-signature"], secret);
+  if (!signed && !(await senderConfirms(event.headers?.["x-tz-nonce"], phone))) {
     return { statusCode: 401, body: "Unauthorized" };
   }
-
-  const phone = String(JSON.parse(raw).phone ?? "");
   const json = (body) => ({ statusCode: 200, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   try {

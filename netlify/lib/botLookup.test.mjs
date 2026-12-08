@@ -54,3 +54,17 @@ describe("bot lookup", () => {
     }
   });
 });
+
+describe("sender confirmation", () => {
+  const ok = async () => ({ ok: true, json: async () => ({ ok: true }) });
+  const no = async () => ({ ok: true, json: async () => ({ ok: false }) });
+  const n = "a".repeat(48);
+  it("accepts only a well-formed nonce the Sender confirms", async () => {
+    const { senderConfirms } = await import("./botLookup.mjs");
+    expect(await senderConfirms(n, "919818055519", ok)).toBe(true);
+    expect(await senderConfirms(n, "919818055519", no)).toBe(false);
+    expect(await senderConfirms("x", "919818055519", ok)).toBe(false);
+    expect(await senderConfirms(n, "123", ok)).toBe(false);
+    expect(await senderConfirms(n, "919818055519", async () => { throw new Error("down"); })).toBe(false);
+  });
+});

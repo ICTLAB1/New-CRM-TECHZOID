@@ -38,6 +38,26 @@ export function verifyRequest(raw, supplied, secret, now = Date.now()) {
   return Number.isFinite(ts) && Math.abs(now - ts) <= MAX_AGE_MS;
 }
 
+/**
+ * The other way to prove the caller, needing no shared secret: the Sender
+ * puts a one-time random nonce on each lookup and answers, over HTTPS on its
+ * own domain, whether it issued that nonce for that phone. The address is
+ * fixed here, not taken from the request; a nonce is good once, for a minute.
+ */
+export const SENDER_VERIFY_URL = "https://wa.techzoidtechnologies.com/api/lookup-verify";
+export async function senderConfirms(nonce, phone, fetchImpl = fetch) {
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  if (!nonce || !/^[a-f0-9]{48}$/.test(String(nonce)) || digits.length < 10) return false;
+  try {
+    const r = await fetchImpl(`${SENDER_VERIFY_URL}?nonce=${nonce}&phone=${digits}`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return false;
+    const j = await r.json();
+    return j?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Digits only. */
 export const digitsOf = (v) => String(v ?? "").replace(/\D/g, "");
 
