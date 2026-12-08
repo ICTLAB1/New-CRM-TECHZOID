@@ -221,6 +221,14 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
          decision, in lib/renewalSender.mjs, so the nightly job and the
          Send button on the screen cannot drift apart. */
       ...renewalSender({ settings, ownerId: sub.ownerId, ownerEmail: await ownerEmail(admin, sub.ownerId) }),
+      /* The no-reply path names a From, which commits the send to Resend
+         — and with no key configured there is then no transport at all.
+         A renewal nobody is told about is worse than one from the
+         salesperson's own address, so it borrows theirs rather than
+         failing. Reported, never silent. Same rule as the follow-ups;
+         see sendMail. */
+      fallbackToMailbox: true,
+      fallbackUserId: sub.ownerId,
       to,
       /* THE CUSTOMER'S OWN PEOPLE, copied visibly — their purchase
          manager, whoever signs off the spend. Per customer, because that
@@ -232,7 +240,17 @@ async function emailOne(admin, { companyId, sub, step, customer, settings, today
       message: mail.text,
       html: mail.html,
     });
-    if (result?.ok) { tally.email += 1; return { sent: true, why: "" }; }
+    if (result?.ok) {
+      tally.email += 1;
+      /* Visible rather than silent: the reminder went, but not from the
+         address the company chose, and somebody has to be able to find
+         out why without reading the code. */
+      if (result.fellBack) {
+        tally.fellBack = (tally.fellBack ?? 0) + 1;
+        console.warn("renewals:", sub.id ?? "", "—", result.fellBack);
+      }
+      return { sent: true, why: "" };
+    }
     tally.failed += 1;
     await markFailed(admin, claim.id, result?.error ?? "the email was not sent");
     return { sent: false, why: String(result?.error ?? "the email was not sent") };
