@@ -232,6 +232,41 @@ describe("a named From with nowhere to go", () => {
     expect(seen.join(" ")).toContain("api.resend.com");
   });
 
+  it("BORROWS IT WHEN THE KEY IS SET BUT DEAD — the outage this was written for", async () => {
+    /* The first cut only covered a MISSING key. The real failure was a key
+       that was present and rejected: Resend answered 401 to all fourteen
+       follow-ups that morning, and the fallback never fired because
+       process.env.RESEND_API_KEY was perfectly well set. */
+    vi.stubEnv("RESEND_API_KEY", "re_dead_key");
+    vi.stubEnv("MS_CLIENT_ID", "id");
+    vi.stubEnv("MS_CLIENT_SECRET", "secret");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => String(url).includes("resend")
+      ? { ok: false, status: 401, json: async () => ({ name: "validation_error", message: "API key is invalid" }), text: async () => "" }
+      : { ok: true, status: 200, json: async () => ({ access_token: "t" }), text: async () => "" });
+    const out = await sendMail(args({ fallbackToMailbox: true, fallbackUserId: "u1" }));
+    expect(out.ok).toBe(true);
+    expect(out.via).toBe("microsoft");
+    expect(out.fellBack).toMatch(/401/);
+  });
+
+  it("DOES NOT RE-SEND A MESSAGE RESEND REJECTED ON ITS MERITS", async () => {
+    /* 422 is about this message — a malformed address, an attachment too
+       big. Sending it again from somewhere else just delivers the same
+       bad message, or delivers it twice. Only a refusal of our
+       CREDENTIALS justifies changing transport. */
+    vi.stubEnv("RESEND_API_KEY", "re_live_x");
+    vi.stubEnv("MS_CLIENT_ID", "id");
+    vi.stubEnv("MS_CLIENT_SECRET", "secret");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      { ok: false, status: 422, json: async () => ({ name: "validation_error", message: "bad recipient" }), text: async () => "" },
+    );
+    const out = await sendMail(args({ fallbackToMailbox: true, fallbackUserId: "u1" }));
+    expect(out.ok).toBe(false);
+    expect(out.fellBack).toBeUndefined();
+  });
+
   it("still fails when there is no mailbox to borrow either", async () => {
     vi.stubEnv("RESEND_API_KEY", "");
     const out = await sendMail({

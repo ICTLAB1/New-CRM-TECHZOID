@@ -159,13 +159,32 @@ export async function sendMail({
   if (!from && canMailbox) {
     return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
   }
-  if (from && !canResend && fallbackToMailbox && canMailbox) {
+  const borrow = async (why) => {
     const sent = await sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
-    return sent.ok
-      ? { ...sent, fellBack: `sent from the agent's own mailbox: ${from} needs RESEND_API_KEY, which is not set` }
-      : sent;
+    return sent.ok ? { ...sent, fellBack: `sent from the agent's own mailbox instead: ${why}` } : sent;
+  };
+
+  /* No key at all — nothing to try, so borrow straight away. */
+  if (from && !canResend && fallbackToMailbox && canMailbox) {
+    return borrow(`${from} needs RESEND_API_KEY, which is not set`);
   }
-  return sendViaResend({ to, cc, subject, message, html, replyTo, attachment, extras, from });
+
+  const sent = await sendViaResend({ to, cc, subject, message, html, replyTo, attachment, extras, from });
+
+  /* A KEY THAT IS SET IS NOT A KEY THAT WORKS. The first cut of this
+     fallback only covered a MISSING key, and the outage it was written
+     for was a key that was present and dead: Resend answered 401 to all
+     fourteen follow-ups that morning and the fallback never fired,
+     because `process.env.RESEND_API_KEY` was perfectly well set.
+     401 and 403 mean the transport will not carry anything from us at
+     all, whoever it is addressed to, so retrying later cannot help and
+     the agent's mailbox is the only way the chaser leaves. Any other
+     refusal is about THIS message and must not be re-sent from somewhere
+     else. */
+  if (!sent.ok && fallbackToMailbox && canMailbox && (sent.status === 401 || sent.status === 403)) {
+    return borrow(`the email provider refused our credentials (${sent.status})`);
+  }
+  return sent;
 }
 
 async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras = [] }) {
@@ -329,7 +348,16 @@ async function sendViaResend({ to, cc, subject, message, html, replyTo, attachme
 
     if (!resp.ok) {
       console.error("resend refused:", resp.status, result?.name);
-      return { ok: false, error: "The email provider refused that message. " + String(result?.message ?? "").slice(0, 300) };
+      return {
+        ok: false,
+        /* THE STATUS, not just a sentence. 401 and 403 mean the transport
+           itself will not carry anything from us — a dead key, a domain
+           that was never verified — which is a different thing from this
+           particular message being wrong, and the scheduled senders fall
+           back on one and not the other. */
+        status: resp.status,
+        error: "The email provider refused that message. " + String(result?.message ?? "").slice(0, 300),
+      };
     }
     return { ok: true, via: "resend" };
   } catch (err) {
