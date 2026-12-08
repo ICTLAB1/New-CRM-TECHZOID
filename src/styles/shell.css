@@ -411,8 +411,8 @@
    drawing of one — see src/documents/pdf/PdfPane.tsx — so the frame only
    has to fill the column at A4 proportions and let the viewer fit. */
 .pdf-pane { height: 100%; width: 100%; display: flex; flex-direction: column; }
-.pdf-pane-frame { flex: 1; width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
-.pdf-pane-error { margin: 0 0 6px; font-size: 13px; color: var(--bad, #96291a); }
+.pdf-pane-frame { flex: 1; width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.pdf-pane-error { margin: 0 0 6px; font-size: 13px; color: var(--bad); }
 .pdf-pane-native { gap: 10px; align-items: flex-start; }
 
 /* ── WhatsApp inbox: a list beside a chat, or one at a time ──────────
