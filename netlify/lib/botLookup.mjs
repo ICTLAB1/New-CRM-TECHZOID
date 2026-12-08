@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isVisibleToCustomer } from "./portalView.mjs";
+import { computeDocument } from "./taxCompute.mjs";
 
 /**
  * What the WhatsApp Sender's AI agent may tell a customer about themselves.
@@ -100,30 +101,33 @@ function itemsOf(d) {
 }
 
 /**
- * The quotation's grand total, the way src/domain/tax/compute.ts works it
- * out (line discounts, then the document-wide discount shared across lines,
- * then GST per line, then optional round-off). Repeated here rather than
- * imported because the API package ships netlify/ and api/ only — src/ is
- * not in it — and an import from there fails to load in production.
- * Paise may differ in rare cases; the bot quotes rupees.
+ * The quotation's grand total.
+ *
+ * THE DOCUMENT'S OWN ARITHMETIC, not a copy of it. This used to be
+ * reimplemented here because the API package ships netlify/ and api/ only
+ * and an import from src/ failed to load in production — true at the
+ * time, and now fixed properly: netlify/lib/taxCompute.mjs is that module,
+ * compiled into the package by infra/package-api.sh. A second copy of
+ * line discounts, document-wide apportionment, tax and round-off would
+ * eventually quote a customer a figure their invoice disagrees with.
+ *
+ * THE SELLER'S STATE CANNOT CHANGE THE ANSWER. It decides CGST+SGST
+ * versus IGST — how the same tax is split, not how much there is — so the
+ * grand total is the same whichever is passed. The test below pins that,
+ * so this is a checked claim rather than a comforting sentence.
  */
 export function quoteTotal(d) {
-  const items = Array.isArray(d?.items) ? d.items : [];
-  const lines = items.map((it) => {
-    const gross = num(it?.qty) * num(it?.rate);
-    return { taxable: gross - gross * (num(it?.disc) / 100), gst: num(it?.gst) };
-  });
-  const subtotal = lines.reduce((a, l) => a + l.taxable, 0);
-  let overall = num(d?.overallDisc);
-  if (d?.overallDiscType === "percent") overall = subtotal * (overall / 100);
-  overall = Math.min(Math.max(0, overall), subtotal);
-  const exempt = d?.taxType === "none";
-  let grand = 0;
-  for (const l of lines) {
-    const taxable = Math.max(0, l.taxable - (subtotal > 0 ? overall * (l.taxable / subtotal) : 0));
-    grand += taxable + (exempt ? 0 : taxable * (l.gst / 100));
-  }
-  return d?.roundOff ? Math.round(grand) : money(grand);
+  return computeDocument(
+    {
+      items: d?.items,
+      taxType: d?.taxType,
+      billState: d?.billState,
+      roundOff: !!d?.roundOff,
+      overallDiscType: d?.overallDiscType,
+      overallDisc: d?.overallDisc,
+    },
+    "Delhi",
+  ).grand;
 }
 
 const STAGE_LABEL = {

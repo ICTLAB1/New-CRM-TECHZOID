@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSummary, matchCustomers, samePhone, signBody, verifyRequest } from "./botLookup.mjs";
+import { buildSummary, matchCustomers, samePhone, signBody, verifyRequest, quoteTotal} from "./botLookup.mjs";
 
 const customers = [
   { id: "c1", data: { company: "Acme Pvt Ltd", contact: "Ramesh", phone: "+91 98180 55519", notes: "SECRET NOTE", ownerId: "u9" } },
@@ -66,5 +66,44 @@ describe("sender confirmation", () => {
     expect(await senderConfirms("x", "919818055519", ok)).toBe(false);
     expect(await senderConfirms(n, "123", ok)).toBe(false);
     expect(await senderConfirms(n, "919818055519", async () => { throw new Error("down"); })).toBe(false);
+  });
+});
+
+describe("the quotation total the bot quotes", () => {
+  /**
+   * IT IS THE DOCUMENT'S OWN ARITHMETIC NOW, not a copy of it. This file
+   * used to work the total out itself, because the API package had no
+   * src/ and importing the real module failed to load in production.
+   * That is fixed at the packaging step instead, so there is one
+   * implementation again — a second one eventually quotes a customer a
+   * figure their invoice disagrees with.
+   */
+  const line = (extra = {}) => ({
+    items: [{ desc: "Microsoft 365 Business Standard", qty: 10, rate: 1000, gst: 18 }],
+    ...extra,
+  });
+
+  it("IS THE SAME 11,800 THE DOCUMENT SHOWS", () => {
+    expect(quoteTotal(line())).toBe(11800);
+  });
+
+  it("THE SELLER'S STATE CANNOT CHANGE IT", () => {
+    /* It decides CGST+SGST versus IGST — how the same tax is split, not
+       how much of it there is. quoteTotal passes a fixed state because of
+       that, so the claim is pinned here rather than left as a comment. */
+    expect(quoteTotal(line({ billState: "Delhi" })))
+      .toBe(quoteTotal(line({ billState: "Jharkhand" })));
+  });
+
+  it("takes off a line discount", () => {
+    expect(quoteTotal({ items: [{ qty: 10, rate: 1000, disc: 10, gst: 18 }] })).toBe(10620);
+  });
+
+  it("TAKES OFF A DOCUMENT-WIDE DISCOUNT, which the old copy of this got right and a copy might not", () => {
+    expect(quoteTotal(line({ overallDiscType: "percent", overallDisc: 10 }))).toBe(10620);
+  });
+
+  it("charges no tax on an exempt document", () => {
+    expect(quoteTotal(line({ taxType: "none" }))).toBe(10000);
   });
 });
