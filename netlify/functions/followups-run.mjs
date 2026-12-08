@@ -158,6 +158,10 @@ export async function handler() {
           admin,
           userId: sender.userId,
           from: sender.from,
+          /* A follow-up that cannot leave is worse than one from the
+             wrong address — see sendMail. Scheduled senders only. */
+          fallbackToMailbox: true,
+          fallbackUserId: row.owner_id,
           to: row.send_to,
           cc: followupCc({
             settings, ownerEmail: agent, existing: row.cc, to: row.send_to,
@@ -175,6 +179,10 @@ export async function handler() {
 
     if (result.ok) {
       tally.sent += 1;
+      if (result.fellBack) {
+        tally.fellBack = (tally.fellBack ?? 0) + 1;
+        console.warn("follow-ups:", row.doc_number, "—", result.fellBack);
+      }
       if (row.channel === "whatsapp") tally.whatsapp += 1;
       await mark(admin, row.id, {
         state: "sent",

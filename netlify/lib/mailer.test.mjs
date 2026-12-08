@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendMail } from "./mailer.mjs";
 
 /**
@@ -160,5 +160,83 @@ describe("what the company transport is actually told", () => {
   it("still uses the company address when none was asked for", async () => {
     const sent = await capture({});
     expect(sent.from).toContain("sales@techzoidtechnologies.com");
+  });
+});
+
+describe("a named From with nowhere to go", () => {
+  /**
+   * THE OUTAGE THIS PREVENTS. Follow-ups were switched to go out from
+   * sales@, and naming a From commits the send to Resend — Graph sends as
+   * the mailbox it authenticated with and cannot be told to say anything
+   * else. With no RESEND_API_KEY on the Function App there was then no
+   * transport at all, and every follow-up failed at half past nine with
+   * nobody watching.
+   *
+   * A follow-up that cannot leave is worse than one from the wrong
+   * address: the quotation is worth more than the letterhead on the
+   * chaser. So a SCHEDULED sender may borrow the agent's mailbox, and it
+   * is reported rather than swallowed.
+   *
+   * An INTERACTIVE send still fails. The person chose the From and is
+   * there to be told; quietly sending as somebody else is the mistake
+   * the named-mailbox rule above exists to prevent.
+   */
+  const MAILBOX = { user_id: "u1", refresh_token: "r", ms_email: "agent@techzoid.test" };
+
+  const adminWith = (mailbox) => ({
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mailbox, error: null }) }) }),
+      update: () => ({ eq: async () => ({ error: null }) }),
+    }),
+  });
+
+  const args = (extra) => ({
+    admin: adminWith(MAILBOX), userId: null, to: "c@example.com",
+    subject: "s", message: "m", from: "sales@techzoidtechnologies.com", ...extra,
+  });
+
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
+
+  it("FAILS RATHER THAN GUESSING, when nobody armed the fallback", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    const out = await sendMail(args({}));
+    expect(out.ok).toBe(false);
+    expect(out.error).toMatch(/RESEND_API_KEY/);
+  });
+
+  it("BORROWS THE AGENT'S MAILBOX FOR A SCHEDULED SEND, and says so", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("MS_CLIENT_ID", "id");
+    vi.stubEnv("MS_CLIENT_SECRET", "secret");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      { ok: true, status: 200, json: async () => ({ access_token: "t" }), text: async () => "" },
+    );
+    const out = await sendMail(args({ fallbackToMailbox: true, fallbackUserId: "u1" }));
+    expect(out.ok).toBe(true);
+    expect(out.via).toBe("microsoft");
+    expect(out.fellBack).toMatch(/RESEND_API_KEY/);
+  });
+
+  it("does NOT borrow one when Resend is configured — the company's From wins", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_live_x");
+    vi.stubEnv("MS_CLIENT_ID", "id");
+    vi.stubEnv("MS_CLIENT_SECRET", "secret");
+    const seen = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      seen.push(String(url));
+      return { ok: true, status: 200, json: async () => ({ id: "m1" }), text: async () => "" };
+    });
+    const out = await sendMail(args({ fallbackToMailbox: true, fallbackUserId: "u1" }));
+    expect(out.via).toBe("resend");
+    expect(out.fellBack).toBeUndefined();
+    expect(seen.join(" ")).toContain("api.resend.com");
+  });
+
+  it("still fails when there is no mailbox to borrow either", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    const out = await sendMail({
+      ...args({ fallbackToMailbox: true, fallbackUserId: "u1" }), admin: adminWith(null),
+    });
+    expect(out.ok).toBe(false);
   });
 });

@@ -51,12 +51,19 @@ export const READ_SCOPES = "openid profile offline_access User.Read Mail.ReadWri
  *   caller — the sender's own `ms_mail_accounts` row is used exactly as
  *   before. This parameter is additive on purpose: the quotation path is what
  *   this company runs on, and it must not change shape to let campaigns exist.
- * @returns {{ok: true, via: "microsoft"|"resend", from?: string} | {ok: false, error: string, retryable?: boolean}}
+ * @param {boolean} [args.fallbackToMailbox] For SCHEDULED senders only.
+ *   With a named `from` that Resend cannot carry because no key is set,
+ *   send from the connected mailbox rather than not at all, and say so in
+ *   `fellBack`. An interactive caller must leave this off: the person
+ *   chose the From and can be told it did not work.
+ * @returns {{ok: true, via: "microsoft"|"resend", from?: string, fellBack?: string} | {ok: false, error: string, retryable?: boolean}}
  */
 export async function sendMail({
   admin, userId, accountId = null, to, cc = [], subject, message, html = null, replyTo = "", attachment = null,
   extras = [],
   from = "",
+  fallbackToMailbox = false,
+  fallbackUserId = null,
 }) {
   /* A named mailbox wins when one was asked for. `email_accounts` and
      `ms_mail_accounts` hold the same shape of secret but are different rows,
@@ -102,15 +109,22 @@ export async function sendMail({
      with, and a copy lands in that person's Sent Items — which is the only
      way a scheduled email is ever visible to the human it was sent on behalf
      of. */
-  if (!mailbox && userId) {
+  /* `userId` is null on a named-From send BY DESIGN — see followupSender:
+     leaving it set would let the mailbox win and the company's choice of
+     From be silently ignored. So the fallback needs its own way to name
+     whose mailbox to borrow, and it is only read when the fallback is
+     actually armed. Looking the row up does not choose it; the decision
+     is below, after both transports are known. */
+  const lookFor = userId || (fallbackToMailbox ? fallbackUserId : null);
+  if (!mailbox && lookFor) {
     try {
-      const { data } = await admin.from("ms_mail_accounts").select("*").eq("user_id", userId).maybeSingle();
+      const { data } = await admin.from("ms_mail_accounts").select("*").eq("user_id", lookFor).maybeSingle();
       mailbox = data ?? null;
       if (mailbox) {
         persistToken = (token) =>
           admin.from("ms_mail_accounts")
             .update({ refresh_token: token, updated_at: new Date().toISOString() })
-            .eq("user_id", userId);
+            .eq("user_id", lookFor);
       }
     } catch (err) {
       console.warn("mailbox lookup failed, falling back:", err?.message ?? err);
@@ -124,8 +138,32 @@ export async function sendMail({
      name on mail the company decided should come from no-reply, which is
      the opposite of what was asked for and unsendable once it has gone.
      Same rule as a named mailbox above: a constraint, not a preference. */
-  if (!from && mailbox?.refresh_token && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET) {
+  /* ── WHEN THE NAMED FROM HAS NOWHERE TO GO ────────────────────────
+     Asking for a From commits the send to Resend, and if Resend is not
+     configured there is no transport left: the message fails.
+
+     For a message a PERSON is watching, failing is right — they chose the
+     From and can be told why it did not go. For a SCHEDULED one it is not.
+     Follow-ups run at half past nine with nobody looking, and "the From
+     address the company picked is not deliverable" is not a reason to
+     stop chasing a live deal. The quotation is worth more than the
+     letterhead on the chaser.
+
+     So a scheduled caller may pass fallbackToMailbox, and only then: with
+     no Resend key and a connected mailbox to hand, the message goes from
+     the agent instead of not going. It is reported, not swallowed — the
+     caller gets `fellBack` and the reason, and logs it. */
+  const canResend = !!process.env.RESEND_API_KEY;
+  const canMailbox = !!(mailbox?.refresh_token && process.env.MS_CLIENT_ID && process.env.MS_CLIENT_SECRET);
+
+  if (!from && canMailbox) {
     return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
+  }
+  if (from && !canResend && fallbackToMailbox && canMailbox) {
+    const sent = await sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
+    return sent.ok
+      ? { ...sent, fellBack: `sent from the agent's own mailbox: ${from} needs RESEND_API_KEY, which is not set` }
+      : sent;
   }
   return sendViaResend({ to, cc, subject, message, html, replyTo, attachment, extras, from });
 }
