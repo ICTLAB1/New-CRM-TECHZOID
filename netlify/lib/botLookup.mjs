@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { computeDocument } from "../../src/domain/tax/compute";
 import { isVisibleToCustomer } from "./portalView.mjs";
 
 /**
@@ -80,6 +79,33 @@ function itemsOf(d) {
   })).filter((i) => i.product);
 }
 
+/**
+ * The quotation's grand total, the way src/domain/tax/compute.ts works it
+ * out (line discounts, then the document-wide discount shared across lines,
+ * then GST per line, then optional round-off). Repeated here rather than
+ * imported because the API package ships netlify/ and api/ only — src/ is
+ * not in it — and an import from there fails to load in production.
+ * Paise may differ in rare cases; the bot quotes rupees.
+ */
+export function quoteTotal(d) {
+  const items = Array.isArray(d?.items) ? d.items : [];
+  const lines = items.map((it) => {
+    const gross = num(it?.qty) * num(it?.rate);
+    return { taxable: gross - gross * (num(it?.disc) / 100), gst: num(it?.gst) };
+  });
+  const subtotal = lines.reduce((a, l) => a + l.taxable, 0);
+  let overall = num(d?.overallDisc);
+  if (d?.overallDiscType === "percent") overall = subtotal * (overall / 100);
+  overall = Math.min(Math.max(0, overall), subtotal);
+  const exempt = d?.taxType === "none";
+  let grand = 0;
+  for (const l of lines) {
+    const taxable = Math.max(0, l.taxable - (subtotal > 0 ? overall * (l.taxable / subtotal) : 0));
+    grand += taxable + (exempt ? 0 : taxable * (l.gst / 100));
+  }
+  return d?.roundOff ? Math.round(grand) : money(grand);
+}
+
 const STAGE_LABEL = {
   confirmed: "Order confirmed",
   procurement: "Being procured from the vendor",
@@ -108,10 +134,7 @@ export function buildSummary({ customers, quotes, orders, challans, bills, subsc
     .filter((r) => isVisibleToCustomer("quotation", r?.data?.status))
     .map((r) => {
       const d = r.data ?? {};
-      let total = 0;
-      try {
-        total = computeDocument({ items: d.items, taxType: d.taxType, billState: d.billState, roundOff: !!d.roundOff }, sellerState || "Delhi").grand;
-      } catch { total = 0; }
+      const total = quoteTotal(d);
       return {
         number: text(d.number, 60),
         date: text(d.date, 20),
