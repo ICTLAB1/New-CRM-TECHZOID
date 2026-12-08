@@ -407,6 +407,14 @@
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-wide); align-items: start; }
 .split-preview { position: sticky; top: calc(var(--topbar-h) + var(--tabbar-h) + var(--gap-block)); }
 
+/* The document itself, in a viewer. It is the real PDF rather than a
+   drawing of one — see src/documents/pdf/PdfPane.tsx — so the frame only
+   has to fill the column at A4 proportions and let the viewer fit. */
+.pdf-pane { height: 100%; width: 100%; display: flex; flex-direction: column; }
+.pdf-pane-frame { flex: 1; width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: #fff; }
+.pdf-pane-error { margin: 0 0 6px; font-size: 13px; color: var(--bad, #96291a); }
+.pdf-pane-native { gap: 10px; align-items: flex-start; }
+
 /* ── WhatsApp inbox: a list beside a chat, or one at a time ──────────
    The desktop shows both halves. A phone cannot: `.split` stacks them, so
    the conversation and its reply box sat below a 520px list that scrolled

@@ -65,7 +65,6 @@ export interface QuotationsScreenProps {
   customers: Customer[];
   catalog: CatalogProduct[];
   settings: Record<string, unknown>;
-  brandLogos?: Record<string, { src: string }>;
   docImages?: DocImages;
   api: IntegrationsApi;
   currentUser: { id: string; name: string; email?: string; role?: string };
@@ -112,7 +111,7 @@ export interface QuotationsScreenProps {
 }
 
 export function QuotationsScreen({
-  docType, documents, customers, catalog, settings, brandLogos, docImages, api, currentUser, companyId,
+  docType, documents, customers, catalog, settings, docImages, api, currentUser, companyId,
   onChange, onCustomerStage, onDealOutcome, onSettingsNote, onCreateBankAccount, onCreateProforma, onCreateInvoice, onCreateOrder,
   onCreateCustomer, team = [], customFields = [], related, intent,
 }: QuotationsScreenProps) {
@@ -351,7 +350,6 @@ export function QuotationsScreen({
      a newer HP logo has said what HP looks like on their documents, and a
      build-time constant quietly winning over that is the bug. */
   const uploaded = useMemo(() => uploadedBrandLogos(settings["brandingLogos"]), [settings]);
-  const logos = useMemo(() => ({ ...brandLogos, ...uploaded }), [brandLogos, uploaded]);
   const images = useMemo(
     () => ({ ...docImages, brands: { ...(docImages?.brands ?? {}), ...uploaded } }),
     [docImages, uploaded],
@@ -611,7 +609,6 @@ export function QuotationsScreen({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={logos}
           docImages={images}
           api={api}
           currentUser={currentUser}

@@ -48,7 +48,7 @@ import { ApprovalsScreen } from "../features/priceBook/ApprovalsScreen";
 import { usePendingApprovals } from "../features/priceBook/usePendingApprovals";
 import { addAccount, readAccounts, type BankAccount } from "../domain/banking/accounts";
 import { integrations } from "../integrations";
-import { BRAND_LOGOS, DOC_IMAGES } from "./demoData";
+import { DOC_IMAGES } from "./demoData";
 import type { CatalogProduct } from "../domain/catalog/types";
 import { MailScreen } from "../features/mail/MailScreen";
 import { InboxScreen } from "../features/whatsapp/InboxScreen";
@@ -443,7 +443,6 @@ export function Workbench({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={BRAND_LOGOS}
           docImages={DOC_IMAGES}
           api={integrations}
           currentUser={user}
@@ -468,7 +467,6 @@ export function Workbench({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={BRAND_LOGOS}
           docImages={DOC_IMAGES}
           api={integrations}
           currentUser={user}
@@ -492,7 +490,6 @@ export function Workbench({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={BRAND_LOGOS}
           docImages={DOC_IMAGES}
           api={integrations}
           currentUser={user}
@@ -523,7 +520,6 @@ export function Workbench({
           customers={customers}
           catalog={catalog}
           settings={settings}
-          brandLogos={BRAND_LOGOS}
           docImages={DOC_IMAGES}
           api={integrations}
           currentUser={user}

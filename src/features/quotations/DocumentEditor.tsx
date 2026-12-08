@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { DocumentActions } from "./DocumentActions";
@@ -20,7 +20,7 @@ import type { IntegrationsApi } from "../../integrations/api";
 import { Modal } from "../../components/Modal";
 import { CustomerSheet } from "../customers/CustomerSheet";
 import { blankCustomer } from "../../domain/customers/customer";
-import { DocumentPreview } from "../../documents/preview/DocumentPreview";
+import { PdfPane } from "../../documents/pdf/PdfPane";
 import type { DocType } from "../../domain/documents/model";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { useDocumentModel } from "./useDocumentModel";
@@ -43,44 +43,16 @@ import { moneyList } from "../../domain/currency/format";
 import { localISO } from "../../domain/dates";
 
 /** A4 is 210mm; at 96dpi that is this many CSS pixels. */
-const A4_PX = (210 / 25.4) * 96;
 
 /**
- * Scale the preview to whatever width its pane has, and report how tall the
- * scaled result is.
+ * The preview column's own ref.
  *
- * A CSS transform does not change layout height, so the wrapper has to be
- * told. Fixing it at one page clipped every document that ran longer — which
- * is most of them, since the terms alone fill half a page.
+ * It used to measure the pane and scale an HTML A4 page into it. The pane
+ * shows the real PDF now and its viewer does its own fitting, so all that
+ * is left is somewhere to hang the column.
  */
-function useFitScale() {
-  const paneRef = useRef<HTMLDivElement>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.5);
-  const [height, setHeight] = useState(0);
-
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (!pane) return;
-    const measure = () => {
-      const next = Math.min(1, pane.clientWidth / A4_PX);
-      setScale(next);
-      const page = pageRef.current;
-      /* SCALED, not the raw box. The page is laid out at full A4 and drawn
-         through a transform, so its own rectangle is the UNSCALED height —
-         reserving that much left the preview column nearly a fifth taller
-         than anything drawn in it, a band of empty space under the
-         document and a sticky column taller than the window. */
-      if (page) setHeight(page.getBoundingClientRect().height * next);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(pane);
-    if (pageRef.current) ro.observe(pageRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  return { paneRef, pageRef, scale, height };
+function usePane() {
+  return useRef<HTMLDivElement>(null);
 }
 
 export interface DocumentEditorProps {
@@ -89,7 +61,6 @@ export interface DocumentEditorProps {
   customers: Customer[];
   catalog: CatalogProduct[];
   settings: Record<string, unknown>;
-  brandLogos?: Record<string, { src: string }>;
   /** Artwork for the PDF, which needs pixel dimensions the preview does not. */
   docImages?: DocImages;
   api: IntegrationsApi;
@@ -124,7 +95,7 @@ export interface DocumentEditorProps {
 type Tab = "document" | "items" | "terms" | "files";
 
 export function DocumentEditor({
-  doc: initial, docType, customers, catalog, settings, brandLogos, docImages, api, currentUser, companyId,
+  doc: initial, docType, customers, catalog, settings, docImages, api, currentUser, companyId,
   team = [], customFields = [], onCreateCustomer, onCreateBankAccount, saved = false, onSave, onClose,
 }: DocumentEditorProps) {
   const [doc, setDoc] = useState<SalesDocument>(initial);
@@ -135,7 +106,7 @@ export function DocumentEditor({
      to the one this browser last had open, because the price book is
      per-company and the wrong one would offer the wrong floors. */
   const priceBookCompany = companyId ?? readActiveCompany();
-  const { paneRef, pageRef, scale, height } = useFitScale();
+  const paneRef = usePane();
   const { totals, model } = useDocumentModel(doc, settings, docType);
 
   const set = <K extends keyof SalesDocument>(key: K) => (e: { target: { value: string } }) =>
@@ -893,10 +864,11 @@ export function DocumentEditor({
             hidden on a phone: a scaled A4 page is unreadable at that width
             and costs the form half the screen. */}
         <div className="split-preview" ref={paneRef}>
-          <div style={{ height: height || undefined }}>
-            <div ref={pageRef} style={{ width: "fit-content" }}>
-              <DocumentPreview model={model} rows={totals.rows} brandLogos={brandLogos} scale={scale} />
-            </div>
+          {/* THE FILE ITSELF, not a drawing of it — see PdfPane. The frame
+              sizes to the column at A4 proportions; nothing here measures
+              or scales a page any more, because the viewer does that. */}
+          <div style={{ aspectRatio: "210 / 297", width: "100%" }}>
+            <PdfPane model={model} rows={totals.rows} images={docImages} />
           </div>
         </div>
       </div>
