@@ -135,6 +135,23 @@ are reproduced from the files those companies supply to their partners.
 misrepresentation on every email the company sends, and a company that has
 not been granted a partnership must not appear to claim one.
 
+### When a supplied mark is itself wrong
+
+`doc-partners.png` shipped spelling HPE's own name "Hewlett Packard
+**Enterpriss**", on every quotation PDF and every automatic email. The
+misspelling sat inside HPE's logo lockup, not in a caption this strip adds,
+so setting it right by hand would have meant typesetting a trademark
+wordmark — the thing the rule above forbids.
+
+It was fixed without drawing a glyph: `email-signature.png` carries the same
+supplied lockup spelled correctly, so that lockup was cut out of it and
+composited into the same cell of `doc-partners.png`, scaled to the height the
+old mark had. `src/assets/docBands.ts` was then recut from the PNG.
+
+**If a supplied mark is wrong and no other file here holds a good copy of
+it, do not repair it.** Ask for replacement artwork from that company's
+partner portal, or drop the tile until it arrives.
+
 ## The alt text
 
 `SIGNATURE_IMAGE_ALT` is what a reader sees when their mail client blocks
