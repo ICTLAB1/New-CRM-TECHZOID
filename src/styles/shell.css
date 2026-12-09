@@ -411,7 +411,22 @@
    drawing of one — see src/documents/pdf/PdfPane.tsx — so the frame only
    has to fill the column at A4 proportions and let the viewer fit. */
 .pdf-pane { height: 100%; width: 100%; display: flex; flex-direction: column; }
-.pdf-pane-frame { flex: 1; width: 100%; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+/* Two frames, stacked, so the one being looked at is never the one being
+   loaded — a loading frame blanks, and that was the reported flicker. The
+   stack gives them somewhere to overlap; PdfPane.tsx says why. */
+.pdf-pane-stack { position: relative; flex: 1; min-height: 0; width: 100%; }
+.pdf-pane-frame {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface);
+}
+/* NOT display:none and NOT visibility:hidden — a frame hidden either way
+   can have its loading deferred, and this one is hidden precisely so that
+   it CAN load. Transparent and untouchable is enough, and it does paint
+   while transparent: see the settle in PdfPane.tsx, which is what gives it
+   the time to. Stacking the frames opaquely instead, with the front one
+   covering the back, was tried and measured no better. */
+.pdf-pane-frame-back { opacity: 0; pointer-events: none; }
+.pdf-pane-waiting { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
 .pdf-pane-error { margin: 0 0 6px; font-size: 13px; color: var(--bad); }
 .pdf-pane-native { gap: 10px; align-items: flex-start; }
 

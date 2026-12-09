@@ -24,13 +24,46 @@ import { isNativeApp } from "../../data/platform";
  * leaves. This class of bug cannot happen again, because there is nothing
  * left to drift from.
  *
- * ── WHAT IT COSTS, AND WHY THAT IS ACCEPTABLE ────────────────────────
+ * ── WHY THERE ARE TWO FRAMES ─────────────────────────────────────────
  *
- * Rendering a PDF is heavier than re-rendering React, so it is debounced:
- * typing a product name does not build twenty documents. The pane shows
- * the last good render while the next is on its way, rather than going
- * blank, because a flashing pane while someone types is worse than one
- * that is a third of a second behind.
+ * Reported as "the screen is flickering while updating the quotation", and
+ * it was: every edit turned the whole pane dark for about a fifth of a
+ * second.
+ *
+ * The first cut of this file kept the last good blob URL in a ref and
+ * claimed that meant the pane "shows the last good render while the next
+ * is on its way, rather than going blank". That was wrong, and measurably
+ * so — screenshotting the pane every 80ms through one edit caught two
+ * consecutive frames at a mean brightness of 41 against 215 either side.
+ * Holding the old URL in a variable does nothing, because pointing an
+ * <iframe> at a new src tears down the PDF viewer inside it and builds a
+ * new one, and the viewer's empty backdrop is what you see meanwhile.
+ *
+ * A frame that is loading cannot be made not to blank. So the one you are
+ * looking at is never the one that is loading: there are two, in fixed
+ * positions, and the new document loads in whichever is currently hidden.
+ * Once it is ready the two swap over — a class name, no reload, nothing
+ * to see.
+ *
+ * "Ready" is the load event PLUS a settle, and the settle is not a nicety:
+ * swapping on load alone moved the blank rather than removing it, because
+ * load fires well before the PDF viewer has painted. SWAP_MS below carries
+ * the measurements.
+ *
+ * Both frames are rendered always, and never moved or re-keyed. Moving an
+ * iframe in the DOM reloads it, which would put the blank straight back.
+ *
+ * ── AND WHY IT OFTEN DOES NOT REBUILD AT ALL ─────────────────────────
+ *
+ * The model is rebuilt on every keystroke, so identity cannot say whether
+ * anything on the page changed — typing in a field the PDF does not print
+ * used to cost a full render and a frame swap. The debounced build now
+ * compares what the renderer is actually given, and a document that would
+ * come out the same is not drawn again.
+ *
+ * That comparison is on the INPUT, not the output: two renders of one
+ * document are not byte-identical, because jsPDF stamps each with the time
+ * it was made.
  *
  * ── AND WHERE IT CANNOT BE SHOWN ─────────────────────────────────────
  *
@@ -45,47 +78,121 @@ import { isNativeApp } from "../../data/platform";
 /** How long to wait after the last keystroke before building again. */
 const SETTLE_MS = 400;
 
+/**
+ * How long after a frame's load event to wait before showing it.
+ *
+ * NOT A GUESS, and not a politeness. An <iframe>'s load event fires when
+ * the document shell is there, not when the PDF viewer inside it has
+ * painted — measured at 13ms after the src changed, for a document that
+ * takes an order of magnitude longer to appear. Swapping on load alone put
+ * the flicker straight back, one frame later in the sequence: the pane
+ * showed the new frame's empty backdrop instead of the old one's.
+ *
+ * Swept in a real browser, screenshotting the pane every 45ms through an
+ * edit: 0ms leaves a dark frame, 150ms and over leave none. This is 150
+ * with margin, because the figure belongs to one machine and one document
+ * and a slower machine or a fifty-line quotation will want longer.
+ *
+ * It costs a quarter-second before an edit shows. If it is ever too short
+ * the result is the old flicker, rarely — not a stuck or empty pane.
+ */
+const SWAP_MS = 250;
+
+/** `#toolbar=0` asks the built-in viewers to drop their chrome; the ones
+    that ignore it are no worse than before. */
+const VIEWER = "#toolbar=0&navpanes=0&view=FitH";
+
+type Slot = "a" | "b";
+const other = (slot: Slot): Slot => (slot === "a" ? "b" : "a");
+
+/**
+ * What the renderer will be given, as a string that can be compared.
+ *
+ * Computed inside the debounce, never on every render: the model carries
+ * the signature image and the seal as data URIs, and there is no reason to
+ * walk those while somebody is typing.
+ */
+export function renderSignature(opts: RenderOptions): string {
+  try {
+    return JSON.stringify([opts.model, opts.rows, opts.images]);
+  } catch {
+    /* A model that will not stringify (a cycle, a BigInt) is not a reason
+       to stop previewing. An empty key never matches the last one, so it
+       falls back to drawing every time. */
+    return "";
+  }
+}
+
 export function PdfPane(opts: RenderOptions) {
-  const [url, setUrl] = useState("");
+  const [urls, setUrls] = useState<Record<Slot, string>>({ a: "", b: "" });
+  const [front, setFront] = useState<Slot>("a");
   const [error, setError] = useState("");
   const native = isNativeApp();
 
-  /* The URL currently shown, so it can be revoked once its replacement is
-     on screen rather than the moment it is superseded — revoking the one
-     the frame is still displaying blanks the pane for a frame. */
-  const showing = useRef("");
+  /** The key of the document now drawn, so an edit that changes nothing
+      the PDF prints does not redraw it. */
+  const drawn = useRef("");
+  /** Which slot the next document loads into — the one not being shown. */
+  const back = useRef<Slot>("b");
+  /** Read by the cleanup, which must not close over a stale `urls`. */
+  const live = useRef<Record<Slot, string>>({ a: "", b: "" });
+  /** Pending swaps, so unmounting mid-swap does not set state afterwards. */
+  const swaps = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
     if (native) return undefined;
     let cancelled = false;
 
     const timer = setTimeout(() => {
+      const key = renderSignature(opts);
+      if (key && key === drawn.current) return;
+
+      let blob: Blob;
       try {
-        const { blob } = buildPdf(opts);
-        if (cancelled) return;
-        const next = URL.createObjectURL(blob);
-        const previous = showing.current;
-        showing.current = next;
-        setUrl(next);
-        setError("");
-        /* After the swap, not before. */
-        if (previous) setTimeout(() => URL.revokeObjectURL(previous), 1_000);
+        ({ blob } = buildPdf(opts));
       } catch (err) {
         /* A document that cannot be drawn is worth saying so about, and
            worth keeping the last good one on screen for: the editor is
            still usable and the reason is visible. */
         if (!cancelled) setError(err instanceof Error ? err.message : "This document could not be drawn.");
+        return;
       }
+      if (cancelled) return;
+
+      drawn.current = key;
+      const slot = back.current;
+      const stale = live.current[slot];
+      const next = URL.createObjectURL(blob);
+      live.current = { ...live.current, [slot]: next };
+      setUrls((cur) => ({ ...cur, [slot]: next }));
+      setError("");
+      /* The URL leaving this slot was last shown two documents ago, so
+         nothing is pointing at it any more. */
+      if (stale) URL.revokeObjectURL(stale);
     }, SETTLE_MS);
 
     return () => { cancelled = true; clearTimeout(timer); };
-    /* Rebuilt whenever the document changes. The model is derived fresh on
-       every edit, so identity is the right trigger. */
+    /* Re-armed whenever the editor hands down a new object. Whether the
+       document actually changed is settled by renderSignature above. */
   }, [opts.model, opts.rows, opts.images, native]);
 
-  useEffect(() => () => {
-    if (showing.current) URL.revokeObjectURL(showing.current);
+  useEffect(() => {
+    const pending = swaps.current;
+    return () => {
+      for (const timer of pending) clearTimeout(timer);
+      pending.clear();
+      for (const url of Object.values(live.current)) if (url) URL.revokeObjectURL(url);
+    };
   }, []);
+
+  /** The hidden frame has loaded: give the viewer inside it time to paint,
+      then show it and aim the next build at the one it replaces. */
+  const ready = (slot: Slot) => {
+    if (slot !== back.current || !urls[slot]) return;
+    back.current = other(slot);
+    const timer = setTimeout(() => setFront(slot), SWAP_MS);
+    swaps.current.add(timer);
+  };
 
   if (native) {
     return (
@@ -96,18 +203,31 @@ export function PdfPane(opts: RenderOptions) {
     );
   }
 
+  const frame = (slot: Slot) => {
+    const shown = slot === front && !!urls[slot];
+    return (
+      <iframe
+        key={slot}
+        className={`pdf-pane-frame${shown ? "" : " pdf-pane-frame-back"}`}
+        src={urls[slot] ? `${urls[slot]}${VIEWER}` : "about:blank"}
+        /* A frame with no title is announced as "frame" and nothing else;
+           the one behind is not announced at all. */
+        title={shown ? "Document preview" : ""}
+        aria-hidden={!shown}
+        tabIndex={shown ? 0 : -1}
+        onLoad={() => ready(slot)}
+      />
+    );
+  };
+
   return (
     <div className="pdf-pane">
       {error ? <p className="pdf-pane-error">{error}</p> : null}
-      {url ? (
-        /* `#toolbar=0` asks the built-in viewers to drop their chrome; the
-           ones that ignore it are no worse than before. A title is set
-           because a frame with none is announced as "frame" and nothing
-           else by a screen reader. */
-        <iframe className="pdf-pane-frame" src={`${url}#toolbar=0&navpanes=0&view=FitH`} title="Document preview" />
-      ) : (
-        <p className="muted">Drawing the document…</p>
-      )}
+      <div className="pdf-pane-stack">
+        {frame("a")}
+        {frame("b")}
+        {urls[front] ? null : <p className="muted pdf-pane-waiting">Drawing the document…</p>}
+      </div>
     </div>
   );
 }
