@@ -983,6 +983,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     y += 4;
     pdf.setFont("helvetica", "italic").setFontSize(6.4).setTextColor(...MUTED);
     pdf.text(foot, M, y);
+    /* The bands are drawn after this now, so the cursor has to end up
+       below the footnote rather than on its baseline. */
+    y += foot.length * 3.4 + 2;
   }
 
   /* ─────────────────────────── the scan code ───────────────────────────
@@ -1589,7 +1592,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   }
 
   /** The partner block and the GeM strip, as supplied. */
-  function drawStripsBanded(): void {
+  function drawStripsBanded({ atFoot = false } = {}): void {
     const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
     /* FULL WIDTH, ALWAYS. An earlier cut shrank these to whatever room
        was left so the document would not grow a page — and a partner wall
@@ -1603,26 +1606,35 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       pdf.addPage();
       y = M;
     }
-    drawBand(DOC_PARTNERS, y);
-    drawBand(DOC_GEM, y + bandH(DOC_PARTNERS));
-    y += h + 4;
+    /* AT THE FOOT, not wherever the text above happened to stop. These
+       close the document, and a partner wall floating in the middle of a
+       half-empty last page reads as something that got left behind. Never
+       above the content already there, which is what the max is for. */
+    const top = atFoot ? Math.max(y, A4.h - footReserve - h - 2) : y;
+    drawBand(DOC_PARTNERS, top);
+    drawBand(DOC_GEM, top + bandH(DOC_PARTNERS));
+    y = top + h + 4;
   }
 
   /* ───────────────────────── compose ───────────────────────── */
   if (BANDED) {
     drawHeaderBanded();
     drawPartiesBanded();
+    /* ON PAGE ONE TOO, and in the flow rather than pinned to the foot:
+       pinning would mean the items table reserving this much room at the
+       bottom of EVERY page it runs over, not just the first. Asked for —
+       the marks are a credential, and a buyer who reads only the first
+       sheet should see them. */
+    drawStripsBanded();
     drawItems();
     drawMoneyBlock();
     drawHsnSummary();
     drawNoteBlocks();
     drawBankAndSignBanded();
-    /* ONLY the acceptance box — the signature and the seal went out
-       beside the bank card above, and asking for them twice is what this
-       argument exists to stop. Before the bands, so it cannot come
-       between them and the terms they sit directly above. */
+    /* ONLY the acceptance box — the signature and the seal went out beside
+       the bank card above, and asking for them twice is what this argument
+       exists to stop. */
     if (m.signature.acceptance) drawSignature({ signatureBlock: false });
-    drawStripsBanded();
   } else {
     drawHeaderPlain();
     drawPartiesPlain();
@@ -1642,6 +1654,10 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
      details or a long address might already have taken. */
   /* LAST, and on a page of its own. */
   drawTermsPage();
+  /* AFTER the terms, at the foot of the last page. They used to sit above
+     them, which put a partner wall and a GeM banner between the quotation
+     and its own conditions. Asked for: these close the document. */
+  if (BANDED) drawStripsBanded({ atFoot: true });
 
   /* Closing line and page numbers, stamped on every page inside the band
      measured above — so they cannot collide with content, or with each

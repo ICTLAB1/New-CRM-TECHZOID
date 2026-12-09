@@ -50,7 +50,7 @@ const CATALOG = [
 const items = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: String(i + 1), gst: 18, ...CATALOG[i % CATALOG.length]! }));
 
-function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" = "quotation") {
+function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" = "quotation", tmpl: Record<string, unknown> = {}) {
   const doc = {
     number: docType === "proforma" ? "TZ/PI/2627/0042" : "TZ/QT/2627/0001",
     date: "2026-08-24", validUntil: "2026-09-23",
@@ -79,7 +79,7 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
   const totals = computeDocument(doc, "Delhi");
   const model = buildDocumentModel({
     doc, settings, totals, docType,
-    template: DEFAULT_DOC_TEMPLATE,
+    template: { ...DEFAULT_DOC_TEMPLATE, sections: { ...DEFAULT_DOC_TEMPLATE.sections, ...tmpl } },
     bankAccount: {
       name: "HDFC Bank Ltd", accountName: "TechZoid Technologies Private Limited",
       account: "50200045678901", ifsc: "HDFC0000123", swift: "HDFCINBB",
@@ -122,6 +122,8 @@ render("proforma", { advancePercent: 50 }, "proforma");
 render("final-price", { finalOffer: true, revisionNo: 2 });
 /* The salesperson with no mobile of their own recorded: the block falls
    back to the company's line rather than printing a name nobody can use. */
+/* The customer-acceptance box, which is off by default. */
+render("with-acceptance", {}, "quotation", { customerAcceptance: true });
 render("agent-no-mobile", { preparedByPhone: "", preparedByEmail: "" });
 /* And a long name, title and address together, which is the case that
    decides whether the line wraps or runs off the sheet. */

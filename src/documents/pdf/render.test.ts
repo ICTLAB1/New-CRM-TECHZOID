@@ -163,12 +163,33 @@ describe("the quotation's terms and acceptance page", () => {
     expect(text).toMatch(/Rupees Only|rupees only/i);
   });
 
-  it("takes a page of its own", () => {
-    /* One page more than the same document without it. */
-    const { model, rows } = modelFor("quotation");
-    const withPage = renderDocumentPdf({ model, rows }).getNumberOfPages();
-    const without = renderDocumentPdf({ model: { ...model, termsPage: null }, rows }).getNumberOfPages();
-    expect(withPage).toBe(without + 1);
+  it("takes a sheet of its own on the typeset design, and may share one on the banded", () => {
+    /* THIS USED TO ASSERT "one page more", FULL STOP — and it passed for a
+       reason that was not the rule. drawTermsPage has always said a sheet
+       of its own ONLY WHEN THIS ONE IS SPENT, below 120mm left, because
+       opening a third sheet behind a page that is nine tenths white is
+       worse than sharing. What held the banded case over that line was the
+       partner bands sitting above the terms; once those moved to the foot
+       of the last page, a short quotation had the room and shared, and the
+       test failed on behaviour the renderer had always promised.
+
+       So it asserts the rule now, rather than the coincidence. */
+    const pages = (m: ReturnType<typeof modelFor>) =>
+      renderDocumentPdf({ model: m.model, rows: m.rows }).getNumberOfPages();
+    const pagesWithout = (m: ReturnType<typeof modelFor>) =>
+      renderDocumentPdf({ model: { ...m.model, termsPage: null }, rows: m.rows }).getNumberOfPages();
+
+    /* The typeset design keeps its clean break, always. */
+    const plain = modelFor("quotation");
+    plain.model.header.companyName = "Northwind Trading LLP";
+    expect(pages(plain)).toBe(pagesWithout(plain) + 1);
+
+    /* The banded one may share, never costs more than one extra sheet, and
+       never loses the clauses. */
+    const banded = modelFor("quotation");
+    expect(pages(banded)).toBeGreaterThanOrEqual(pagesWithout(banded));
+    expect(pages(banded)).toBeLessThanOrEqual(pagesWithout(banded) + 1);
+    for (const clause of TERMS) expect(render("quotation")).toContain(clause);
   });
 
   it("does not print the terms twice", () => {
@@ -745,5 +766,91 @@ describe("the agent's name and contact details", () => {
     /* Whole and unbroken, which it was not when it ran off the edge. */
     expect(text).toContain("priyanshi.sharma-venkataraman@techzoidtechnologies.com");
     expect(text).toContain("Priyanshi Sharma-Venkataraman, Senior Manager - Enterprise Software Licensing");
+  });
+});
+
+/**
+ * THE PARTNER MARKS AND THE GeM BANNER, ON THE FIRST PAGE AND THE LAST.
+ *
+ * Asked for in those words. They used to be drawn once, in the middle of
+ * the document, directly above the terms — so a buyer reading only the
+ * covering sheet never saw them, and a buyer reading to the end found them
+ * wedged between the quotation and its own conditions.
+ *
+ * Checked by WHICH PAGE each image is drawn on, not by whether the render
+ * succeeded. The bands are artwork: no text comes out of them, so every
+ * assertion this file makes about text is blind to them.
+ */
+describe("the partner bands", () => {
+  /** Content streams that look like pages — every page carries the closing
+   *  line and a page number, so every page stream has text in it. */
+  const pageStreams = (bytes: Uint8Array): string[] => {
+    const raw = Buffer.from(bytes);
+    const out: string[] = [];
+    let at = 0;
+    for (;;) {
+      const start = raw.indexOf("stream", at);
+      if (start < 0) break;
+      const end = raw.indexOf("endstream", start);
+      if (end < 0) break;
+      let from = start + 6;
+      while (raw[from] === 0x0d || raw[from] === 0x0a) from += 1;
+      let text: string;
+      try { text = inflateSync(raw.subarray(from, end)).toString("latin1"); } catch { text = ""; }
+      if (text.includes(" Tj")) out.push(text);
+      at = end + 9;
+    }
+    return out;
+  };
+
+  /** The image XObjects drawn on one page, e.g. "/I1". */
+  const drawn = (page: string): Set<string> =>
+    new Set((page.match(/\/[A-Za-z0-9]+ Do/g) ?? []).map((d) => d.split(" ")[0]!));
+
+  /** A document long enough to have a middle page to be absent from. */
+  const longDoc = () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      id: String(i), desc: `Line item number ${i + 1}`, qty: 2, unit: "Nos.", rate: 48000, gst: 18,
+    }));
+    const d = { ...doc, items };
+    const totals = computeDocument(d, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: "quotation", template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", accountName: "TechZoid", account: "50200045678901", ifsc: "HDFC0000123" },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    return new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer"));
+  };
+
+  it("draws on the first page and the last page, and on neither in between", () => {
+    const pages = pageStreams(longDoc());
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+
+    const first = drawn(pages[0]!);
+    const last = drawn(pages[pages.length - 1]!);
+    const middle = new Set(pages.slice(1, -1).flatMap((p) => [...drawn(p)]));
+
+    /* The footer artwork is on every page and the masthead only on the
+       first, so what is left — on the first AND the last but on no page
+       between them — is the pair that was asked for. */
+    const bothEndsOnly = [...first].filter((id) => last.has(id) && !middle.has(id));
+    expect(bothEndsOnly).toHaveLength(2);
+  });
+
+  it("puts the last one at the foot, not adrift in the middle of the sheet", () => {
+    /* jsPDF writes a transform before each image: "w 0 0 h x y cm". The
+       last page's bands must sit low on it — "last of the page" was the
+       phrase, and a partner wall halfway down a mostly empty final sheet
+       is what it used to look like. */
+    const pages = pageStreams(longDoc());
+    const lastPage = pages[pages.length - 1]!;
+    const A4_H = 841.89;
+    const placements = [...lastPage.matchAll(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm\s*\/([A-Za-z0-9]+) Do/g)]
+      .map((m) => ({ w: Number(m[1]), h: Number(m[2]), y: Number(m[4]) }));
+    /* The full-width ones are the bands and the footer artwork. */
+    const wide = placements.filter((p) => p.w > A4_H * 0.6);
+    expect(wide.length).toBeGreaterThanOrEqual(3);
+    /* All of them in the bottom half of the sheet. */
+    for (const p of wide) expect(p.y).toBeLessThan(A4_H * 0.5);
   });
 });
