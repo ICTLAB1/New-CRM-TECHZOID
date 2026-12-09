@@ -89,7 +89,10 @@ export interface DocumentEditorProps {
    *  to a document that is then cancelled would have nothing pointing at it,
    *  so attaching waits until there is a record to attach to. */
   saved?: boolean;
-  onSave: (doc: SalesDocument) => void;
+  /** File it. Returns the document as the workspace filed it — which is
+   *  not the one handed in, for a new document the database numbers — or
+   *  nothing when the save failed. */
+  onSave: (doc: SalesDocument) => void | SalesDocument | Promise<SalesDocument | undefined | void>;
   onClose: () => void;
 }
 
@@ -286,6 +289,13 @@ export function DocumentEditor({
      another company's: these terms promise and disclaim on its behalf. */
   const sellerName = String((settings["company"] as { name?: string } | undefined)?.name ?? "");
 
+  /** File it, and take back whatever the workspace made of it. */
+  const saveNow = async (next: SalesDocument = doc) => {
+    const filed = await onSave(next);
+    if (filed) setDoc(filed);
+    return filed;
+  };
+
   /* Saving a document is the moment a number gets committed and a customer
      may be sent it, so this asks first — the same question the shortcut
      reaches, since a shortcut that skipped it would make it meaningless. */
@@ -293,7 +303,12 @@ export function DocumentEditor({
     title: `Save ${doc.number}?`,
     body: `${totals.rows.length} line${totals.rows.length === 1 ? "" : "s"} · ${moneyList(totals.grand, doc.currency)} grand total.`,
     confirmLabel: "Save",
-    onConfirm: () => onSave(doc),
+    /* SAVING LEAVES THE EDITOR OPEN, so the document on screen has to
+       become the one that was filed. A brand new document is given its
+       number by the database when it is saved, and the provisional one it
+       was drafted under belongs to nothing — carry on editing under that
+       and the next save files a second document. */
+    onConfirm: () => { void saveNow(); },
     enabled: askBeforeSave(settings),
   });
 
@@ -846,7 +861,7 @@ export function DocumentEditor({
                  which is why quotations sat at "Draft" and their deals sat
                  in Lead. Saved with the document as it stands, because what
                  was just emailed is what is on screen. */
-              onSent={() => onSave({ ...doc, status: doc.status === "Draft" ? "Sent" : doc.status })}
+              onSent={() => void saveNow({ ...doc, status: doc.status === "Draft" ? "Sent" : doc.status })}
               /* AN EDIT LIKE ANY OTHER, held here until the document is
                  saved or sent. Not onSave(): that saves AND CLOSES, which
                  took the editor away before the email it was opening could

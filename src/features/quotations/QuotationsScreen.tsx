@@ -384,6 +384,9 @@ export function QuotationsScreen({
           ? { label: "Open preview", run: () => void previewSaved(saved) }
           : undefined,
       });
+      /* Handed back so the still-open editor can take the allocated
+         number — see setEditing(doc) in commit. */
+      return saved;
     } catch (err) {
       /* A failed save must not look like a successful one. The toast is the
          right channel for an error: it stays until it is read. */
@@ -392,6 +395,7 @@ export function QuotationsScreen({
     } finally {
       saving.current = false;
     }
+    return undefined;
   };
 
   const commit = async (draft: SalesDocument) => {
@@ -428,7 +432,26 @@ export function QuotationsScreen({
       }
     }
 
-    setEditing(null);
+    /* SAVING DOES NOT CLOSE THE EDITOR. It used to — setEditing(null) —
+       and that is wrong for the way these are actually written: a
+       quotation is saved part-written, to take a number and to be sure of
+       it, and then kept open while the lines, the discount and the terms
+       are worked out. Being thrown back to the list on every save meant
+       finding the document again to carry on, so people saved as late as
+       they dared, which is the opposite of what saving early is for.
+       Closing is what Close is for, and Back still does it too.
+
+       The document is put back with the number the DATABASE gave it. A new
+       document's provisional number is not the one it keeps, so leaving
+       the editor open on the old one would show a number that belongs to
+       nothing — and the editor adopts it in turn, which is why save hands
+       this back to it.
+
+       ONLY AN EDITOR THAT IS ALREADY OPEN ON THIS DOCUMENT. The status
+       dropdown in the list saves through here too, and a plain setEditing
+       would have thrown the whole list into the editor every time somebody
+       marked a row Accepted. */
+    setEditing((cur) => (cur && cur.id === doc.id ? doc : cur));
     /* NO "saved" TOAST HERE ANY MORE. The save flow card is the
        confirmation now, and it carries the allocated number and a way
        straight to the preview. Two notices for one event is how people
@@ -801,7 +824,7 @@ export function QuotationsScreen({
                           value={d.status}
                           options={isPo ? PURCHASE_ORDER_STATUSES : isInvoice ? INVOICE_STATUSES : QUOTE_STATUSES}
                           label={`Status of ${d.number}`}
-                          onCommit={(next) => save({ ...d, status: next })}
+                          onCommit={(next) => { void save({ ...d, status: next }); }}
                         >
                           <Chip tone={STATUS_TONE[live] ?? "neutral"}>{live}</Chip>
                         </InlineSelect>
