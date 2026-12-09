@@ -900,3 +900,83 @@ describe("the partner bands", () => {
     for (const p of wide) expect(p.y).toBeLessThan(A4_H * 0.5);
   });
 });
+
+/**
+ * THE UPI SQUARE ON A PROFORMA.
+ *
+ * Asked for: "use this QR Code on all Proforma Invoice for payment."
+ *
+ * The field existed — BankAccount.upiQr, carried onto the model — and
+ * NOTHING FILLED IT AND NOTHING DREW IT. Exactly the fault at the top of
+ * this file: a model that builds something no renderer reads.
+ *
+ * The square is always the image the company uploaded. This renderer must
+ * never compose one: a QR encodes a payee address, and one it drew itself,
+ * off by a character, is money arriving somewhere else with nothing on the
+ * page looking wrong.
+ */
+describe("the UPI payment square", () => {
+  /* A real little PNG, not a 1x1 pixel: jsPDF reads the IHDR to place
+     an image and refuses one it cannot measure. */
+  const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAABtQTLfAAAB4klEQVR42u3dQW7DMAxE0ajo/a/s7puNQHBEIXl/WQS28kGwA4mO12uU53n+/WWt9QH32uHnBeqpB/XUI8TaSQJtN9tIFDt3f79OV3o5+d1VvYZDPainHjF+u5JJLi3M7rTkvruq13CoB/XUYzbhzJLbV1H1Gg6opx7USzj3pJeufRVzOBoOqKce1H9zwrl/FyW3wtyVVb2GQz2opx4x1v1LrM0eq3pQTz2op/6LKZ5S1U58urLKzrNUxcB3cKZa1Ws41IN66jGbcHb+g8+eZHXt4ZzcL1L1Gg71oJ56zCac235bZmcHaXZXZ2c9ql7DoR7UU49cwpk9b+q6ctczWV25yO/haDignnpQP5twcqmji67JnNueMVf1Gg71oJ56zCac2WzQdSZVW08uual6DYd6UE89Tiac3JRLV8Y4OdWc279S9RoO9aCeeuQSTtckbS4/1KjlopOTOapew6Ee1FOPGNe9W7y2ntzscW2FO9dR9RoO9aCeeswmnJPzM7Unubqe/6plp9pnVL2GQz2opx4xht+8OXtG1nWSVfuMqtdwqAf11ONTE84OJ3/fb+fuXYlL1Ws41IN66hFjeA7n/rdq5s62VL2GQz2opx4nE85sfrjtLeG5vKfqNRzqQT31iPEHAbbQCazXB1oAAAAASUVORK5CYII=";
+
+  const proformaWith = (upiQr: string) => {
+    const totals = computeDocument(doc, "Delhi");
+    const model = buildDocumentModel({
+      doc, settings, totals, docType: "proforma", template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", accountName: "TechZoid Technologies Private Limited Collections", account: "50200045678901", ifsc: "HDFC0000123", upiQr },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    return { model, bytes: new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer")) };
+  };
+
+  it("carries the account's own QR onto the model", () => {
+    expect(proformaWith(PIXEL).model.money.bank!.upiQr).toBe(PIXEL);
+  });
+
+  it("prints it, with a caption saying what it is for", () => {
+    /* The half that was missing. */
+    expect(pdfText(proformaWith(PIXEL).bytes)).toContain("SCAN TO PAY");
+  });
+
+  it("prints nothing of the sort when no QR is on the account", () => {
+    const { model, bytes } = proformaWith("");
+    expect(model.money.bank!.upiQr).toBeNull();
+    expect(pdfText(bytes)).not.toContain("SCAN TO PAY");
+  });
+
+  it("keeps the account details clear of the square", () => {
+    /* THE FAULT, and the reason this is measured rather than read. The
+       square was drawn over a full-width column, so the account name —
+       the one row on a payment block nobody can afford to misread — ran
+       underneath it. Asserting the NAME IS PRESENT passes either way:
+       text under a QR is still in the content stream. Only where it sits
+       tells them apart. */
+    const { bytes } = proformaWith(PIXEL);
+    /* pdfStreams, not the per-page helper scoped above: the bank block
+       is on page one and these matches are unique to it. */
+    const page = pdfStreams(bytes);
+    const mm = (pt: number) => pt / (72 / 25.4);
+
+    /* Where the square itself was placed. */
+    const square = [...page.matchAll(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) [\d.]+ cm\s*\/[A-Za-z0-9]+ Do/g)]
+      .map((m) => ({ w: Number(m[1]), x: Number(m[3]) }))
+      .find((p) => Math.abs(mm(p.w) - 24) < 0.5);
+    expect(square, "the 24mm UPI square").toBeTruthy();
+
+    const ruler = new jsPDF();
+    const runs = [...page.matchAll(/\/F\d+ ([\d.]+) Tf[\s\S]*?([\d.]+) [\d.]+ Td\s*\(((?:[^()\\]|\\.)*)\) Tj/g)]
+      .map((m) => ({ size: Number(m[1]), x: Number(m[2]), text: unescapePdf(m[3]!) }));
+    /* The BANK's own values, anchored. A loose /Limited/ also caught the
+       customer's name in the Bill To card, which sits on the other side
+       of the sheet and has nothing to do with this. */
+    const nameRuns = runs.filter((r) => /^TechZoid|^50200045678901$|^HDFC0000123$|^HDFC Bank Ltd$/.test(r.text));
+    expect(nameRuns.length).toBeGreaterThan(0);
+
+    for (const r of nameRuns) {
+      ruler.setFont("helvetica", "bold").setFontSize(r.size);
+      const end = r.x + ruler.getTextWidth(r.text) * (72 / 25.4);
+      expect(end, `"${r.text}" runs under the QR`).toBeLessThanOrEqual(square!.x + 1);
+    }
+  });
+});

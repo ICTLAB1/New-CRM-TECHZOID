@@ -661,8 +661,32 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     } else if (m.money.bank) {
       pdf.setFont("helvetica", "bold").setFontSize(7.6).setTextColor(...BRAND);
       pdf.text(m.money.bank.heading, M, ly + 4.4);
-      ly = colonRows(m.money.bank.rows, M, leftW, ly + 10, 26, 7);
-      if (images.qr) {
+      /* THE UPI SQUARE, beside the account it pays into — which on a
+         proforma is this block, not the card lower down.
+         It is the image the company uploaded and nothing else: a QR
+         encodes a payee address, and a square this renderer composed
+         itself, off by a character, is money arriving somewhere else with
+         nothing on the page looking wrong. See BankAccountForm. */
+      const upi = m.money.bank.upiQr || "";
+      const upiSize = upi ? 24 : 0;
+      /* The rows are measured against what is LEFT once the square has its
+         place. Drawing it afterwards over a full-width column put the
+         account name under the QR — which is the one row on a payment
+         block nobody can afford to misread. */
+      ly = colonRows(m.money.bank.rows, M, leftW - (upi ? upiSize + 5 : 0), ly + 10, 26, 7);
+      if (upi) {
+        const size = upiSize;
+        const qx = M + leftW - size;
+        const qy = top + 9;
+        /* On white: a square read off a tint is a scan that sometimes
+           works, which is worse than one that never does. */
+        pdf.setFillColor(255, 255, 255);
+        pdf.rect(qx - 1.5, qy - 1.5, size + 3, size + 3, "F");
+        pdf.addImage(upi, "PNG", qx, qy, size, size, undefined, "FAST");
+        pdf.setFont("helvetica", "bold").setFontSize(6.2).setTextColor(...BRAND);
+        pdf.text("SCAN TO PAY", qx + size / 2, qy + size + 3.4, { align: "center" });
+        ly = Math.max(ly, qy + size + 5);
+      } else if (images.qr) {
         const box = fitBox(images.qr, 20, 20);
         pdf.addImage(images.qr.src, "PNG", M + leftW - box.w, top + 9, box.w, box.h, undefined, "FAST");
       }
@@ -1560,7 +1584,19 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        QR reads off a phone at arm's length. */
     const scanSize = 21;
     const scanBox = m.scan ? scanSize + SCAN_QUIET * 2 : 0;
-    const h = Math.max(bank ? 15 + bank.rows.length * 4.6 : 0, stamp ? 21 : 19, scanBox);
+    /* THE UPI SQUARE, on the bank card, where the money is.
+       It is the image the company uploaded, never one drawn here: a QR
+       encodes a payee address, and a square this renderer composed itself
+       — off by a character — is money arriving somewhere else, with
+       nothing on the page looking wrong. See BankAccountForm. */
+    const upi = bank?.upiQr || "";
+    const upiSize = upi ? 24 : 0;
+    const h = Math.max(
+      bank ? 15 + bank.rows.length * 4.6 : 0,
+      stamp ? 21 : 19,
+      scanBox,
+      upi ? upiSize + 16 : 0,
+    );
 
     need(h + 5);
     const top = y;
@@ -1583,9 +1619,20 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         pdf.text(":", M + leftW * 0.36, by);
         pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...INK);
         const val = String(v);
-        pdf.setFontSize(fitFont(val, leftW - leftW * 0.36 - 8 - scanBox, 7.2, "line", 5));
+        pdf.setFontSize(fitFont(val, leftW - leftW * 0.36 - 8 - scanBox - upiSize, 7.2, "line", 5));
         pdf.text(val, M + leftW * 0.36 + 3, by);
         by += 4.6;
+      }
+      if (upi) {
+        const qx = M + leftW - upiSize - 4;
+        const qy = top + 12.5;
+        /* On white: a UPI square read off a tinted card is a scan that
+           sometimes works, which is worse than one that never does. */
+        pdf.setFillColor(255, 255, 255);
+        pdf.rect(qx - 1.5, qy - 1.5, upiSize + 3, upiSize + 3, "F");
+        pdf.addImage(upi, "PNG", qx, qy, upiSize, upiSize, undefined, "FAST");
+        pdf.setFont("helvetica", "bold").setFontSize(6.2).setTextColor(...BRAND);
+        pdf.text("SCAN TO PAY", qx + upiSize / 2, qy + upiSize + 3.4, { align: "center" });
       }
     }
 

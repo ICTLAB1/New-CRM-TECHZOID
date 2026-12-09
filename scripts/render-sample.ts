@@ -10,6 +10,11 @@
  *   pdftoppm -png -r 110 tmp/items-50.pdf tmp/items-50
  */
 import { writeFileSync } from "node:fs";
+
+/* A PATTERN, NOT A PAYMENT QR. It fills the square so the layout can be
+   looked at; it encodes nothing and pays nobody. The real one is
+   uploaded per bank account in Settings. */
+const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAABtQTLfAAAB4klEQVR42u3dQW7DMAxE0ajo/a/s7puNQHBEIXl/WQS28kGwA4mO12uU53n+/WWt9QH32uHnBeqpB/XUI8TaSQJtN9tIFDt3f79OV3o5+d1VvYZDPainHjF+u5JJLi3M7rTkvruq13CoB/XUYzbhzJLbV1H1Gg6opx7USzj3pJeufRVzOBoOqKce1H9zwrl/FyW3wtyVVb2GQz2opx4x1v1LrM0eq3pQTz2op/6LKZ5S1U58urLKzrNUxcB3cKZa1Ws41IN66jGbcHb+g8+eZHXt4ZzcL1L1Gg71oJ56zCac235bZmcHaXZXZ2c9ql7DoR7UU49cwpk9b+q6ctczWV25yO/haDignnpQP5twcqmji67JnNueMVf1Gg71oJ56zCac2WzQdSZVW08uual6DYd6UE89Tiac3JRLV8Y4OdWc279S9RoO9aCeeuQSTtckbS4/1KjlopOTOapew6Ee1FOPGNe9W7y2ntzscW2FO9dR9RoO9aCeeswmnJPzM7Unubqe/6plp9pnVL2GQz2opx4xht+8OXtG1nWSVfuMqtdwqAf11ONTE84OJ3/fb+fuXYlL1Ws41IN66hFjeA7n/rdq5s62VL2GQz2opx4nE85sfrjtLeG5vKfqNRzqQT31iPEHAbbQCazXB1oAAAAASUVORK5CYII=";
 import { computeDocument } from "../src/domain/tax/compute";
 import { buildDocumentModel } from "../src/domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../src/domain/documents/template";
@@ -84,6 +89,10 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
       name: "HDFC Bank Ltd", accountName: "TechZoid Technologies Private Limited",
       account: "50200045678901", ifsc: "HDFC0000123", swift: "HDFCINBB",
       branch: "Netaji Subhash Place, New Delhi", accountType: "Current Account",
+      /* A STAND-IN, so the proforma sample shows where the square lands.
+         Not a payee address and not a real QR — the live one is uploaded
+         in Settings, because this renderer must never compose one. */
+      upiQr: SAMPLE_QR,
     },
   });
   const pdf = renderDocumentPdf({ model, rows: totals.rows });

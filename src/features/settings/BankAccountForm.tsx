@@ -1,8 +1,13 @@
-import { Field, Input, Select } from "../../components/primitives";
+import { useRef, useState } from "react";
+import { Button, Field, Input, Select } from "../../components/primitives";
 import {
   ACCOUNT_TYPES, warningsFor, type BankAccount,
 } from "../../domain/banking/accounts";
 import { CURRENCIES } from "../../domain/currency/currencies";
+
+/** A QR prints at 24mm square, so a big photograph of one is wasted bytes
+ *  carried in every settings read. */
+const MAX_QR_DATA_URI = 200_000;
 
 /**
  * The fields of one bank account, with nothing around them.
@@ -31,6 +36,43 @@ export function BankAccountFields({
   onChange: (next: BankAccount) => void;
 }) {
   const warnings = warningsFor(account);
+  const qrInput = useRef<HTMLInputElement>(null);
+  const [qrError, setQrError] = useState("");
+
+  /**
+   * The UPI square a customer scans to pay.
+   *
+   * READ FROM A FILE, NEVER BUILT HERE. A payment QR encodes a payee
+   * address and this CRM has no business composing one: a square it drew
+   * itself, off by a character, is money arriving somewhere else, and
+   * nothing on the page would look wrong. So it takes the image the bank
+   * or the UPI app produced, and prints that.
+   */
+  const pickQr = (file: File | undefined) => {
+    setQrError("");
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setQrError("That needs to be a PNG, JPG or WebP image — save the QR from your UPI app or bank.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setQrError("Couldn't read that file. Try saving it again and re-picking it.");
+    reader.onload = () => {
+      const src = String(reader.result ?? "");
+      if (src.length > MAX_QR_DATA_URI) {
+        setQrError(
+          `That image is too large (about ${Math.round(src.length / 1024)} KB encoded). ` +
+          "Around 200 KB is plenty — it prints at 24mm square.",
+        );
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => setQrError("That file doesn't look like an image the browser can read.");
+      img.onload = () => onChange({ ...account, upiQr: src });
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  };
   const set = <K extends keyof BankAccount>(k: K) => (e: { target: { value: string } }) =>
     onChange({ ...account, [k]: e.target.value });
   const warningFor = (field: string) => warnings.find((w) => w.field === field)?.message;
@@ -101,6 +143,45 @@ export function BankAccountFields({
         </div>
 
         <Field label="Branch"><Input value={account.branch} onChange={set("branch")} placeholder="Netaji Subhash Place, New Delhi" /></Field>
+
+        <Field
+          label="UPI QR code"
+          hint="Printed beside these details on every proforma invoice, so a customer can pay by scanning it. Save the square from your UPI app or bank and upload it here — nothing is generated."
+        >
+          <div className="row-tight wrap" style={{ gap: 12, alignItems: "center" }}>
+            {account.upiQr ? (
+              <img
+                src={account.upiQr}
+                alt="UPI QR code for this account"
+                style={{ width: 86, height: 86, objectFit: "contain", border: "1px solid var(--rule)", borderRadius: 6, padding: 4, background: "var(--surface)" }}
+              />
+            ) : (
+              <span className="field-hint">No QR yet — proformas print the account details alone.</span>
+            )}
+            <input
+              ref={qrInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              style={{ display: "none" }}
+              onChange={(e) => { pickQr(e.target.files?.[0]); e.target.value = ""; }}
+            />
+            <Button size="sm" onClick={() => qrInput.current?.click()}>
+              {account.upiQr ? "Replace" : "Upload QR"}
+            </Button>
+            {account.upiQr ? (
+              <Button size="sm" tone="quiet" onClick={() => onChange({ ...account, upiQr: "" })}>Remove</Button>
+            ) : null}
+          </div>
+        </Field>
+        {qrError ? <div className="notice notice-bad"><span>{qrError}</span></div> : null}
+        {account.upiQr ? (
+          <div className="notice notice-warn">
+            <span>
+              <strong>Scan it once with a phone before you send anything.</strong> A QR is unreadable to
+              everyone looking at this screen, so the only check that it pays the right account is a real one.
+            </span>
+          </div>
+        ) : null}
 
         {warnings.length ? (
           <div className="notice notice-warn">

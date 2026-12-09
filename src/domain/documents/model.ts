@@ -714,7 +714,11 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
             (L.bankHeading || "Bank Details").toUpperCase() +
             (bank.label && bank.label !== bank.name ? " — " + String(bank.label).toUpperCase() : ""),
           rows: bankRows,
-          upiQr: bank.upiQr ?? null,
+          /* `|| null`, not `?? null`: an account whose QR has been removed
+             holds an empty string, and "" is not nullish. The renderer
+             treats both as absent, so the model should say so too rather
+             than carry a string that means nothing. */
+          upiQr: bank.upiQr || null,
         }
       : null;
 
