@@ -579,3 +579,171 @@ describe("the signature, once and only once", () => {
     expect(withAcceptance("Northwind Trading LLP")).toBe(1);
   });
 });
+
+/**
+ * THE PERSON THE CUSTOMER DEALS WITH, AND HOW TO REACH THEM.
+ *
+ * Asked for as "I also want agent name and contact details to mention on
+ * the quotation". The name was already there, buried in the quiet rule of
+ * references under the party cards — a label and a name, with no way to
+ * use it. The number and the address are the point.
+ *
+ * Read off the rendered page rather than the model, for the reason at the
+ * top of this file: a model that builds a contact block no renderer draws
+ * is exactly the proforma-terms bug again.
+ */
+const agentDoc = {
+  ...doc,
+  preparedBy: "Abhinav Jain",
+  preparedByDesignation: "Sales Manager",
+  preparedByPhone: "+91 98100 12345",
+  preparedByEmail: "abhinav@techzoidtechnologies.com",
+};
+
+const renderWith = (
+  over: Record<string, unknown>,
+  docType: "quotation" | "proforma" | "invoice" | "purchase_order" = "quotation",
+  over2: Record<string, unknown> = {},
+) => {
+  const d = { ...agentDoc, ...over };
+  const totals = computeDocument(d, "Delhi");
+  const model = buildDocumentModel({
+    doc: d,
+    settings: { company: { ...settings.company, ...over2 } },
+    totals, docType, template: DEFAULT_DOC_TEMPLATE,
+    bankAccount: { name: "HDFC Bank Ltd", accountName: "TechZoid", account: "50200045678901", ifsc: "HDFC0000123" },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+  return pdfText(new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer")));
+};
+
+describe("the agent's name and contact details", () => {
+  it("prints the name, the title, the number and the address", () => {
+    const text = renderWith({});
+    expect(text).toContain("Your contact for this quotation");
+    expect(text).toContain("Abhinav Jain, Sales Manager");
+    expect(text).toContain("+91 98100 12345");
+    expect(text).toContain("abhinav@techzoidtechnologies.com");
+  });
+
+  it("says it once, not twice", () => {
+    /* The references rule under the party cards already carried "Sales
+       Executive: <name>". Leaving both in printed the same person twice,
+       three lines apart, one of them useless. */
+    const text = renderWith({});
+    expect(text).not.toContain("Sales Executive");
+    expect(text.split("Abhinav Jain").length - 1).toBe(1);
+  });
+
+  it("falls back to the company's own line when the agent has no mobile", () => {
+    /* Not a fudge: with no mobile of their own recorded, the company's
+       number IS how a customer reaches them. A contact block with a name
+       and no way to use it would be worse. */
+    const text = renderWith(
+      { preparedByPhone: "", preparedByEmail: "" },
+      "quotation",
+      { phone: "+91 11 4034 4141", email: "sales@techzoidtechnologies.com" },
+    );
+    expect(text).toContain("Abhinav Jain, Sales Manager");
+    expect(text).toContain("+91 11 4034 4141");
+    expect(text).toContain("sales@techzoidtechnologies.com");
+  });
+
+  it("names the document it is about", () => {
+    expect(renderWith({}, "proforma")).toContain("Your contact for this proforma invoice");
+    expect(renderWith({}, "invoice")).toContain("Your contact for this invoice");
+  });
+
+  it("stays off a purchase order", () => {
+    /* That one goes to a SUPPLIER. The person named on it is buying, and
+       the supplier already holds their own contact in the vendor record. */
+    const text = renderWith({}, "purchase_order");
+    expect(text).not.toContain("Your contact for this");
+    expect(text).not.toContain("abhinav@techzoidtechnologies.com");
+  });
+
+  it("reaches a tenant who does not use the supplied letterhead", () => {
+    /* The four baked bands are TechZoid's own artwork, so every other
+       company gets the typeset header instead — and used to get no contact
+       block at all, because it was wired into one of the two layouts. */
+    const text = renderWith({}, "quotation", { name: "Northline Logistics Pvt Ltd" });
+    expect(text).toContain("Your contact for this quotation");
+    expect(text).toContain("+91 98100 12345");
+  });
+
+  it("prints nothing at all when the document names nobody", () => {
+    const text = renderWith({ preparedBy: "", preparedByPhone: "", preparedByEmail: "" });
+    expect(text).not.toContain("Your contact for this");
+  });
+
+  /**
+   * WHERE a run sits, not just that its text exists.
+   *
+   * Text written off the right edge of the sheet is still in the content
+   * stream, so every assertion built on extracted text passes while the
+   * page is wrong. That is not a hypothetical: the first cut of this block
+   * ran a long address off the page, and a text-only test of it passed.
+   * Mutating the layout back proved the test blind before this was added.
+   */
+  const placed = (bytes: Uint8Array): Array<{ x: number; size: number; text: string }> => {
+    const stream = pdfStreams(bytes);
+    const out: Array<{ x: number; size: number; text: string }> = [];
+    const re = /\/F\d+ ([\d.]+) Tf[\s\S]*?([\d.]+) ([\d.]+) Td\s*\(((?:[^()\\]|\\.)*)\) Tj/g;
+    for (let m = re.exec(stream); m; m = re.exec(stream)) {
+      out.push({ size: Number(m[1]), x: Number(m[2]), text: unescapePdf(m[4]!) });
+    }
+    return out;
+  };
+
+  /** The right edge of the content column, in points. M + CW = 197mm. */
+  const RIGHT_PT = 197 * (72 / 25.4);
+
+  it("keeps every line of it inside the right margin", () => {
+    const d = {
+      ...agentDoc,
+      preparedBy: "Priyanshi Sharma-Venkataraman",
+      preparedByDesignation: "Senior Manager - Enterprise Software Licensing",
+      preparedByEmail: "priyanshi.sharma-venkataraman@techzoidtechnologies.com",
+    };
+    const totals = computeDocument(d, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: "quotation", template: DEFAULT_DOC_TEMPLATE, bankAccount: {},
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    const bytes = new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer"));
+
+    /* Bold is the wider face, so measuring everything as bold can only
+       over-estimate: a run that fits under this fits on the page. */
+    const ruler = new jsPDF();
+    const widthPt = (text: string, size: number) => {
+      ruler.setFont("helvetica", "bold").setFontSize(size);
+      return ruler.getTextWidth(text) * (72 / 25.4);
+    };
+
+    const mine = placed(bytes).filter((r) =>
+      r.text.includes("Priyanshi") || r.text.includes("techzoidtechnologies.com") || r.text.includes("98100"));
+    expect(mine.length).toBeGreaterThan(0);
+    for (const run of mine) {
+      expect(
+        run.x + widthPt(run.text, run.size),
+        `"${run.text.slice(0, 40)}…" runs past the margin`,
+      ).toBeLessThanOrEqual(RIGHT_PT + 1);
+    }
+  });
+
+  it("keeps a long name, title and address inside the page", () => {
+    /* THE FAULT THIS IS FOR, caught by rendering it and looking. The first
+       cut measured the name and wrapped the contact details into whatever
+       width was left; with a long enough name and job title that was a few
+       millimetres, and jsPDF will happily set text in a width that small —
+       off the right edge of the sheet, broken mid-word. */
+    const text = renderWith({
+      preparedBy: "Priyanshi Sharma-Venkataraman",
+      preparedByDesignation: "Senior Manager - Enterprise Software Licensing",
+      preparedByEmail: "priyanshi.sharma-venkataraman@techzoidtechnologies.com",
+    });
+    /* Whole and unbroken, which it was not when it ran off the edge. */
+    expect(text).toContain("priyanshi.sharma-venkataraman@techzoidtechnologies.com");
+    expect(text).toContain("Priyanshi Sharma-Venkataraman, Senior Manager - Enterprise Software Licensing");
+  });
+});

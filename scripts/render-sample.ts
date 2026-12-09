@@ -57,7 +57,10 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
     referenceNo: "PO/ABC/2425/078",
     enquiryRef: "ENQ-150826-01",
     customerCode: "CUST-000123",
-    preparedBy: "Abhinav / Sales Team",
+    preparedBy: "Abhinav Jain",
+    preparedByDesignation: "Sales Manager",
+    preparedByPhone: "+91 98100 12345",
+    preparedByEmail: "abhinav@techzoidtechnologies.com",
     paymentTerms: "As specified", deliveryTerms: "As specified",
     billName: "ABC Private Limited",
     billAddress: "123, Business Park,\nSector 62, Noida\nUttar Pradesh - 201309",
@@ -117,3 +120,13 @@ render("proforma", { advancePercent: 50 }, "proforma");
    QUOTATION and carries the note saying what that does and does not mean;
    see src/domain/documents/finalOffer.ts. */
 render("final-price", { finalOffer: true, revisionNo: 2 });
+/* The salesperson with no mobile of their own recorded: the block falls
+   back to the company's line rather than printing a name nobody can use. */
+render("agent-no-mobile", { preparedByPhone: "", preparedByEmail: "" });
+/* And a long name, title and address together, which is the case that
+   decides whether the line wraps or runs off the sheet. */
+render("agent-long", {
+  preparedBy: "Priyanshi Sharma-Venkataraman",
+  preparedByDesignation: "Senior Manager — Enterprise Software Licensing",
+  preparedByEmail: "priyanshi.sharma-venkataraman@techzoidtechnologies.com",
+});

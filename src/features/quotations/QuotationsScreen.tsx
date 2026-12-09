@@ -67,7 +67,9 @@ export interface QuotationsScreenProps {
   settings: Record<string, unknown>;
   docImages?: DocImages;
   api: IntegrationsApi;
-  currentUser: { id: string; name: string; email?: string; role?: string };
+  /* designation and phone go onto the documents this screen raises, so
+     the customer can see who to call — see authorFields in create.ts. */
+  currentUser: { id: string; name: string; email?: string; designation?: string; phone?: string; role?: string };
   /** Which business these documents belong to, for the price book. */
   companyId?: string | null;
   onChange: (documents: SalesDocument[], settings: Record<string, unknown>) => void;

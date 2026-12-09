@@ -107,6 +107,28 @@ export interface DocumentModel {
     meta: Pair[];
   };
 
+  /**
+   * WHO THE CUSTOMER DEALS WITH, AND HOW TO REACH THEM.
+   *
+   * The person who raised it, with their own line and address — not the
+   * authorised signatory below the stamp, who signs for the company and is
+   * often somebody else entirely. A customer with a question about a price
+   * should not have to work out which of the two names to ring.
+   *
+   * Null when the document names nobody. The details grid still carries
+   * "Sales Executive", so nothing is lost on an older document raised
+   * before contact details were kept.
+   */
+  agent: {
+    /** "Your contact for this quotation" — names the document, because a
+     *  proforma and an invoice are not quotations. */
+    heading: string;
+    name: string;
+    designation: string;
+    phone: string;
+    email: string;
+  } | null;
+
   /** Left column of the details grid: quotation no, date, valid until,
    *  customer id, sales executive, enquiry reference. */
   details: Pair[];
@@ -431,6 +453,32 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
         ["Sales Executive", doc.preparedBy || "—"],
         ["Enquiry Reference", doc.enquiryRef || "—"],
       ];
+
+  /**
+   * The agent block.
+   *
+   * THE COMPANY'S OWN LINE IS THE FALLBACK, and that is not a fudge: when
+   * a salesperson has no mobile of their own recorded, the company number
+   * IS how a customer reaches them, and it is already printed twice on
+   * this page. The alternative is a contact block with a name and no way
+   * to use it. Same rule as the email signature — see
+   * domain/outreach/signature.ts, which has had it longer.
+   *
+   * NOT ON A PURCHASE ORDER. That goes to a supplier, the person named on
+   * it is buying rather than selling, and the supplier already has their
+   * own contact in the vendor record.
+   */
+  const agentName = String(doc.preparedBy ?? "").trim();
+  const agent = agentName && !isPurchaseOrder
+    ? {
+        heading: `Your contact for this ${
+          isInvoice ? "invoice" : isProforma ? "proforma invoice" : "quotation"}`,
+        name: agentName,
+        designation: String(doc.preparedByDesignation ?? "").trim(),
+        phone: String(doc.preparedByPhone ?? "").trim() || (hasRealPhone(c.phone) ? String(c.phone) : ""),
+        email: String(doc.preparedByEmail ?? "").trim() || String(c.email ?? "").trim(),
+      }
+    : null;
 
   const detailsHeading = isPurchaseOrder ? "PURCHASE ORDER DETAILS"
     : isInvoice ? "TAX INVOICE DETAILS"
@@ -874,6 +922,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       : finalOffer ? FINAL_TITLE
       : "QUOTATION",
     finalOffer,
+    agent,
     sectionOrder: dt.sectionOrder,
     accentColor: dt.accentColor,
     header: {

@@ -188,6 +188,19 @@ export interface SalesDocument {
   bankAccountId?: string;
   templateId?: string;
   preparedBy: string;
+  /**
+   * HOW TO REACH THE PERSON WHOSE NAME IS ON IT.
+   *
+   * Copied onto the document when it is raised, not looked up when it is
+   * drawn. A quotation reopened months later — by an admin, or after the
+   * salesperson has left — still names who the customer dealt with and
+   * how they reached them. Looking it up live would quietly rewrite old
+   * documents as the team changed, and print the wrong person's number on
+   * a PDF the customer already has.
+   */
+  preparedByEmail?: string;
+  preparedByPhone?: string;
+  preparedByDesignation?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -359,9 +372,28 @@ function termsFor(
   return forCompany(settings.defaultTerms ?? DOMESTIC_TERMS, company);
 }
 
+/** Whoever is raising the document: their name goes on it, and their own
+ *  contact details go with it — see preparedByEmail on SalesDocument. */
+export interface DocumentAuthor {
+  /** Required: it becomes the document's ownerId. */
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  designation?: string;
+}
+
+/** The author's details, as they are stored on a document. */
+export const authorFields = (user: DocumentAuthor) => ({
+  preparedBy: user.name,
+  preparedByEmail: user.email ?? "",
+  preparedByPhone: user.phone ?? "",
+  preparedByDesignation: user.designation ?? "",
+});
+
 export interface NewDocOptions {
   settings: DocSettings;
-  user: { id: string; name: string };
+  user: DocumentAuthor;
   customer?: Customer | null;
   today?: string;
 }
@@ -394,7 +426,7 @@ export function newQuotation({ settings, user, customer = null, today = TODAY() 
     terms: termsFor(customer, settings, template?.terms),
     notes: "",
     roundOff: true,
-    preparedBy: user.name,
+    ...authorFields(user),
     createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -428,7 +460,7 @@ export function newProforma({ settings, user, customer = null, today = TODAY() }
     notes: "",
     roundOff: true,
     paymentHistory: [],
-    preparedBy: user.name,
+    ...authorFields(user),
     createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -507,7 +539,7 @@ export function newPurchaseOrder({ settings, user, customer = null, today = TODA
     receipts: [],
     notes: "",
     roundOff: true,
-    preparedBy: user.name,
+    ...authorFields(user),
     createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -540,7 +572,7 @@ function carryOver(source: SalesDocument): Pick<SalesDocument, (typeof CARRIED_F
 export function proformaFromQuotation(
   quote: SalesDocument,
   settings: DocSettings,
-  user: { name: string },
+  user: DocumentAuthor,
   today: string = TODAY(),
 ): SalesDocument {
   return {
@@ -575,7 +607,7 @@ export function proformaFromQuotation(
     notes: "",
     paymentHistory: [],
     bankAccountId: "",
-    preparedBy: user.name,
+    ...authorFields(user),
     createdAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -596,7 +628,7 @@ export function proformaFromQuotation(
 export function invoiceFrom(
   source: SalesDocument | null,
   settings: DocSettings,
-  user: { id: string; name: string },
+  user: DocumentAuthor,
   today: string = TODAY(),
 ): SalesDocument {
   const dueDays = settings.defaultPaymentDays ?? 30;
@@ -656,7 +688,7 @@ export function invoiceFrom(
     notes: "",
     paymentHistory: [],
     bankAccountId: source?.bankAccountId ?? "",
-    preparedBy: user.name,
+    ...authorFields(user),
     createdAt: Date.now(), updatedAt: Date.now(),
   } as SalesDocument;
 }

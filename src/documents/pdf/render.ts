@@ -1421,10 +1421,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        it sets as one quiet rule of small type instead of two boxes that
        between them cost 24mm — which is the difference between the terms
        landing on page two and landing on page three. */
+    drawAgent();
+
     const rest: Pair[] = [
       ...m.details.slice(3),
       ...m.references.map((c) => [c.label, c.value] as Pair),
-    ].filter(([, v]) => v && v !== "—")
+    ]
+      /* The agent's own line above says this already, with their number
+         and address on it. Twice is once too many on a line this quiet. */
+      .filter(([k]) => !(m.agent && (k === "Sales Executive" || k === "Raised By")))
+      .filter(([, v]) => v && v !== "—")
       /* The model offers the enquiry reference in both lists, so without
          this the line read "Enquiry Reference: ENQ-1 | Enquiry Reference:
          ENQ-1". Keyed on the value, not the label: the two lists spell the
@@ -1438,6 +1444,67 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       y += 1 + lines.length * 3.0;
     }
     y += 2;
+  }
+
+  /**
+   * "Your contact for this quotation" — the person, their line, their
+   * address.
+   *
+   * ONE LINE, immediately under the party cards, where a reader is already
+   * looking for names. A card of its own was the other option and costs
+   * about 18mm, which on a busy quotation is the difference between the
+   * terms starting on page two and on page three — the same arithmetic
+   * that put the reference strip into a rule of small type above.
+   *
+   * Set a shade stronger than that rule: this is the one line on the page
+   * a customer acts on.
+   */
+  function drawAgent(): void {
+    const a = m.agent;
+    if (!a) return;
+    const who = [a.name, a.designation].filter(Boolean).join(", ");
+    const how = [a.phone, a.email].filter(Boolean).join("     |     ");
+    if (!how) return;
+
+    pdf.setFont("helvetica", "bold").setFontSize(6.9).setTextColor(...BRAND);
+    /* Two spaces, not one: jsPDF does not count a trailing space in the
+       width, so a single one put the name hard against the colon. */
+    const label = `${a.heading}:  `;
+    const labelW = pdf.getTextWidth(label);
+    pdf.setFont("helvetica", "bold").setFontSize(6.9).setTextColor(...INK);
+    const whoW = pdf.getTextWidth(who);
+    pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+    const sep = "     |     ";
+    const howW = pdf.getTextWidth(sep + how);
+
+    /* ONE LINE ONLY IF IT ALL FITS.
+       The first cut measured the name, then wrapped the contact details
+       into whatever width was left. With a long enough name and job title
+       — "Senior Manager — Enterprise Software Licensing" is a real one —
+       that remainder was a few millimetres, and jsPDF does not refuse to
+       set text in a width that small: it ran the address off the right
+       edge of the sheet and broke it mid-word. Measured and looked at,
+       which is the only way that showed up. */
+    const oneLine = labelW + whoW + howW <= CW;
+
+    pdf.setFont("helvetica", "bold").setFontSize(6.9).setTextColor(...BRAND);
+    pdf.text(label, M, y + 3);
+
+    pdf.setFont("helvetica", "bold").setFontSize(6.9).setTextColor(...INK);
+    const whoLines = pdf.splitTextToSize(who, CW - labelW) as string[];
+    pdf.text(whoLines, M + labelW, y + 3);
+
+    pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+    let used = whoLines.length;
+    if (oneLine) {
+      pdf.text(sep + how, M + labelW + whoW, y + 3);
+    } else {
+      /* Under the name, indented to it, wrapped against the full column. */
+      const howLines = pdf.splitTextToSize(how, CW - labelW) as string[];
+      pdf.text(howLines, M + labelW, y + 3 + used * 3.0);
+      used += howLines.length;
+    }
+    y += 1.2 + used * 3.0;
   }
 
   /** Bank card and the signature-and-stamp card, side by side. */
@@ -1560,6 +1627,8 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     drawHeaderPlain();
     drawPartiesPlain();
     drawReferences();
+    /* Every tenant gets it, not only the one with the supplied design. */
+    drawAgent();
     drawItems();
     drawMoneyBlock();
     drawHsnSummary();

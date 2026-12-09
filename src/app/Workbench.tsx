@@ -78,7 +78,7 @@ export interface WorkbenchProps {
   /** `email` is what a quotation is sent as and replied to, and
    *  `designation` is what prints under the sender's name in that email —
    *  both already arrive here from the profile. */
-  user: { id: string; name: string; email?: string; designation?: string; role: string };
+  user: { id: string; name: string; email?: string; designation?: string; phone?: string; role: string };
   onChange: <K extends keyof WorkspaceData>(key: K, next: WorkspaceData[K]) => void;
   onSettingsChange: (next: Record<string, unknown>) => void;
   /** Settings the database changed by itself — a document counter the
