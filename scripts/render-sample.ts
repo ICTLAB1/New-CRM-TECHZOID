@@ -122,8 +122,9 @@ render("proforma", { advancePercent: 50 }, "proforma");
 render("final-price", { finalOffer: true, revisionNo: 2 });
 /* The salesperson with no mobile of their own recorded: the block falls
    back to the company's line rather than printing a name nobody can use. */
-/* The customer-acceptance box, which is off by default. */
-render("with-acceptance", {}, "quotation", { customerAcceptance: true });
+/* The customer-acceptance box is ON by default now, so the case worth
+   keeping a sample of is a workspace that has turned it OFF. */
+render("no-acceptance", {}, "quotation", { customerAcceptance: false });
 render("agent-no-mobile", { preparedByPhone: "", preparedByEmail: "" });
 /* And a long name, title and address together, which is the case that
    decides whether the line wraps or runs off the sheet. */

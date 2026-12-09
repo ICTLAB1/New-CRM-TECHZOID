@@ -99,11 +99,20 @@ export const DEFAULT_DOC_TEMPLATE: DocTemplate = {
   accentColor: "#2563EB",
   sectionOrder: DEFAULT_SECTION_ORDER,
   sections: {
-    /* Off by default: the approved reference quotation carries neither a
-       customer-acceptance box nor "We Accept" payment icons — just the plain
-       "For {company} / Authorised signatory" block, which always prints. */
+    /* CUSTOMER ACCEPTANCE IS ON. It was off, because the approved reference
+       quotation carried neither it nor the "We Accept" payment icons — just
+       the plain "For {company} / Authorised signatory" block, which always
+       prints. Asked for since: a quotation is an offer, and somewhere for
+       the customer to sign it is the point of sending one.
+
+       NOTE WHAT THIS DOES NOT REACH. The Document panel in Settings saves
+       the whole normalised template, so a workspace that has ever opened
+       and saved that panel holds its own customerAcceptance: false — and a
+       stored value beats this one, see normalizeDocTemplate below. Changing
+       the default serves new workspaces and ones that never touched the
+       panel; anyone else ticks the box there. */
     uaeOffice: true, isoCerts: true, terms: true, bankDetails: true,
-    customerAcceptance: false, partnerLogos: true, yearsOfExcellence: true,
+    customerAcceptance: true, partnerLogos: true, yearsOfExcellence: true,
     notes: true, salutation: true, amountInWords: true, scanCode: true,
   },
   columns: { subDesc: true, brand: true, sku: true, hsn: true },
