@@ -1510,6 +1510,30 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     y += 1.2 + used * 3.0;
   }
 
+  /**
+   * The bands at the foot of page one, if page one can still hold them.
+   *
+   * NOT GUARANTEED, and that is the honest answer to wanting both these
+   * and the grand total on the first sheet. The artwork is 51mm and a
+   * five-line quotation has about 19mm left under its total: both will not
+   * fit, so the total wins and the bands fall back to their copy at the
+   * end of the document.
+   *
+   * Pinned to the foot rather than set directly under the total, so the
+   * page reads as a page rather than as a block of artwork that happened
+   * to land in the middle of it. Whatever comes next starts on page two,
+   * which is where the signature row goes on all but the shortest
+   * documents anyway.
+   */
+  function drawStripsOnFirstPage(): void {
+    if (pdf.getNumberOfPages() !== 1) return;
+    const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
+    if (A4.h - footReserve - y < h + 2) return;
+    drawStripsBanded({ atFoot: true });
+    /* Page one is spent: anything after this belongs on the next sheet. */
+    y = A4.h - footReserve;
+  }
+
   /** Bank card and the signature-and-stamp card, side by side. */
   function drawBankAndSignBanded(): void {
     const bank = m.money.bankBelow ? m.money.bank : null;
@@ -1620,14 +1644,17 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   if (BANDED) {
     drawHeaderBanded();
     drawPartiesBanded();
-    /* ON PAGE ONE TOO, and in the flow rather than pinned to the foot:
-       pinning would mean the items table reserving this much room at the
-       bottom of EVERY page it runs over, not just the first. Asked for —
-       the marks are a credential, and a buyer who reads only the first
-       sheet should see them. */
-    drawStripsBanded();
     drawItems();
     drawMoneyBlock();
+    /* THE BANDS COME AFTER THE MONEY, NEVER BEFORE IT.
+       They were drawn here first, above the items — and 51mm of artwork at
+       the top of page one pushed the grand total onto page two on any
+       quotation of a normal size. "Grand total should stay on first page",
+       and that outranks a credential: it is the number the customer is
+       looking for.
+       So they take the foot of page one only when the total has already
+       had its room, and otherwise appear just the once, at the end. */
+    drawStripsOnFirstPage();
     drawHsnSummary();
     drawNoteBlocks();
     drawBankAndSignBanded();

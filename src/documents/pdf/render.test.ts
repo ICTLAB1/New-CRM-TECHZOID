@@ -387,9 +387,14 @@ describe("the scan code on the page", () => {
       new Uint8Array(renderDocumentPdf(banded).output("arraybuffer")),
       scanMatrix(banded.model.scan!.payload).length,
     );
-    /* Below the middle of the page and above the partner bands. */
-    expect(Math.max(...bandedCells.map((r) => r.y))).toBeLessThan(A4_H * 0.5);
-    expect(Math.min(...bandedCells.map((r) => r.y))).toBeGreaterThan(A4_H * 0.15);
+    /* ACROSS the sheet, not down it. The square sits at the LEFT of the
+       signature row, and which page that row lands on depends on how long
+       the quotation is — the partner bands can take the foot of page one
+       and start the row at the top of page two. Pinning it to the lower
+       half of a page was a proxy for "not beside the masthead", and the
+       proxy broke the first time the row moved. Where it is across the
+       page is what tells the two heads apart, and it does not move. */
+    expect(Math.min(...bandedCells.map((r) => r.x))).toBeLessThan(A4_W * 0.4);
 
     const plain = modelFor("quotation");
     plain.model.header.companyName = "Northwind Trading LLP";
@@ -803,13 +808,9 @@ describe("the partner bands", () => {
     return out;
   };
 
-  /** The image XObjects drawn on one page, e.g. "/I1". */
-  const drawn = (page: string): Set<string> =>
-    new Set((page.match(/\/[A-Za-z0-9]+ Do/g) ?? []).map((d) => d.split(" ")[0]!));
-
-  /** A document long enough to have a middle page to be absent from. */
-  const longDoc = () => {
-    const items = Array.from({ length: 12 }, (_, i) => ({
+  /** A model with however many identical lines. */
+  const quoteOf = (lines: number) => {
+    const items = Array.from({ length: lines }, (_, i) => ({
       id: String(i), desc: `Line item number ${i + 1}`, qty: 2, unit: "Nos.", rate: 48000, gst: 18,
     }));
     const d = { ...doc, items };
@@ -821,20 +822,67 @@ describe("the partner bands", () => {
     } as any);
     return new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer"));
   };
+  const longDoc = () => quoteOf(12);
 
-  it("draws on the first page and the last page, and on neither in between", () => {
-    const pages = pageStreams(longDoc());
-    expect(pages.length).toBeGreaterThanOrEqual(3);
+  /** Which pages carry the partner wall. It is the tallest full-width
+   *  image on the sheet — the footer artwork and the masthead are both
+   *  wide, and both a good deal shorter. */
+  const bandPages = (bytes: Uint8Array): number[] =>
+    pageStreams(bytes).flatMap((page, i) => {
+      const wall = [...page.matchAll(/([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm\s*\/[A-Za-z0-9]+ Do/g)]
+        .some((m) => Number(m[1]) > 500 && Number(m[2]) > 95);
+      return wall ? [i + 1] : [];
+    });
 
-    const first = drawn(pages[0]!);
-    const last = drawn(pages[pages.length - 1]!);
-    const middle = new Set(pages.slice(1, -1).flatMap((p) => [...drawn(p)]));
+  /** Which page the grand total landed on. */
+  const totalPage = (bytes: Uint8Array): number =>
+    pageStreams(bytes).findIndex((p) => p.includes("GRAND TOTAL")) + 1;
 
-    /* The footer artwork is on every page and the masthead only on the
-       first, so what is left — on the first AND the last but on no page
-       between them — is the pair that was asked for. */
-    const bothEndsOnly = [...first].filter((id) => last.has(id) && !middle.has(id));
-    expect(bothEndsOnly).toHaveLength(2);
+  it("always closes the document with them", () => {
+    for (const lines of [1, 5, 12]) {
+      const pages = pageStreams(quoteOf(lines)).length;
+      expect(bandPages(quoteOf(lines)), `${lines} lines`).toContain(pages);
+    }
+  });
+
+  it("adds them to the first page only when the grand total has had its room", () => {
+    /* REPORTED, after an earlier cut put them above the items table:
+       "grand total should stay on first page". 51mm of artwork at the top
+       of page one pushed the total onto page two on any quotation of a
+       normal size, and the total is the number the customer is looking
+       for. So the bands come after it and take the foot of page one only
+       when there is room left.
+
+       THE INVARIANT, not a line count: the bands never cost the total its
+       place. A fixture tuned to a particular number of lines only tests
+       the number I happened to pick — these rows are one line each, and
+       five of them still leave room, while five of the real multi-line
+       ones do not. */
+    for (const lines of [1, 2, 4, 6, 8, 10, 14]) {
+      const bytes = quoteOf(lines);
+      if (bandPages(bytes).includes(1)) {
+        expect(totalPage(bytes), `${lines} lines: bands took page one from the total`).toBe(1);
+      }
+    }
+
+    /* And they DO reach page one when there is room, or the rule above
+       would be satisfied by never drawing them at all. */
+    const short = quoteOf(1);
+    expect(totalPage(short)).toBe(1);
+    expect(bandPages(short)).toContain(1);
+
+    /* While a page-filling one gives them up rather than the total. */
+    const full = quoteOf(14);
+    expect(bandPages(full)).not.toContain(1);
+  });
+
+  it("never pushes the grand total off the first page to make room", () => {
+    /* The one thing that must not regress. Up to the point where the ITEMS
+       themselves overflow — which no layout choice here can prevent — the
+       total belongs on page one. */
+    for (const lines of [1, 2, 3, 5, 6]) {
+      expect(totalPage(quoteOf(lines)), `${lines} lines`).toBe(1);
+    }
   });
 
   it("puts the last one at the foot, not adrift in the middle of the sheet", () => {
