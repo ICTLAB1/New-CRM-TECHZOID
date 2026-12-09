@@ -113,3 +113,7 @@ render("long-closing-50", {
 });
 render("minimal", { items: items(1), referenceNo: "", enquiryRef: "", customerCode: "", billGstin: "", billPhone: "", shipSameAsBilling: true });
 render("proforma", { advancePercent: 50 }, "proforma");
+/* The best and final price — the "no regret price". Titles itself FINAL
+   QUOTATION and carries the note saying what that does and does not mean;
+   see src/domain/documents/finalOffer.ts. */
+render("final-price", { finalOffer: true, revisionNo: 2 });

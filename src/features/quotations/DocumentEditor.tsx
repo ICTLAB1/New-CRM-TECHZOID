@@ -24,6 +24,7 @@ import { PdfPane } from "../../documents/pdf/PdfPane";
 import type { DocType } from "../../domain/documents/model";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { useDocumentModel } from "./useDocumentModel";
+import { clearFinalOffer, markAsFinal } from "../../domain/documents/finalOffer";
 import {
   applyCustomer, INVOICE_STATUSES, PROFORMA_STATUSES, PURCHASE_ORDER_STATUSES, QUOTE_STATUSES,
   type SalesDocument, type DocSettings,
@@ -846,6 +847,13 @@ export function DocumentEditor({
                  in Lead. Saved with the document as it stands, because what
                  was just emailed is what is on screen. */
               onSent={() => onSave({ ...doc, status: doc.status === "Draft" ? "Sent" : doc.status })}
+              /* AN EDIT LIKE ANY OTHER, held here until the document is
+                 saved or sent. Not onSave(): that saves AND CLOSES, which
+                 took the editor away before the email it was opening could
+                 appear — and it would write a revision the customer never
+                 received. Sending persists it, through onSent above. */
+              onFinalOffer={() => setDoc(markAsFinal)}
+              onClearFinalOffer={() => setDoc(clearFinalOffer)}
             />
           </div>
 

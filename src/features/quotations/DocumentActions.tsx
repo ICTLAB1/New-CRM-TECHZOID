@@ -21,6 +21,9 @@ import type { Customer } from "../../domain/customers/customer";
 import { IntegrationError, type IntegrationsApi } from "../../integrations/api";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
 import {
+  canBeFinal, finalOfferMessage, finalOfferSubject, isFinalOffer,
+} from "../../domain/documents/finalOffer";
+import {
   buildEmailHtml, buildEmailText,
   type EmailCompany, type EmailQuotation, type EmailSender,
 } from "../../domain/integrations/emailTemplate";
@@ -67,6 +70,13 @@ export interface DocumentActionsProps {
    *  emailed on Monday still read "Draft" on Friday, and the deal sat in
    *  Lead on the pipeline board. */
   onSent?: () => void;
+  /** Mark this quotation as our best and final price — the "no regret
+   *  price" — which also moves the revision on. Absent where the caller
+   *  cannot save a change to the document, and the button is then not
+   *  offered rather than offered and silently doing nothing. */
+  onFinalOffer?: () => void;
+  /** Take that mark off again. */
+  onClearFinalOffer?: () => void;
 }
 
 /**
@@ -122,12 +132,16 @@ function defaultMessage(doc: SalesDocument, docType: DocType): string {
 
 export function DocumentActions({
   api, doc, docType, model, rows, totals, settings, images, currentUser, customer, companyId, onSent,
+  onFinalOffer, onClearFinalOffer,
 }: DocumentActionsProps) {
   const toast = useToast();
   const [emailOpen, setEmailOpen] = useState(false);
   const [followUpOpen, setFollowUpOpen] = useState(false);
   const [whatsAppOpen, setWhatsAppOpen] = useState(false);
   const [approvedOpen, setApprovedOpen] = useState(false);
+  /* Waiting for the document to come back marked final before the email is
+     opened on it — see openFinal below. */
+  const [awaitingFinal, setAwaitingFinal] = useState(false);
 
   const renderOpts = { model, rows, images };
 
@@ -157,7 +171,29 @@ export function DocumentActions({
       return null;
     }
   };
-  const message = defaultMessage(doc, docType);
+  /* ONE SOURCE FOR WHAT THIS SEND IS. Once a quotation carries the final
+     price, EVERY way of emailing it says so — not only the button that
+     marked it. A document whose own title reads FINAL QUOTATION, emailed
+     under a subject that does not, is the same drift in wording that the
+     invoice-calling-itself-a-quotation branch above exists to prevent. */
+  const sendingFinal = isFinalOffer(doc, docType);
+  const message = sendingFinal ? finalOfferMessage(doc) : defaultMessage(doc, docType);
+
+  /* Marking it final is a change to the DOCUMENT, so it has to be saved and
+     come back down before the email is opened: the attachment, the subject
+     and the body all read the revision and the title, and opening the
+     dialog in the same click would build them from the document as it was
+     a moment ago. */
+  const openFinal = () => {
+    if (!onFinalOffer) return;
+    onFinalOffer();
+    setAwaitingFinal(true);
+  };
+  useEffect(() => {
+    if (!awaitingFinal || !doc.finalOffer) return;
+    setAwaitingFinal(false);
+    setEmailOpen(true);
+  }, [awaitingFinal, doc.finalOffer]);
 
   const company = (settings["company"] ?? {}) as Record<string, unknown>;
 
@@ -223,7 +259,9 @@ export function DocumentActions({
   ];
 
   const emailQuotation: EmailQuotation = {
-    label: label(docType),
+    /* The summary block names the document, and it must agree with the
+       title printed on the attachment beside it. */
+    label: sendingFinal ? "Final Quotation" : label(docType),
     number: doc.number,
     date: fmtDate(doc.date),
     validLabel: isPo ? "Required by" : docType === "invoice" ? "Payment due" : "Valid until",
@@ -416,8 +454,21 @@ export function DocumentActions({
   return (
     <>
       <Button tone="primary" onClick={() => setEmailOpen(true)}>
-        {sendLabel(docType)}
+        {sendingFinal ? "Send final price" : sendLabel(docType)}
       </Button>
+      {/* THE NO-REGRET PRICE. One button, because that is what sending one
+          is: mark the quotation as our best and final, which moves the
+          revision on, and write to the customer saying so. It is offered
+          only on a quotation still under negotiation — see finalOffer.ts
+          for why a proforma and an invoice cannot carry one. */}
+      {canBeFinal(docType) && onFinalOffer && !sendingFinal ? (
+        <Button tone="default" onClick={openFinal}>Send final price</Button>
+      ) : null}
+      {sendingFinal && onClearFinalOffer ? (
+        /* The revision stays where it is: the customer may already hold
+           the document that carries it. */
+        <Button tone="quiet" onClick={onClearFinalOffer}>Not final after all</Button>
+      ) : null}
       <Button tone="default" onClick={download}>Download PDF</Button>
       <Button tone="quiet" onClick={() => previewPdf(renderOpts)}>Open PDF</Button>
       {canFollowUp ? (
@@ -460,7 +511,9 @@ export function DocumentActions({
         onClose={() => setEmailOpen(false)}
         defaultTo={toAddress}
         defaultCc={autoCc}
-        defaultSubject={`${label(docType)} ${doc.number} — ${counterparty || ""}`}
+        defaultSubject={sendingFinal
+          ? finalOfferSubject(doc, counterparty || "")
+          : `${label(docType)} ${doc.number} — ${counterparty || ""}`}
         defaultMessage={message}
         sender={emailSender}
         company={emailBrand}
@@ -642,6 +695,31 @@ function EmailDialog({
      address from the browser would let this dialog point replies anywhere,
      and the server refuses that anyway. */
   const [replyChoice, setReplyChoice] = useState<"me" | "mailbox">("me");
+
+  /**
+   * SEED THE FIELDS EACH TIME IT OPENS, not once when it is built.
+   *
+   * This dialog is mounted all the time and shown by a prop, so useState
+   * took the subject and the body from the document AS IT WAS WHEN THE
+   * EDITOR OPENED, and never looked again. Anything changed afterwards —
+   * the customer, the number, or a quotation marked as the final price —
+   * reached the attachment and the preview but not the words beside them.
+   * A document titled FINAL QUOTATION went out under a subject line that
+   * did not say so.
+   *
+   * Only on the closed-to-open edge. The document keeps changing while the
+   * dialog is open, because it sits over a live editor, and re-seeding on
+   * every one of those would wipe whatever the sender was in the middle of
+   * typing — which is why the defaults are deliberately not dependencies.
+   */
+  useEffect(() => {
+    if (!open) return;
+    setTo(defaultTo);
+    setCc(defaultCc);
+    setSubject(defaultSubject);
+    setMessage(defaultMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

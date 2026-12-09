@@ -141,6 +141,10 @@ export interface SalesDocument {
   paymentTerms?: string;
   deliveryTerms?: string;
   revisionNo: number;
+  /** Marked as our best and final price — the "no regret price". Set by
+   *  sending the final price from the document, which moves the revision
+   *  on at the same time. Quotations only; see documents/finalOffer.ts. */
+  finalOffer?: boolean;
   subject: string;
   date: string;
   validUntil: string;

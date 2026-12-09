@@ -9,6 +9,7 @@ import { SCAN_CAPTION, scanPayload } from "./scanCode";
 import { buildItemColumns, type ItemColumn } from "./columns";
 import { isOn, type DocTemplate, type SectionKey } from "./template";
 import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
+import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./finalOffer";
 import { COMPANY_STAMP } from "../../assets/companyStamp";
 
 export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
@@ -67,6 +68,10 @@ export interface DocumentModel {
    *  heading that exists to be read by a person. */
   isPurchaseOrder: boolean;
   isInvoice: boolean;
+  /** Our best and final price — the "no regret price". Carried here so the
+   *  renderer and the email read one answer, rather than each deciding for
+   *  itself whether a title that says FINAL means anything. */
+  finalOffer: boolean;
   currency: string;
   taxType: string;
   number: string;
@@ -348,6 +353,8 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   /* A tax invoice asks for money: its second date is a payment due date,
      not a validity window, and the bank details are the point of it. */
   const isInvoice = docType === "invoice";
+  /* Our best and final price. A quotation only — see finalOffer.ts. */
+  const finalOffer = isFinalOffer(doc, docType);
   const L = dt.labels;
   const SEC = dt.sections;
   const c = s.company ?? {};
@@ -723,6 +730,13 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     : null;
 
   const noteBlocks: DocumentModel["notes"] = [];
+  /* FIRST, and before anything conditional on the kind of document. A
+     quotation sent as the final price says so on the page as well as in
+     the title, because the title is read once and this is the sentence
+     the buyer takes to their approver. */
+  if (finalOffer) {
+    noteBlocks.push({ heading: FINAL_HEADING, lines: finalOfferNote(doc), numbered: false });
+  }
   if (isProforma) {
     if (isOn(SEC.notes)) {
       noteBlocks.push({
@@ -854,7 +868,12 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     currency,
     taxType,
     number: doc.number,
-    title: isPurchaseOrder ? "PURCHASE ORDER" : isInvoice ? "TAX INVOICE" : isProforma ? "PROFORMA INVOICE" : "QUOTATION",
+    title: isPurchaseOrder ? "PURCHASE ORDER"
+      : isInvoice ? "TAX INVOICE"
+      : isProforma ? "PROFORMA INVOICE"
+      : finalOffer ? FINAL_TITLE
+      : "QUOTATION",
+    finalOffer,
     sectionOrder: dt.sectionOrder,
     accentColor: dt.accentColor,
     header: {
