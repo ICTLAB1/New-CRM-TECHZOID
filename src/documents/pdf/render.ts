@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { applyPlugin } from "jspdf-autotable";
-import { DOC_FOOTER, DOC_GEM, DOC_MASTHEAD, DOC_PARTNERS, type DocBand } from "../../assets/docBands";
+import { DOC_FOOTER, DOC_GEM, DOC_MASTHEAD, DOC_PARTNERS, DOC_PARTNERS_ROW, type DocBand } from "../../assets/docBands";
 import type { DocumentModel, LogoSlot, Pair } from "../../domain/documents/model";
 import { STRIP_TITLES } from "../../domain/documents/model";
 import { fitBox } from "../../domain/documents/model";
@@ -1513,11 +1513,15 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /**
    * The bands at the foot of page one, if page one can still hold them.
    *
-   * NOT GUARANTEED, and that is the honest answer to wanting both these
-   * and the grand total on the first sheet. The artwork is 51mm and a
-   * five-line quotation has about 19mm left under its total: both will not
-   * fit, so the total wins and the bands fall back to their copy at the
-   * end of the document.
+   * ONE ROW OF MARKS, not the whole wall. The full card is 38mm and the
+   * GeM banner another 13mm; a five-line quotation has about 19mm left
+   * under its grand total, so the whole thing could only get here by
+   * pushing the total onto page two — which is the trade that was
+   * rejected. DOC_PARTNERS_ROW is the same card cut to its first row,
+   * 13mm, and fits under every quotation in the sample set.
+   *
+   * The marks it leaves out are not lost: the full wall and the GeM
+   * banner close the document on its last page.
    *
    * Pinned to the foot rather than set directly under the total, so the
    * page reads as a page rather than as a block of artwork that happened
@@ -1527,9 +1531,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
    */
   function drawStripsOnFirstPage(): void {
     if (pdf.getNumberOfPages() !== 1) return;
-    const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
-    if (A4.h - footReserve - y < h + 2) return;
-    drawStripsBanded({ atFoot: true });
+    const h = bandH(DOC_PARTNERS_ROW);
+    if (A4.h - footReserve - y < h + 1) return;
+    drawBand(DOC_PARTNERS_ROW, A4.h - footReserve - h - 1);
     /* Page one is spent: anything after this belongs on the next sheet. */
     y = A4.h - footReserve;
   }

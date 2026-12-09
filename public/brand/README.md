@@ -152,6 +152,26 @@ old mark had. `src/assets/docBands.ts` was then recut from the PNG.
 it, do not repair it.** Ask for replacement artwork from that company's
 partner portal, or drop the tile until it arrives.
 
+### `doc-partners-row.png` is a CUT of `doc-partners.png`
+
+One row of marks, for the foot of a quotation's first page. The full card
+is 38mm and the GeM banner another 13mm, and a normal quotation has about
+19mm left under its grand total — so the whole wall could only reach the
+first page by pushing the total onto the second, which is not a trade
+worth making. This is 13mm.
+
+Every mark in it is the supplied artwork at its supplied size, pixel for
+pixel: the card's top edge, its first row, and its own bottom edge, with
+the two lower rows and the navy tab left out. Nothing is typeset, scaled
+or redrawn, so the rule above is kept.
+
+If the partner card is ever replaced, **recut this file from it** rather
+than editing it — and mind where the cut lands. The first attempt sliced
+the foot at y=174 and dragged the tail of Dell's "Partner" caption into
+it, which showed up as a grey smudge under Microsoft. The card's own
+bottom border is at y=184–186; y=176–183 is the side edges and nothing
+else.
+
 ## The alt text
 
 `SIGNATURE_IMAGE_ALT` is what a reader sees when their mail client blocks

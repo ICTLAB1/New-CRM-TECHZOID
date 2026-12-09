@@ -6,6 +6,7 @@ import { buildDocumentModel } from "../../domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../../domain/documents/template";
 import { computeDocument } from "../../domain/tax/compute";
 import { scanMatrix } from "../../domain/documents/scanCode";
+import { DOC_PARTNERS, DOC_PARTNERS_ROW } from "../../assets/docBands";
 
 /**
  * WHAT IS ACTUALLY ON THE PAGE.
@@ -824,15 +825,22 @@ describe("the partner bands", () => {
   };
   const longDoc = () => quoteOf(12);
 
-  /** Which pages carry the partner wall. It is the tallest full-width
-   *  image on the sheet — the footer artwork and the masthead are both
-   *  wide, and both a good deal shorter. */
-  const bandPages = (bytes: Uint8Array): number[] =>
+  /** How tall a band comes out, in points, drawn across the full sheet.
+   *  Measured rather than guessed: the single row and the GeM banner are
+   *  within about a point of each other, and a looser match would not
+   *  tell them apart. */
+  const heightPt = (band: { w: number; h: number }) => (band.h / band.w) * 210 * (72 / 25.4);
+
+  /** Which pages a given band is drawn on. */
+  const pagesWith = (bytes: Uint8Array, band: { w: number; h: number }): number[] =>
     pageStreams(bytes).flatMap((page, i) => {
-      const wall = [...page.matchAll(/([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm\s*\/[A-Za-z0-9]+ Do/g)]
-        .some((m) => Number(m[1]) > 500 && Number(m[2]) > 95);
-      return wall ? [i + 1] : [];
+      const hit = [...page.matchAll(/([\d.]+) 0 0 ([\d.]+) [\d.]+ [\d.]+ cm\s*\/[A-Za-z0-9]+ Do/g)]
+        .some((m) => Number(m[1]) > 500 && Math.abs(Number(m[2]) - heightPt(band)) < 0.5);
+      return hit ? [i + 1] : [];
     });
+
+  const bandPages = (bytes: Uint8Array) => pagesWith(bytes, DOC_PARTNERS);
+  const rowPages = (bytes: Uint8Array) => pagesWith(bytes, DOC_PARTNERS_ROW);
 
   /** Which page the grand total landed on. */
   const totalPage = (bytes: Uint8Array): number =>
@@ -845,43 +853,33 @@ describe("the partner bands", () => {
     }
   });
 
-  it("adds them to the first page only when the grand total has had its room", () => {
-    /* REPORTED, after an earlier cut put them above the items table:
-       "grand total should stay on first page". 51mm of artwork at the top
-       of page one pushed the total onto page two on any quotation of a
-       normal size, and the total is the number the customer is looking
-       for. So the bands come after it and take the foot of page one only
-       when there is room left.
+  it("puts a single row of marks on the first page, under the total", () => {
+    /* REPORTED, in two steps. First the whole card went above the items
+       table and pushed the grand total onto page two — "grand total should
+       stay on first page". Then: "make it single row of logos so it fits
+       first page".
 
-       THE INVARIANT, not a line count: the bands never cost the total its
-       place. A fixture tuned to a particular number of lines only tests
-       the number I happened to pick — these rows are one line each, and
-       five of them still leave room, while five of the real multi-line
-       ones do not. */
-    for (const lines of [1, 2, 4, 6, 8, 10, 14]) {
+       And it does. The full card is 38mm and the GeM banner another 13mm,
+       against about 19mm left under the total on a normal quotation; one
+       row is 13mm and goes in under it. */
+    for (const lines of [1, 2, 4, 6]) {
       const bytes = quoteOf(lines);
-      if (bandPages(bytes).includes(1)) {
-        expect(totalPage(bytes), `${lines} lines: bands took page one from the total`).toBe(1);
-      }
+      expect(totalPage(bytes), `${lines} lines`).toBe(1);
+      expect(rowPages(bytes), `${lines} lines`).toContain(1);
+      /* The full wall is NOT what goes on page one — that was the version
+         that cost the total its place. */
+      expect(bandPages(bytes), `${lines} lines`).not.toContain(1);
     }
-
-    /* And they DO reach page one when there is room, or the rule above
-       would be satisfied by never drawing them at all. */
-    const short = quoteOf(1);
-    expect(totalPage(short)).toBe(1);
-    expect(bandPages(short)).toContain(1);
-
-    /* While a page-filling one gives them up rather than the total. */
-    const full = quoteOf(14);
-    expect(bandPages(full)).not.toContain(1);
   });
 
   it("never pushes the grand total off the first page to make room", () => {
-    /* The one thing that must not regress. Up to the point where the ITEMS
-       themselves overflow — which no layout choice here can prevent — the
-       total belongs on page one. */
-    for (const lines of [1, 2, 3, 5, 6]) {
-      expect(totalPage(quoteOf(lines)), `${lines} lines`).toBe(1);
+    /* The invariant, over a range rather than a line count I picked: if a
+       band reached page one, the total is there too. */
+    for (const lines of [1, 2, 4, 6, 8, 10, 14]) {
+      const bytes = quoteOf(lines);
+      if (rowPages(bytes).includes(1) || bandPages(bytes).includes(1)) {
+        expect(totalPage(bytes), `${lines} lines: artwork took page one from the total`).toBe(1);
+      }
     }
   });
 
