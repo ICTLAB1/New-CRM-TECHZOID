@@ -360,7 +360,7 @@ export function DocumentActions({
         plan: plannedFollowUps,
         whatsapp: waAllowed && templatesNamed
           ? { to: formatNumber(waNumber), why: "" }
-          : { to: "", why: whyNoWhatsApp(waNumber, waCustomer, templatesNamed) },
+          : { to: "", why: whyNoWhatsApp(waNumber, waCustomer, templateNames) },
         templateNames,
         company: doc.billName || "",
       }
@@ -1060,10 +1060,10 @@ function EmailDialog({
 }
 
 /** Why WhatsApp is not on offer, in the words that say what to do about it. */
-function whyNoWhatsApp(
+export function whyNoWhatsApp(
   number: { countryCode: string; phoneNumber: string } | null,
   customer: Customer | null,
-  templatesNamed: boolean,
+  templateNames: Record<FollowUpTone, string>,
 ): string {
   if (!customer) return "This document is not linked to a customer record.";
   if (customer.whatsappOptIn !== true) {
@@ -1072,14 +1072,34 @@ function whyNoWhatsApp(
     return "This customer hasn't agreed to WhatsApp. Tick it on their record once they have.";
   }
   if (!number) return "There's no usable phone number with a country code on this document.";
-  if (!templatesNamed) {
-    /* CHECKED HERE, NOT AT SEND TIME, and that is the whole point. With no
-       names configured, templateFor() falls back to a suggested default —
-       a name almost certainly not registered in the account — so the row
-       queues happily and Meta refuses it at 09:30 the next morning. The
-       failure is a day away from the action that caused it, and lands on a
-       row nobody is looking at. Refusing to queue it says so now. */
-    return "No approved WhatsApp templates are named yet — Settings → Follow-ups. Without all three, Meta refuses the message.";
+  /* CHECKED HERE, NOT AT SEND TIME, and that is the whole point. With no
+     names configured, templateFor() falls back to a suggested default — a
+     name almost certainly not registered in the account — so the row queues
+     happily and Meta refuses it at 09:30 the next morning. The failure is a
+     day away from the action that caused it, and lands on a row nobody is
+     looking at. Refusing to queue it says so now.
+
+     WHICH ONES ARE MISSING, by the names they have on the Follow-ups
+     screen. This read "No approved WhatsApp templates are named yet …
+     Without all three, Meta refuses the message", which was wrong twice
+     over: "all three" never said three of WHAT, having been cut down from
+     a sentence that once listed them; and the message claimed none were
+     named when the check fails on any ONE of the three being blank. Two
+     set and one missing sent somebody looking for a problem they had
+     almost finished fixing. The Follow-up doctor in Settings has named
+     them all along — see FollowUpDoctor.tsx. */
+  const missing = (Object.keys(TONE_LABELS) as FollowUpTone[]).filter((t) => !templateNames[t]);
+  if (missing.length === 3) {
+    return "No WhatsApp template names are set yet — Settings → Follow-ups. "
+      + "Each of the three follow-ups needs the exact name Meta approved for it, or Meta refuses the message.";
+  }
+  if (missing.length) {
+    const named = missing.map((t) => `"${TONE_LABELS[t].name}"`);
+    const list = named.length === 1
+      ? named[0]
+      : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+    return `${list} ${missing.length === 1 ? "has" : "have"} no approved template name yet — `
+      + "Settings → Follow-ups. All three need one, or Meta refuses the message.";
   }
   return "";
 }
