@@ -668,7 +668,12 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
          itself, off by a character, is money arriving somewhere else with
          nothing on the page looking wrong. See BankAccountForm. */
       const upi = m.money.bank.upiQr || "";
-      const upiSize = upi ? 24 : 0;
+      /* 28mm, not the 24 it started at. A bank's UPI square is dense and
+         carries a logo over its middle, which spends error-correction
+         headroom that a plain QR would have kept for a small print. This
+         is the one image on the document that has to work on a phone
+         camera at arm's length, in an office, from a printed page. */
+      const upiSize = upi ? 28 : 0;
       /* The rows are measured against what is LEFT once the square has its
          place. Drawing it afterwards over a full-width column put the
          account name under the QR — which is the one row on a payment
@@ -1590,7 +1595,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        — off by a character — is money arriving somewhere else, with
        nothing on the page looking wrong. See BankAccountForm. */
     const upi = bank?.upiQr || "";
-    const upiSize = upi ? 24 : 0;
+    const upiSize = upi ? 28 : 0;
     const h = Math.max(
       bank ? 15 + bank.rows.length * 4.6 : 0,
       stamp ? 21 : 19,

@@ -961,8 +961,8 @@ describe("the UPI payment square", () => {
     /* Where the square itself was placed. */
     const square = [...page.matchAll(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) [\d.]+ cm\s*\/[A-Za-z0-9]+ Do/g)]
       .map((m) => ({ w: Number(m[1]), x: Number(m[3]) }))
-      .find((p) => Math.abs(mm(p.w) - 24) < 0.5);
-    expect(square, "the 24mm UPI square").toBeTruthy();
+      .find((p) => Math.abs(mm(p.w) - 28) < 0.5);
+    expect(square, "the 28mm UPI square").toBeTruthy();
 
     const ruler = new jsPDF();
     const runs = [...page.matchAll(/\/F\d+ ([\d.]+) Tf[\s\S]*?([\d.]+) [\d.]+ Td\s*\(((?:[^()\\]|\\.)*)\) Tj/g)]
