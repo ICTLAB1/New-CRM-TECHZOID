@@ -7,7 +7,7 @@ import type { GoodsReceipt } from "../purchasing/receipts";
 import type { DocType } from "./model";
 import {
   DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_EXPORT_TERMS, INVOICE_TERMS,
-  PURCHASE_ORDER_TERMS, forCompany, suggestTermsSet,
+  PROFORMA_EXPORT_TERMS, PROFORMA_TERMS, PURCHASE_ORDER_TERMS, forCompany, suggestTermsSet,
 } from "./terms";
 import { OBJ_TYPE, type ObjType } from "./objType";
 
@@ -282,7 +282,17 @@ function untouchedTerms(terms: readonly string[] | undefined, settings: DocSetti
   const company = settings.company?.name;
   const same = (other: readonly string[]) =>
     other.length === terms.length && other.every((t, i) => t === terms[i]);
-  const sets = [DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_TERMS, INVOICE_EXPORT_TERMS, PURCHASE_ORDER_TERMS];
+  /* THE PROFORMA SETS BELONG HERE TOO, and leaving them out was a quiet
+     bug of exactly the kind the comment below describes. A proforma is
+     raised carrying PROFORMA_TERMS, which this list did not recognise, so
+     it read as terms somebody had written by hand — and pointing the
+     document at a customer in Sharjah then left the domestic set on it.
+     The customer received a proforma charging GST and sending disputes to
+     the courts at New Delhi. */
+  const sets = [
+    DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_TERMS, INVOICE_EXPORT_TERMS,
+    PROFORMA_TERMS, PROFORMA_EXPORT_TERMS, PURCHASE_ORDER_TERMS,
+  ];
   return sets.some((set) => same(forCompany(set, company)))
     || (!!settings.defaultTerms && same(forCompany(settings.defaultTerms, company)));
 }

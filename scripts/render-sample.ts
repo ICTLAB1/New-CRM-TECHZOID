@@ -18,7 +18,7 @@ const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAAB
 import { computeDocument } from "../src/domain/tax/compute";
 import { buildDocumentModel } from "../src/domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../src/domain/documents/template";
-import { DOMESTIC_TERMS } from "../src/domain/documents/terms";
+import { DOMESTIC_TERMS, PROFORMA_TERMS, forCompany } from "../src/domain/documents/terms";
 import { renderDocumentPdf } from "../src/documents/pdf/render";
 import {
   DEFAULT_CERTIFICATIONS, DEFAULT_PARTNER_DESIGNATIONS, DEFAULT_TECHNOLOGY_PARTNERS,
@@ -76,7 +76,19 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
     shipName: "ABC Private Limited", shipAddress: "IT Department\nPlot No. 45, Industrial Area\nPhase 2, Gurugram\nHaryana - 122002",
     shipState: "Haryana", shipContact: "Mr. Amit Verma", shipPhone: "+91 87654 32109",
     taxType: "gst", currency: "INR",
-    terms: [...DOMESTIC_TERMS],
+    /* THE SET THE APP WOULD ACTUALLY PUT ON THIS DOCUMENT. It was
+       [...DOMESTIC_TERMS] whatever the kind, so the proforma sample came
+       out carrying the QUOTATION's clauses — "This quotation is valid for
+       7 days", "payment shall be made as per the terms specified in the
+       quotation" — on a sheet titled PROFORMA INVOICE. The CRM has never
+       done that; termsFor() replaces the set for a proforma. Only the
+       sample did, and a sample that lies about the document is worse than
+       no sample. */
+    /* forCompany too: the sets carry a {{company}} token that termsFor()
+       substitutes on every real document, and without it the samples
+       printed "Force Majeure: {{company}} shall not be held liable" —
+       in the quotation as well as the proforma. */
+    terms: forCompany(docType === "proforma" ? PROFORMA_TERMS : DOMESTIC_TERMS, settings.company.name),
     items: items(5),
     ...overrides,
   };

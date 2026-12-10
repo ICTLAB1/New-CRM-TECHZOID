@@ -1,3 +1,4 @@
+import { applyCustomer, newProforma } from "./create";
 import { describe, expect, it } from "vitest";
 import {
   DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_EXPORT_TERMS, INVOICE_TERMS,
@@ -327,5 +328,52 @@ describe("proforma invoice terms", () => {
       expect(set.join(" ")).not.toMatch(/TechZoid/i);
     }
     expect(PROFORMA_TERMS.join(" ")).toContain(SELLER_TOKEN);
+  });
+});
+
+/**
+ * THE TERMS FOLLOW THE CUSTOMER ON A PROFORMA TOO.
+ *
+ * `untouchedTerms` lists the sets this CRM issues, so that pointing a
+ * document at a customer can replace terms nobody has edited. The two
+ * PROFORMA sets were missing from that list, so a proforma — which is
+ * raised carrying PROFORMA_TERMS — read as terms somebody had written by
+ * hand, and was left alone.
+ *
+ * What that cost: a proforma raised with no customer and then pointed at
+ * one in Sharjah kept the DOMESTIC set, and the customer received a
+ * request for payment charging Indian GST and sending any dispute to the
+ * courts at New Delhi. Precisely the fault that is documented for tax
+ * invoices a few lines above it in create.ts, left open for proformas.
+ */
+describe("a proforma's terms follow the customer", () => {
+  const settings = { company: { name: "TechZoid Technologies Private Limited" } } as never;
+  const raise = () => newProforma({ settings, user: { id: "u1", name: "Abhinav Jain" } });
+  const point = (doc: ReturnType<typeof raise>, country: string) =>
+    applyCustomer(doc, { id: "c1", company: "Gulf Marine", country } as never, settings, "proforma");
+
+  it("starts on the domestic proforma set", () => {
+    const terms = raise().terms.join(" ");
+    expect(terms).toContain("This proforma invoice is valid for");
+    expect(terms).toContain("Courts at New Delhi");
+  });
+
+  it("moves to the export proforma set for a customer outside India", () => {
+    const terms = point(raise(), "United Arab Emirates").terms.join(" ");
+    expect(terms).toContain("zero-rated");
+    expect(terms, "a UAE customer must not be sent to the courts at New Delhi")
+      .not.toContain("Courts at New Delhi");
+  });
+
+  it("comes back to the domestic set if the customer turns out to be Indian", () => {
+    const abroad = point(raise(), "United Arab Emirates");
+    expect(point(abroad, "India").terms.join(" ")).toContain("Courts at New Delhi");
+  });
+
+  it("still leaves hand-written terms alone", () => {
+    /* The whole point of the list: terms somebody actually edited must
+       survive a change of customer. */
+    const edited = { ...raise(), terms: ["We have agreed something particular here."] };
+    expect(point(edited, "United Arab Emirates").terms).toEqual(["We have agreed something particular here."]);
   });
 });
