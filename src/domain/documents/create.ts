@@ -137,6 +137,25 @@ export interface SalesDocument {
   currency: string;
   taxType: string;
 
+  /**
+   * What the customer record last put in the party block.
+   *
+   * A document's billing and delivery details are a COPY of the customer's,
+   * taken when the customer is picked — which is right, because a document
+   * already sent must go on saying what the customer actually received. The
+   * copy is also why details added to the customer afterwards never showed
+   * up on a draft raised before them.
+   *
+   * This is what makes a refresh safe: a field the person has typed over on
+   * the document no longer matches the copy, and refreshCustomer leaves
+   * exactly those alone. Documents raised before this existed have no
+   * snapshot, and are refreshed only where they are still blank.
+   *
+   * Stored on the document, not derived, for the same reason the terms are:
+   * it has to be what was true when the document was filed.
+   */
+  partySource?: Record<string, string | boolean>;
+
   customerCode?: string;
   referenceNo: string;
   enquiryRef?: string;
@@ -213,8 +232,16 @@ const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().t
  * Every document field derived from a customer record.
  *
  * THIS IS THE LIST. Adding a field to a document that should follow the
- * customer means adding it here — not to a call site. `documentFieldsFrom`
- * is the only way a customer reaches a document.
+ * customer means adding it here — not to a call site.
+ *
+ * `documentFieldsFrom` IS NOT THE ONLY WAY A CUSTOMER REACHES A DOCUMENT,
+ * which this comment used to claim and which cost the delivery address.
+ * There are two copies — this one and `shippingFieldsFrom` — and
+ * `applyCustomer` applied only this one, so a delivery address typed on the
+ * customer never appeared on anything raised through the picker. The
+ * constructors applied both, but a document is always created unlinked and
+ * linked afterwards, so that path never ran with a customer on it. Both
+ * copies now go through `partyFieldsFrom`, which is the one way in.
  */
 export const CUSTOMER_DERIVED_FIELDS = [
   "customerId", "customerCode", "ownerId",
@@ -310,6 +337,14 @@ function untouchedTerms(terms: readonly string[] | undefined, settings: DocSetti
  * charged and that disputes go to the courts at New Delhi. The suggestion
  * was on screen with a button next to it, and the button is still there —
  * but a default that is wrong until somebody notices is not a default.
+ *
+ * THE DELIVERY ADDRESS MOVES TOO, which it did not. The customer sheet asks
+ * for it once and the comment on `shippingFieldsFrom` promises it is
+ * "carried onto every document from here", but this function applied only
+ * the billing copy. Since a document is always created unlinked and linked
+ * through the picker, the constructors' copy never ran with a customer on
+ * it, and a head office in Delhi buying for a plant in Bhiwadi had every
+ * quotation, proforma and invoice addressed to the head office.
  */
 export function applyCustomer<T extends SalesDocument>(
   doc: T,
@@ -317,7 +352,12 @@ export function applyCustomer<T extends SalesDocument>(
   settings: DocSettings,
   docType: string = "quotation",
 ): T {
-  const next = { ...doc, ...documentFieldsFrom(customer, settings), updatedAt: Date.now() };
+  const next = {
+    ...doc,
+    ...partyFieldsFrom(customer, settings),
+    partySource: partySnapshot(customer, settings),
+    updatedAt: Date.now(),
+  };
   if (!untouchedTerms(doc.terms, settings)) return next;
   return { ...next, terms: termsFor(customer, settings, undefined, docType) };
 }
@@ -359,6 +399,128 @@ export function shippingFieldsFrom(customer: Customer | null) {
     shipPhone: customer.shipPhone || customer.phone || "",
     shipEmail: "",
   };
+}
+
+/**
+ * EVERY customer-derived field on a document, billing and delivery together.
+ *
+ * The one way a customer reaches a document. There were two copies and two
+ * sets of callers, and the caller that matters — the picker — had only one
+ * of them; see the comment on applyCustomer.
+ */
+export function partyFieldsFrom(customer: Customer | null, settings: DocSettings) {
+  return { ...documentFieldsFrom(customer, settings), ...shippingFieldsFrom(customer) };
+}
+
+/**
+ * The fields a refresh may rewrite.
+ *
+ * `customerId` is not here: it is which customer this is, not a detail of
+ * them, and changing it is what the picker is for.
+ *
+ * `ownerId` is not here either, and that is the more important omission. A
+ * customer being reassigned must not silently move everything already
+ * raised for them: who owns a document decides who can see it, and the
+ * cascade in domain/customers/cascade.ts is where that decision is made,
+ * with a dialog in front of it.
+ */
+export const PARTY_FIELDS = [
+  "customerCode",
+  "billName", "billContact", "billAddress", "billState", "billCountry",
+  "billGstin", "billPan", "billEmail", "billPhone",
+  "currency", "taxType",
+] as const;
+
+/** The delivery block, refreshed as a unit — see refreshCustomer. */
+export const DELIVERY_FIELDS = [
+  "shipSameAsBilling", "shipName", "shipAddress", "shipState", "shipCountry",
+  "shipGstin", "shipPan", "shipContact", "shipPhone", "shipEmail",
+] as const;
+
+/** What the customer record puts in the party block, for comparing later. */
+export function partySnapshot(
+  customer: Customer | null,
+  settings: DocSettings,
+): Record<string, string | boolean> {
+  const all = partyFieldsFrom(customer, settings) as Record<string, string | boolean>;
+  const out: Record<string, string | boolean> = {};
+  for (const key of [...PARTY_FIELDS, ...DELIVERY_FIELDS]) out[key] = all[key] ?? "";
+  return out;
+}
+
+/**
+ * Bring a draft's party block up to date with the customer record.
+ *
+ * WHY THIS HAS TO EXIST. The party block is a copy, taken when the customer
+ * is picked. That is right for a document already sent — it must go on
+ * saying what the customer received — but it meant a detail added to the
+ * customer afterwards never reached a draft raised before it. Fill in a
+ * GSTIN, a delivery address or a corrected spelling on the customer, go
+ * back to the quotation still sitting in Draft, and it showed the old
+ * details. Nothing in the app re-read the record.
+ *
+ * ONLY WHILE THE DOCUMENT IS A DRAFT. Past that it has been sent, issued or
+ * accepted, and rewriting the party block would change what a customer was
+ * told after the fact. To pull the latest onto one of those deliberately,
+ * pick the customer again in the editor: that is `applyCustomer`, and it
+ * overwrites.
+ *
+ * AND ONLY FIELDS NOBODY HAS TYPED OVER. A one-off billing name or a
+ * delivery address for a single consignment is a deliberate edit, and this
+ * must not undo it. `partySource` is what the customer record last put
+ * there, so a field that still matches it is untouched and a field that
+ * does not has been edited by hand and is left alone.
+ *
+ * For a document raised before `partySource` existed there is nothing to
+ * compare against, so a field is only filled in where it is still blank —
+ * which can take nothing away. The delivery block is judged on its address:
+ * a document with no delivery address has had none typed, whatever the
+ * "same as billing" tick says, so the whole block is adopted. Judging the
+ * tick on its own would leave the delivery address behind for exactly the
+ * documents this was written for.
+ */
+export function refreshCustomer<T extends SalesDocument>(
+  doc: T,
+  customer: Customer | null,
+  settings: DocSettings,
+): T {
+  if (doc.status !== "Draft") return doc;
+  if (!customer || !doc.customerId || customer.id !== doc.customerId) return doc;
+
+  const want = partySnapshot(customer, settings);
+  const was = doc.partySource;
+  const row = doc as unknown as Record<string, string | boolean | undefined>;
+  const blank = (v: string | boolean | undefined) => v === undefined || v === null || v === "";
+
+  const changed: Record<string, string | boolean> = {};
+  for (const key of PARTY_FIELDS) {
+    const next = want[key] ?? "";
+    const have = row[key];
+    if (next === have) continue;
+    const untouched = was ? have === was[key] : blank(have);
+    /* Never blank out a detail the document already has because the
+       customer record has since lost it. A refresh adds and corrects; it
+       does not empty. */
+    if (untouched && !blank(next)) changed[key] = next;
+  }
+
+  const deliveryUntouched = was
+    ? DELIVERY_FIELDS.every((key) => row[key] === was[key])
+    : blank(row.shipAddress);
+  if (deliveryUntouched) {
+    for (const key of DELIVERY_FIELDS) {
+      const next = want[key] ?? "";
+      if (next !== row[key]) changed[key] = next;
+    }
+  }
+
+  const snapshotStale = JSON.stringify(was ?? null) !== JSON.stringify(want);
+  if (!Object.keys(changed).length && !snapshotStale) return doc;
+  /* updatedAt is deliberately left alone: this is the app noticing a change
+     somebody made on the customer, not a change to this document, and
+     bumping it would reorder the list and mark a draft as touched by
+     whoever happened to open it. */
+  return { ...doc, ...changed, partySource: want };
 }
 
 /** Terms that match the customer: an export quotation carrying GST clauses
@@ -412,7 +574,7 @@ export interface NewDocOptions {
 
 export function newQuotation({ settings, user, customer = null, today = TODAY() }: NewDocOptions): SalesDocument {
   const template = settings.quoteTemplates?.[0];
-  const fields = documentFieldsFrom(customer, settings);
+  const fields = partyFieldsFrom(customer, settings);
   return {
     id: uid(),
     objType: OBJ_TYPE.quotation,
@@ -424,7 +586,7 @@ export function newQuotation({ settings, user, customer = null, today = TODAY() 
     autoNumber: true,
     ...fields,
     ownerId: fields.ownerId || user.id,
-    ...shippingFieldsFrom(customer),
+    partySource: partySnapshot(customer, settings),
     subject: "Quotation for IT products and services",
     referenceNo: "", enquiryRef: "", revisionNo: 0,
     paymentTerms: "As specified", deliveryTerms: "As specified",
@@ -444,7 +606,7 @@ export function newQuotation({ settings, user, customer = null, today = TODAY() 
 }
 
 export function newProforma({ settings, user, customer = null, today = TODAY() }: NewDocOptions): SalesDocument {
-  const fields = documentFieldsFrom(customer, settings);
+  const fields = partyFieldsFrom(customer, settings);
   return {
     id: uid(),
     objType: OBJ_TYPE.proforma,
@@ -457,7 +619,7 @@ export function newProforma({ settings, user, customer = null, today = TODAY() }
     ...fields,
     ownerId: fields.ownerId || user.id,
     quoteId: "", quoteNumber: "",
-    ...shippingFieldsFrom(customer),
+    partySource: partySnapshot(customer, settings),
     subject: "Proforma invoice for IT products and services",
     referenceNo: "", enquiryRef: "", revisionNo: 0, bankAccountId: "",
     paymentTerms: "As specified", deliveryTerms: "As specified",
@@ -572,6 +734,10 @@ export const CARRIED_FIELDS = [
   "currency", "taxType",
   "customerCode", "referenceNo", "enquiryRef", "paymentTerms", "deliveryTerms",
   "subject", "roundOff",
+  /* What the customer record put in the party block above. Carried so that
+     a proforma raised from a quotation can still tell a detail the customer
+     record supplied from one somebody typed over — see refreshCustomer. */
+  "partySource",
 ] as const;
 
 function carryOver(source: SalesDocument): Pick<SalesDocument, (typeof CARRIED_FIELDS)[number]> {
@@ -657,8 +823,8 @@ export function invoiceFrom(
         terms: [...(source.terms ?? [])],
       }
     : {
-        ...documentFieldsFrom(null, settings),
-        ...shippingFieldsFrom(null),
+        ...partyFieldsFrom(null, settings),
+        partySource: partySnapshot(null, settings),
         ownerId: user.id,
         quoteId: "", quoteNumber: "",
         items: [blankItem(settings.defaultGst)],

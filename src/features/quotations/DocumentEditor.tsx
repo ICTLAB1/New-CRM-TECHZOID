@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { DocumentActions } from "./DocumentActions";
@@ -26,7 +26,8 @@ import { LineItemsEditor } from "./LineItemsEditor";
 import { useDocumentModel } from "./useDocumentModel";
 import { clearFinalOffer, markAsFinal } from "../../domain/documents/finalOffer";
 import {
-  applyCustomer, INVOICE_STATUSES, PROFORMA_STATUSES, PURCHASE_ORDER_STATUSES, QUOTE_STATUSES,
+  applyCustomer, refreshCustomer,
+  INVOICE_STATUSES, PROFORMA_STATUSES, PURCHASE_ORDER_STATUSES, QUOTE_STATUSES,
   type SalesDocument, type DocSettings,
 } from "../../domain/documents/create";
 import type { Customer } from "../../domain/customers/customer";
@@ -164,6 +165,32 @@ export function DocumentEditor({
       ? (set as readonly string[])
       : [...(set as readonly string[]), doc.status];
   })();
+
+  /**
+   * The linked customer's record AS IT IS NOW, not as it was when this
+   * document was raised.
+   */
+  const linked = doc.customerId ? customers.find((c) => c.id === doc.customerId) ?? null : null;
+
+  /**
+   * A draft follows the customer record.
+   *
+   * Details get filled in after a quotation is started — the GSTIN arrives
+   * by email in the afternoon, the delivery address turns out to be the
+   * plant and not the head office. The party block on a document is a copy
+   * taken when the customer was picked, and nothing re-read the record, so
+   * a draft went on showing what was known when it was opened and the
+   * person had to retype it or pick the customer again.
+   *
+   * refreshCustomer decides what may change: drafts only, and only fields
+   * nobody has typed over. It returns the same document when there is
+   * nothing to do, so this cannot loop — and `linked` is a new object on
+   * every save anywhere in the app, which is exactly when it should look.
+   */
+  useEffect(() => {
+    if (!linked) return;
+    setDoc((d) => refreshCustomer(d, linked, settings as DocSettings));
+  }, [linked, settings]);
 
   /* The customer picker is the real entry point for the party, currency and
      tax fields — new documents are always created unlinked. */

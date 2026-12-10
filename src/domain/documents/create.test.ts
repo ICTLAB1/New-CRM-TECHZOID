@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyCustomer, CARRIED_FIELDS, CUSTOMER_DERIVED_FIELDS, documentFieldsFrom,
   duplicateQuotation, effectiveStatus, invoiceFrom, newProforma, newQuotation,
-  proformaFromQuotation, shippingFieldsFrom, taxTypeFor,
+  proformaFromQuotation, refreshCustomer, shippingFieldsFrom, taxTypeFor,
   type DocSettings, type SalesDocument,
 } from "./create";
 import { SELLER_TOKEN } from "./terms";
@@ -466,5 +466,148 @@ describe("new proforma", () => {
   it("fills the company's name in, as every other set does", () => {
     const pf = newProforma({ settings: SETTINGS, user: USER, customer: domestic(), today: TODAY });
     expect(pf.terms.join(" ")).not.toContain(SELLER_TOKEN);
+  });
+});
+
+describe("a document follows the customer record", () => {
+  const withDelivery = (o: Partial<Customer> = {}): Customer => domestic({
+    shipSame: false,
+    shipAddress: "Plot 44, RIICO Industrial Area",
+    shipCity: "Bhiwadi", shipState: "Rajasthan", shipPincode: "301019",
+    shipContact: "Stores - Mr Yadav", shipPhone: "+91 99999 00000",
+    ...o,
+  });
+
+  /* A document is always created unlinked and linked through the picker, so
+     applyCustomer is the only path that matters. It applied the billing copy
+     and not the delivery one, and every document went to the head office. */
+  const picked = (c: Customer) =>
+    applyCustomer(newQuotation({ settings: SETTINGS, user: USER, today: TODAY }), c, SETTINGS);
+
+  it("carries the delivery address through the picker", () => {
+    const q = picked(withDelivery());
+    expect(q.shipSameAsBilling).toBe(false);
+    expect(q.shipAddress).toBe("Plot 44, RIICO Industrial Area, Bhiwadi, 301019");
+    expect(q.shipState).toBe("Rajasthan");
+    expect(q.shipContact).toBe("Stores - Mr Yadav");
+  });
+
+  it("still ships to billing for a customer who has said nothing", () => {
+    const q = picked(domestic());
+    expect(q.shipSameAsBilling).toBe(true);
+    expect(q.shipAddress).toBe("");
+  });
+
+  it("records what the customer record supplied, so a refresh can tell", () => {
+    const q = picked(withDelivery());
+    expect(q.partySource?.billGstin).toBe("07AAPFU0939F1ZX");
+    expect(q.partySource?.shipAddress).toBe(q.shipAddress);
+    /* identity and ownership are not party details */
+    expect(q.partySource).not.toHaveProperty("customerId");
+    expect(q.partySource).not.toHaveProperty("ownerId");
+  });
+
+  describe("refreshCustomer", () => {
+    const draft = (c: Customer) => ({ ...picked(c), status: "Draft" });
+
+    it("picks up a detail added to the customer afterwards", () => {
+      const d = draft(domestic({ gstin: "", email: "" }));
+      expect(d.billGstin).toBe("");
+      const r = refreshCustomer(d, domestic({ email: "accounts@acme.in" }), SETTINGS);
+      expect(r.billGstin).toBe("07AAPFU0939F1ZX");
+      expect(r.billEmail).toBe("accounts@acme.in");
+    });
+
+    it("picks up a delivery address added afterwards", () => {
+      const d = draft(domestic());
+      const r = refreshCustomer(d, withDelivery(), SETTINGS);
+      expect(r.shipSameAsBilling).toBe(false);
+      expect(r.shipAddress).toBe("Plot 44, RIICO Industrial Area, Bhiwadi, 301019");
+    });
+
+    it("leaves a field somebody typed over on the document alone", () => {
+      const d = { ...draft(domestic()), billAddress: "C/o their Gurgaon office, Sector 44" };
+      const r = refreshCustomer(d, domestic({ address: "17 Industrial Area" }), SETTINGS);
+      expect(r.billAddress).toBe("C/o their Gurgaon office, Sector 44");
+      /* and goes on refreshing the rest of the block */
+      expect(r.billPan).toBe("AAPFU0939F");
+      expect(refreshCustomer(d, domestic({ address: "17 Industrial Area", phone: "+91 90000 11111" }), SETTINGS)
+        .billPhone).toBe("+91 90000 11111");
+    });
+
+    /* Clearing a field on the document is itself a deliberate edit — "do
+       not print their email on this one" — and putting it back would undo
+       it. Only the picker overwrites. */
+    it("treats a field cleared on the document as typed over", () => {
+      const d = { ...draft(domestic()), billEmail: "" };
+      expect(refreshCustomer(d, domestic(), SETTINGS).billEmail).toBe("");
+    });
+
+    it("leaves a delivery address typed on the document alone", () => {
+      const d = { ...draft(withDelivery()), shipAddress: "Gate 3, night shift only" };
+      const r = refreshCustomer(d, withDelivery({ shipCity: "Alwar" }), SETTINGS);
+      expect(r.shipAddress).toBe("Gate 3, night shift only");
+    });
+
+    /* Past Draft the document has been sent, issued or accepted, and the
+       party block is what the customer was actually told. */
+    it("will not touch a document that has left Draft", () => {
+      for (const status of ["Sent", "Accepted", "Issued", "Cancelled"]) {
+        const d = { ...draft(domestic({ gstin: "" })), status };
+        expect(refreshCustomer(d, domestic(), SETTINGS).billGstin).toBe("");
+      }
+    });
+
+    it("will not touch a document belonging to a different customer", () => {
+      const d = draft(domestic({ gstin: "" }));
+      const other = { ...domestic(), id: "c2" };
+      expect(refreshCustomer(d, other, SETTINGS).billGstin).toBe("");
+      expect(refreshCustomer(d, null, SETTINGS)).toBe(d);
+    });
+
+    it("does not reassign the document when the customer is reassigned", () => {
+      const d = draft(domestic());
+      const r = refreshCustomer(d, domestic({ ownerId: "u-someone-else" }), SETTINGS);
+      expect(r.ownerId).toBe("u-owner");
+    });
+
+    it("adds and corrects, but never empties a detail the document has", () => {
+      const d = draft(domestic());
+      const r = refreshCustomer(d, domestic({ gstin: "", phone: "" }), SETTINGS);
+      expect(r.billGstin).toBe("07AAPFU0939F1ZX");
+      expect(r.billPhone).toBe("+91 98100 12345");
+    });
+
+    it("returns the very same document when there is nothing to do", () => {
+      const d = draft(withDelivery());
+      expect(refreshCustomer(d, withDelivery(), SETTINGS)).toBe(d);
+    });
+
+    it("does not mark the document as touched", () => {
+      const d = { ...draft(domestic({ gstin: "" })), updatedAt: 1 };
+      expect(refreshCustomer(d, domestic(), SETTINGS).updatedAt).toBe(1);
+    });
+
+    /* Documents raised before partySource existed. Filling a blank can take
+       nothing away; a field already filled is left as it is, because there
+       is no way to tell a copy from something typed. */
+    it("fills only the blanks on a document with no snapshot", () => {
+      const legacy = { ...draft(domestic()), billGstin: "", billName: "Acme Inds.", partySource: undefined };
+      const r = refreshCustomer(legacy, domestic(), SETTINGS);
+      expect(r.billGstin).toBe("07AAPFU0939F1ZX");
+      expect(r.billName).toBe("Acme Inds.");
+    });
+
+    /* The case this was written for: the old code could not put a delivery
+       address on a document at all, so every one of them has the "same as
+       billing" tick set and no address. Judging the tick alone would leave
+       them all behind. */
+    it("adopts the delivery block of a legacy document with no address", () => {
+      const legacy = { ...draft(domestic()), partySource: undefined };
+      expect(legacy.shipSameAsBilling).toBe(true);
+      const r = refreshCustomer(legacy, withDelivery(), SETTINGS);
+      expect(r.shipSameAsBilling).toBe(false);
+      expect(r.shipAddress).toBe("Plot 44, RIICO Industrial Area, Bhiwadi, 301019");
+    });
   });
 });
