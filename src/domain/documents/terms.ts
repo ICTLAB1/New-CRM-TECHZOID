@@ -26,6 +26,7 @@
  * TechZoid the result is character-for-character what it was before.
  */
 import { partitionClauses } from "./clauses";
+import { SALE_TERMS } from "./saleTerms";
 
 export const SELLER_TOKEN = "{{company}}";
 
@@ -320,8 +321,17 @@ export const TERMS_SETS: readonly TermsSet[] = [
   { id: "international", label: "International / Export", hint: "Incoterms, customs, arbitration, export control", terms: INTERNATIONAL_TERMS },
 ];
 
+/* THE SUPPLIED SCHEDULE IS WHAT A DOMESTIC PROFORMA CARRIES. Asked for in
+   those words — "use and update these terms in proforma invoice" — and it
+   replaces the short derived set, which said the same things in a dozen
+   clauses where this says them in twenty-one.
+
+   PROFORMA_TERMS is kept, and kept exported: it is the set every proforma
+   raised before today was saved with, those documents still render from
+   their own stored copy, and untouchedTerms has to go on recognising it
+   or pointing an old proforma at a customer would leave it alone. */
 export const PROFORMA_TERMS_SETS: readonly TermsSet[] = [
-  { id: "domestic", label: "Domestic (India)", hint: "GST, advance payment, Delhi courts", terms: PROFORMA_TERMS },
+  { id: "domestic", label: "Domestic (India)", hint: "Full schedule of sale terms — 21 sections", terms: SALE_TERMS },
   { id: "international", label: "International / Export", hint: "Incoterms, customs, arbitration, export control", terms: PROFORMA_EXPORT_TERMS },
 ];
 

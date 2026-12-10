@@ -779,18 +779,27 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const labelW = label ? pdf.getTextWidth(`${label}:`) + size * 0.19 : 0;
     pdf.setFont("helvetica", "normal").setFontSize(size);
     const lines: string[] = [];
-    let cur = "";
-    let avail = width - labelW;
-    for (const word of body.split(/\s+/).filter(Boolean)) {
-      const trial = cur ? `${cur} ${word}` : word;
-      /* `!cur` keeps a word longer than the line from looping for ever; it
-         overruns by design rather than disappearing. */
-      if (!cur || pdf.getTextWidth(trial) <= avail) { cur = trial; continue; }
-      lines.push(cur);
-      cur = word;
-      avail = width;
+    /* A LINE BREAK IN A CLAUSE IS KEPT. The body used to be split on all
+       whitespace, so a clause carrying its own sub-clauses — "1.1 ...",
+       "1.2 ..." — came out as one unbroken paragraph, which is unreadable
+       in a schedule of terms and loses the structure a cross-reference
+       like "subject to Clause 11.3" depends on. Every set shipped before
+       this contains no newline at all, so none of them moves. */
+    for (const segment of body.split("\n")) {
+      let cur = "";
+      for (const word of segment.split(/\s+/).filter(Boolean)) {
+        /* The first line of the whole clause shares its row with the
+           heading; every line after it has the column to itself. */
+        const avail = lines.length === 0 ? width - labelW : width;
+        const trial = cur ? `${cur} ${word}` : word;
+        /* `!cur` keeps a word longer than the line from looping for ever;
+           it overruns by design rather than disappearing. */
+        if (!cur || pdf.getTextWidth(trial) <= avail) { cur = trial; continue; }
+        lines.push(cur);
+        cur = word;
+      }
+      if (cur) lines.push(cur);
     }
-    if (cur) lines.push(cur);
     return { label, labelW, lines };
   };
 

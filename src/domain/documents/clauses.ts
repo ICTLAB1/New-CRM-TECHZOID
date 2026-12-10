@@ -43,10 +43,22 @@ export const NOTE_LABEL = "Important Note";
  * charges to X." has no colon at all; a clause that did, mid-sentence,
  * would be too long or would carry a full stop before it.
  */
+/**
+ * The longest a run-in heading may be.
+ *
+ * 48 until the supplied schedule of sale terms arrived with two section
+ * headings over it — "SOFTWARE, DIGITAL PRODUCTS AND THIRD-PARTY SERVICES"
+ * is 51 — which would have set as body text while the nineteen around them
+ * set as headings. Checked against every shipped set before moving it: not
+ * one clause is read differently at 56 than at 48, which is the only thing
+ * the limit is here to protect.
+ */
+const LABEL_MAX = 56;
+
 export function splitClause(text: string): Clause {
   const raw = String(text ?? "");
   const at = raw.indexOf(": ");
-  if (at <= 0 || at > 48) return { label: null, body: raw.trim() };
+  if (at <= 0 || at > LABEL_MAX) return { label: null, body: raw.trim() };
   const label = raw.slice(0, at).trim();
   const body = raw.slice(at + 2).trim();
   if (!label || !body) return { label: null, body: raw.trim() };

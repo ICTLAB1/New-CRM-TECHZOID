@@ -441,9 +441,16 @@ describe("new proforma", () => {
        quotation terms. */
     const pf = newProforma({ settings: SETTINGS, user: USER, customer: domestic(), today: TODAY });
     const joined = pf.terms.join(" ");
-    expect(joined.toLowerCase()).not.toContain("quotation");
-    expect(joined).toContain("This proforma invoice is valid for 7 days");
-    expect(joined).toContain("It is not a tax invoice");
+    /* THIS USED TO BAN THE WORD "quotation" ANYWHERE IN THEM, which was a
+       fair proxy while the set was derived from the quotation's by
+       rewriting every mention of the document. The supplied schedule of
+       sale terms is not: it applies to quotations AND proformas and says
+       so in its first clause, so the word belongs in it.
+       What must never happen is this DOCUMENT calling itself a quotation,
+       and that is what is asserted now. */
+    expect(joined.toLowerCase()).not.toContain("this quotation");
+    expect(joined).toContain("ACCEPTANCE AND BINDING NATURE OF ORDERS");
+    expect(joined).toContain("payment schedule mentioned in the Proforma Invoice");
   });
 
   it("ignores the workspace's quotation default, which is a quotation's", () => {

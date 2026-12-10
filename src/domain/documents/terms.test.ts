@@ -354,20 +354,20 @@ describe("a proforma's terms follow the customer", () => {
 
   it("starts on the domestic proforma set", () => {
     const terms = raise().terms.join(" ");
-    expect(terms).toContain("This proforma invoice is valid for");
-    expect(terms).toContain("Courts at New Delhi");
+    expect(terms).toContain("ACCEPTANCE AND BINDING NATURE OF ORDERS");
+    expect(terms).toContain("courts of competent jurisdiction at New Delhi");
   });
 
   it("moves to the export proforma set for a customer outside India", () => {
     const terms = point(raise(), "United Arab Emirates").terms.join(" ");
     expect(terms).toContain("zero-rated");
     expect(terms, "a UAE customer must not be sent to the courts at New Delhi")
-      .not.toContain("Courts at New Delhi");
+      .not.toContain("courts of competent jurisdiction at New Delhi");
   });
 
   it("comes back to the domestic set if the customer turns out to be Indian", () => {
     const abroad = point(raise(), "United Arab Emirates");
-    expect(point(abroad, "India").terms.join(" ")).toContain("Courts at New Delhi");
+    expect(point(abroad, "India").terms.join(" ")).toContain("courts of competent jurisdiction at New Delhi");
   });
 
   it("still leaves hand-written terms alone", () => {
