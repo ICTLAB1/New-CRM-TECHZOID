@@ -78,3 +78,69 @@ create or replace function public.min_selling_price(p_reseller numeric, p_margin
 returns numeric language sql immutable as $$
   select round(coalesce(p_reseller, 0) * (1 + coalesce(p_margin_pct, 0) / 100.0), 2)
 $$;
+
+/* ── what 076 needs, and nothing more ─────────────────────────────────
+ * The portal link table as 021 left it, the two tables it references, and
+ * the privilege-holding roles. `is_privileged()` is false here: these
+ * cases are about grants and triggers, which an Admin does not bypass. */
+
+create table if not exists public.profiles (id uuid primary key);
+
+create table if not exists public.customers (
+  id text primary key,
+  owner_id uuid
+);
+
+create or replace function public.is_privileged() returns boolean
+  language sql stable as $$ select false $$;
+
+create table if not exists public.portal_tokens (
+  id uuid primary key default gen_random_uuid(),
+  customer_id text not null references public.customers (id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  label text not null default '',
+  expires_at timestamptz not null default (now() + interval '30 days'),
+  revoked_at timestamptz,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz,
+  view_count integer not null default 0
+);
+alter table public.portal_tokens enable row level security;
+
+create or replace function public.may_manage_customer(p_customer_id text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.customers c where c.id = p_customer_id);
+$$;
+
+/* 076 replaces this; it must exist first so the trigger can be attached. */
+create or replace function public.portal_tokens_pin_identity() returns trigger
+  language plpgsql set search_path = public as $$ begin return new; end; $$;
+
+drop trigger if exists portal_tokens_pin_identity on public.portal_tokens;
+create trigger portal_tokens_pin_identity before update on public.portal_tokens
+  for each row execute function public.portal_tokens_pin_identity();
+
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
+  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
+end $$;
+
+/* SUPABASE'S OWN DEFAULT GRANTS, reproduced — and this is the difference
+ * between a real test and a vacuous one.
+ *
+ * Supabase hands anon, authenticated and service_role full privileges on
+ * every table created in `public` afterwards, through `alter default
+ * privileges`. Without that here, a throwaway Postgres grants those roles
+ * nothing at all, and "authenticated cannot read the password column"
+ * passes because authenticated cannot read ANY column of ANY table — which
+ * proves nothing about the revoke that is supposed to be doing the work.
+ *
+ * With it, 076's revokes are the only reason those checks pass, which is
+ * the claim the test is making. */
+alter default privileges in schema public
+  grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on sequences to anon, authenticated, service_role;
