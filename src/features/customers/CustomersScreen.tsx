@@ -8,6 +8,7 @@ import { ShareLinkDialog } from "../leads/ShareLinkDialog";
 import { Button, Card, Chip, Empty, Input, Select, Tabs } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import { blankCustomer, customerLabel, type Customer } from "../../domain/customers/customer";
+import { customerMatches } from "../../domain/customers/search";
 import { buildCustomerProfile } from "../../domain/customers/profile";
 import { SavedViews } from "../../components/SavedViews";
 import { loadCustomer360, type Customer360 } from "../../data/customer360";
@@ -273,13 +274,10 @@ export function CustomersScreen({
       if (feedbackFilter === "never" && lastRequest(requests, c.id)) return false;
       if (feedbackFilter === "recent" && !askedRecently(requests, c.id)) return false;
       if (!q) return true;
-      /* THE ID AND THE WEBSITE REFERENCE ARE SEARCHABLE. A lead from the
-         website is filed under `web-<reference>`, and the obvious way to
-         look one up is to paste that reference from the website admin —
-         which matched nothing at all until it was added here, because the
-         search only read the fields a person types. */
-      return [c.company, c.contact, c.email, c.gstin, c.city, c.id, c.websiteReference]
-        .some((v) => (v ?? "").toLowerCase().includes(q));
+      /* THE SAME RULE THE PICKERS USE — see domain/customers/search.ts,
+         which says what is searched and why. It was written out here, and
+         the copy on the quotation picker then had no search at all. */
+      return customerMatches(c, q);
     });
 
     /* NEWEST FIRST. This list had no order at all: rows appeared in

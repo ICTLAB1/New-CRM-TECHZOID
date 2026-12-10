@@ -1,6 +1,23 @@
 import { useMemo, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Input, StatTile, SummaryBar, Tabs } from "../../components/primitives";
+import { SearchSelect } from "../../components/SearchSelect";
+import { customerSubtitle } from "../../domain/customers/search";
+
+/** What this screen needs of a customer: enough to send to them, and enough
+ *  to find them in the picker. */
+export interface CustomerChoice {
+  id: string;
+  company?: string;
+  email?: string;
+  ccEmails?: string;
+  code?: string;
+  contact?: string;
+  phone?: string;
+  gstin?: string;
+  city?: string;
+  state?: string;
+}
 import { Confirm, Modal } from "../../components/Modal";
 import { Field, Select } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
@@ -33,7 +50,10 @@ export function RenewalsScreen({
   /** `email` and `ccEmails` are read so the send dialog can say where
    *  the reminder goes and who is copied, rather than sending somebody
    *  to another screen to find out. */
-  customers: { id: string; company?: string; email?: string; ccEmails?: string }[];
+  /* The fields the renewal screen reads, plus the ones its customer picker
+     searches on — a renewal is looked up the same way a quotation's
+     customer is, by whatever the person has to hand. */
+  customers: CustomerChoice[];
   /** Which company's WhatsApp account a renewal notice goes out on. */
   companyId?: string | null;
   /**
@@ -305,7 +325,10 @@ function SubscriptionModal({
   /** `email` and `ccEmails` are read so the send dialog can say where
    *  the reminder goes and who is copied, rather than sending somebody
    *  to another screen to find out. */
-  customers: { id: string; company?: string; email?: string; ccEmails?: string }[];
+  /* The fields the renewal screen reads, plus the ones its customer picker
+     searches on — a renewal is looked up the same way a quotation's
+     customer is, by whatever the person has to hand. */
+  customers: CustomerChoice[];
   onSave: (s: Subscription) => void;
   onClose: () => void;
 }) {
@@ -332,16 +355,22 @@ function SubscriptionModal({
     >
       <div className="stack">
         <Field label="Customer">
-          <Select
+          <SearchSelect
             value={s.customerId ?? ""}
-            onChange={(e) => {
-              const c = customers.find((x) => x.id === e.target.value);
-              setS((cur) => ({ ...cur, customerId: e.target.value, customerName: c?.company ?? "" }));
+            options={customers.map((c) => ({
+              value: c.id,
+              label: c.company || "(no name)",
+              hint: customerSubtitle(c),
+              keywords: [c.email, c.phone, c.gstin, c.state].filter(Boolean).join(" "),
+            }))}
+            title="Choose a customer"
+            emptyLabel="Select a customer…"
+            searchHint="Name, contact, city, GSTIN or customer ID"
+            onChange={(id) => {
+              const c = customers.find((x) => x.id === id);
+              setS((cur) => ({ ...cur, customerId: id, customerName: c?.company ?? "" }));
             }}
-          >
-            <option value="">Select a customer…</option>
-            {customers.map((c) => <option key={c.id} value={c.id}>{c.company}</option>)}
-          </Select>
+          />
         </Field>
         <Field label="Product"><Input value={s.product ?? ""} onChange={set("product")} /></Field>
         <div className="grid grid-2">

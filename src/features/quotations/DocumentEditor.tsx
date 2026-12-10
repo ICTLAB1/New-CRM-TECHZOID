@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
+import { SearchSelect } from "../../components/SearchSelect";
+import { customerSubtitle } from "../../domain/customers/search";
 import { DocumentActions } from "./DocumentActions";
 import { FollowUpStrip } from "./FollowUpStrip";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
@@ -191,6 +193,25 @@ export function DocumentEditor({
     if (!linked) return;
     setDoc((d) => refreshCustomer(d, linked, settings as DocSettings));
   }, [linked, settings]);
+
+  /**
+   * The customers, as the picker shows them.
+   *
+   * The subtitle is what tells two "Sapphire"s apart, and the keywords are
+   * what a person actually has to hand when they cannot remember the name
+   * — a GSTIN off a purchase order, an email, a phone number. Neither is a
+   * thing a native <select> could offer, which is why this is a sheet.
+   */
+  const customerOptions = useMemo(
+    () => customers.map((c) => ({
+      value: c.id,
+      label: c.company || "(no name)",
+      hint: customerSubtitle(c),
+      keywords: [c.email, c.phone, c.altPhone, c.gstin, c.pan, c.state, c.websiteReference]
+        .filter(Boolean).join(" "),
+    })),
+    [customers],
+  );
 
   /* The customer picker is the real entry point for the party, currency and
      tax fields — new documents are always created unlinked. */
@@ -411,10 +432,14 @@ export function DocumentEditor({
                         label="Deliver to a customer"
                         hint="Only for a drop-ship. Leave unset and the goods come to your own address."
                       >
-                        <Select
+                        <SearchSelect
                           value={doc.customerId}
-                          onChange={(e) => {
-                            const c = customers.find((x) => x.id === e.target.value) ?? null;
+                          options={customerOptions}
+                          title="Deliver to a customer"
+                          emptyLabel="Deliver to our own address"
+                          searchHint="Name, contact, city, GSTIN or customer ID"
+                          onChange={(id) => {
+                            const c = customers.find((x) => x.id === id) ?? null;
                             setDoc((d) => ({
                               ...d,
                               customerId: c?.id ?? "",
@@ -432,22 +457,20 @@ export function DocumentEditor({
                               shipGstin: c?.gstin ?? "",
                             }));
                           }}
-                        >
-                          <option value="">Deliver to our own address</option>
-                          {customers.map((c) => <option key={c.id} value={c.id}>{c.company}</option>)}
-                        </Select>
+                        />
                       </Field>
                     ) : (
                       <Field label="Customer" hint="Sets the billing party, currency and tax regime.">
                         <div className="row-tight" style={{ gap: 8 }}>
-                          <Select
+                          <SearchSelect
                             className="grow"
                             value={doc.customerId}
-                            onChange={(e) => pickCustomer(e.target.value)}
-                          >
-                            <option value="">Not linked to a customer</option>
-                            {customers.map((c) => <option key={c.id} value={c.id}>{c.company}</option>)}
-                          </Select>
+                            onChange={pickCustomer}
+                            options={customerOptions}
+                            title="Choose a customer"
+                            emptyLabel="Not linked to a customer"
+                            searchHint="Name, contact, city, GSTIN or customer ID"
+                          />
                           {onCreateCustomer ? (
                             <Button tone="quiet" onClick={startNewCustomer}>+ New</Button>
                           ) : null}

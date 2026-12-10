@@ -1714,3 +1714,54 @@ button.path-hit { cursor: pointer; }
 .plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .plain-list > li { font-size: var(--t-small); min-width: 0; }
 .plain-list > li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── a picker you can search ───────────────────────────────────────────
+   The closed control is a button that has to pass for the select it
+   replaced — same height, same border, same caret — or a form grows two
+   kinds of field that look almost but not quite alike. The caret is the
+   same inline SVG the native select uses; see the note above it. */
+.select-search {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+.select-search > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-search:hover:not(:disabled) { border-color: var(--rule-strong); }
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 46vh;
+  overflow-y: auto;
+  /* Momentum scrolling, and the list keeps its own scroll rather than
+     dragging the sheet behind it. */
+  overscroll-behavior: contain;
+}
+
+.picker-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  /* 44px is the smallest thing a thumb hits reliably; these are tapped on a
+     phone, mid-document, by somebody in a hurry. */
+  min-height: 44px;
+  padding: 7px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.picker-row.is-active { background: var(--surface-3); }
+.picker-row.is-chosen { border-color: var(--accent); }
+.picker-name { font-weight: 500; }
+.picker-sub { font-size: var(--t-small); color: var(--ink-4); }

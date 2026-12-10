@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useId } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useId } from "react";
 import { motion } from "motion/react";
 import { AnimatedNumber } from "./AnimatedNumber";
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, ReactElement, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
@@ -104,9 +104,22 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   /** Right-aligned, monospaced, tabular — for money and quantities. */
   numeric?: boolean;
 }
-export function Input({ invalid, numeric, className, ...rest }: InputProps) {
-  return <input className={cx("input", numeric && "input-num", invalid && "field-error", className)} {...rest} />;
-}
+/* Takes a ref, because a control that something else has to focus is
+   ordinary: the search box in a picker takes focus when its sheet opens.
+   Without forwarding, a ref passed to a function component is dropped and
+   React warns, so every caller that needed one had to drop to a bare
+   <input> and lose the styling. */
+export const Input = forwardRef<HTMLInputElement, InputProps>(
+  function Input({ invalid, numeric, className, ...rest }, ref) {
+    return (
+      <input
+        ref={ref}
+        className={cx("input", numeric && "input-num", invalid && "field-error", className)}
+        {...rest}
+      />
+    );
+  },
+);
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> { invalid?: boolean }
 export function Select({ invalid, className, ...rest }: SelectProps) {
