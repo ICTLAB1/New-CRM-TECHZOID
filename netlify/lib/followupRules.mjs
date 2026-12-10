@@ -31,12 +31,20 @@ const DECIDED = {
 const UNDECIDED = new Set(["", "Draft", "Sent", "Issued"]);
 
 /**
- * @param {{status?: string, validUntil?: string}} doc
+ * @param {{status?: string, validUntil?: string, followUpsOff?: boolean}} doc
  * @param {string} today YYYY-MM-DD
  * @returns {string|null} why to stop, or null to carry on
  */
 export function stopReason(doc, today) {
-  /* Validity first, and before the status is even considered: a quotation
+  /* SOMEBODY SAID NOT TO, and that beats everything else here.
+     Checked first because it is the only reason on this list that is a
+     decision about the chasing rather than about the document, and it has
+     to hold even on a quotation that is otherwise perfectly chaseable.
+     Honoured HERE, not only in the app, so that turning it off stops rows
+     that were queued weeks ago — the whole point of this file. */
+  if (doc?.followUpsOff) return "follow-ups were turned off for it";
+
+  /* Validity next, and before the status is even considered: a quotation
      still marked "Sent" whose last valid day is behind it has expired
      whatever the row says. */
   if (doc?.validUntil && doc.validUntil < today) return "it has expired";

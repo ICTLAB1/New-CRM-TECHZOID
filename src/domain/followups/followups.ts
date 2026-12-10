@@ -246,9 +246,15 @@ const UNDECIDED = new Set(["", "Draft", "Sent", "Issued"]);
  * emailing a customer about something already settled.
  */
 export function stopReason(
-  doc: { status?: string; validUntil?: string },
+  doc: { status?: string; validUntil?: string; followUpsOff?: boolean },
   today: string = TODAY(),
 ): string | null {
+  /* SOMEBODY SAID NOT TO, which beats everything below: it is the only
+     reason here that is a decision about the chasing rather than about
+     the document, and it has to hold on a quotation that is otherwise
+     perfectly chaseable. The scheduler's twin checks it in the same
+     place — see netlify/lib/followupRules.mjs. */
+  if (doc.followUpsOff) return "follow-ups were turned off for it";
   if (doc.validUntil && doc.validUntil < today) return "it has expired";
   const status = doc.status ?? "";
   if (DECIDED[status]) return DECIDED[status];

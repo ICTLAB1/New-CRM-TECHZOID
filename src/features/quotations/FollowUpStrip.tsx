@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, Chip } from "../../components/primitives";
 import { Confirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -42,6 +43,8 @@ export function FollowUpStrip({
   status,
   validUntil,
   settings = {},
+  followUpsOff = false,
+  onFollowUpsOff,
 }: {
   docId: string;
   /** Chasing only makes sense on something a customer has to answer. */
@@ -49,6 +52,11 @@ export function FollowUpStrip({
   status?: string;
   validUntil?: string | null;
   settings?: Record<string, unknown>;
+  /** Somebody has said not to chase this one. */
+  followUpsOff?: boolean;
+  /** Absent hides the switch — on a screen that cannot save the document
+   *  there is no honest way to offer it. */
+  onFollowUpsOff?: (off: boolean) => void;
 }) {
   const toast = useToast();
   const [rows, setRows] = useState<FollowUp[]>([]);
@@ -64,9 +72,42 @@ export function FollowUpStrip({
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  const chaseable = docType === "quotation" || docType === "proforma";
+
+  /**
+   * The switch itself.
+   *
+   * OFFERED WHATEVER THE STATE OF THE SEQUENCE, which is the point of it.
+   * "Stop follow-ups" below cancels what is queued and is one-way — send
+   * the document again and it arms again. This says "not this one", and
+   * it keeps saying it: `stopReason` reads it on both sides, so it also
+   * stops rows queued weeks ago from going out tonight.
+   */
+  const Switch = () => (!chaseable || !onFollowUpsOff ? null : (
+    <label className="row-tight" style={{ gap: 7, cursor: "pointer" }}>
+      <input
+        type="checkbox"
+        checked={!followUpsOff}
+        onChange={(e) => onFollowUpsOff(!e.target.checked)}
+      />
+      <span className="field-hint" style={{ margin: 0 }}>
+        Chase this one automatically
+      </span>
+    </label>
+  ));
+
+  /* ── turned off by hand ────────────────────────────────────────────── */
+  if (chaseable && followUpsOff) {
+    return (
+      <Planned
+        note="Follow-ups are off for this one. Nothing will be sent automatically, including anything already queued."
+        extra={<Switch />}
+      />
+    );
+  }
+
   /* ── nothing armed yet: say what sending would do ──────────────────── */
   if (!rows.length) {
-    const chaseable = docType === "quotation" || docType === "proforma";
     if (!chaseable) return null;
     if (!autoFollowUpsOn(settings)) {
       return (
@@ -93,7 +134,8 @@ export function FollowUpStrip({
       <Planned
         note={`If you send this today, ${planned.length === 1 ? "one reminder goes" : `${planned.length} reminders go`} automatically — ${planned
           .map((p) => `${formatDate(p.dueOn)} (${TONE_LABELS[p.tone]?.name ?? p.tone})`)
-          .join(", ")}. You can turn them off on the send dialog.`}
+          .join(", ")}.`}
+        extra={<Switch />}
       />
     );
   }
@@ -124,6 +166,8 @@ export function FollowUpStrip({
           </Button>
         ) : null}
       </div>
+
+      <Switch />
 
       <p className="field-hint" style={{ margin: 0 }}>{describeSchedule(rows)}</p>
 
@@ -183,13 +227,14 @@ function stateLabel(r: FollowUp): string {
 }
 
 /** The line a draft shows: what will happen, or why nothing will. */
-function Planned({ note }: { note: string }) {
+function Planned({ note, extra }: { note: string; extra?: ReactNode }) {
   return (
     <div className="stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: 12 }}>
       <div className="row-tight wrap">
         <span className="eyebrow">Follow-ups</span>
       </div>
       <p className="field-hint" style={{ margin: 0 }}>{note}</p>
+      {extra}
     </div>
   );
 }

@@ -929,6 +929,13 @@ export function DocumentEditor({
               status={doc.status}
               validUntil={doc.validUntil}
               settings={settings}
+              followUpsOff={doc.followUpsOff === true}
+              /* Saved straight away rather than on the next Save. The
+                 switch is a decision about what this CRM does without
+                 anybody watching, and leaving it sitting in unsaved state
+                 is how a customer gets chased by a document somebody
+                 thought they had turned off. */
+              onFollowUpsOff={(off) => { void saveNow({ ...doc, followUpsOff: off }); }}
             />
           ) : null}
         </div>

@@ -435,6 +435,33 @@ describe("whether the scheduler should still chase a document", () => {
     expect(stopReason({ status: "Issued" }, TODAY)).toBeNull();
   });
 
+  /* ── the off switch, which is the only reason here that is a decision
+     about the CHASING rather than about the document ──────────────── */
+
+  it("stops when somebody turned follow-ups off for the document", () => {
+    expect(stopReason({ status: "Sent", followUpsOff: true }, TODAY))
+      .toBe("follow-ups were turned off for it");
+  });
+
+  /* THE WHOLE POINT OF CHECKING IT HERE. The app decides what to queue,
+     but weeks pass before a row is sent. Turning the switch on has to
+     stop rows that were already queued, not merely prevent new ones. */
+  it("stops a perfectly chaseable quotation when the switch is on", () => {
+    expect(stopReason({ status: "Sent", validUntil: "2026-09-23", followUpsOff: true }, TODAY))
+      .toBe("follow-ups were turned off for it");
+  });
+
+  it("says the switch rather than the expiry when both apply", () => {
+    expect(stopReason({ status: "Sent", validUntil: "2026-08-01", followUpsOff: true }, TODAY))
+      .toBe("follow-ups were turned off for it");
+  });
+
+  it("carries on when the switch is off, absent, or anything but true", () => {
+    expect(stopReason({ status: "Sent", followUpsOff: false }, TODAY)).toBeNull();
+    expect(stopReason({ status: "Sent" }, TODAY)).toBeNull();
+  });
+
+
   it("carries on for a Draft, because emailing does not set the status", () => {
     // The status field is set by hand. Stopping on Draft cancelled every
     // sequence the morning after it was armed.

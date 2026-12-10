@@ -156,6 +156,23 @@ export interface SalesDocument {
    */
   partySource?: Record<string, string | boolean>;
 
+  /**
+   * Don't chase this one.
+   *
+   * Follow-ups are armed for every quotation and proforma that is sent,
+   * which is right by default and wrong often enough to need an off
+   * switch: a deal being handled by phone, a customer who has asked not
+   * to be emailed, a quotation raised only so somebody has a number.
+   * Until now the only chance to decline was a tick on the send dialog,
+   * so a salesperson who sent the PDF from Outlook — most of them — had
+   * no way to say no, and once a sequence was armed "Stop" was one-way.
+   *
+   * Absent means chase, so nothing changes for anything already raised.
+   * It is read by `stopReason` on both sides, which means turning it on
+   * stops rows that were queued weeks ago as well as preventing new ones.
+   */
+  followUpsOff?: boolean;
+
   customerCode?: string;
   referenceNo: string;
   enquiryRef?: string;
