@@ -9,6 +9,7 @@ import {
   DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_EXPORT_TERMS, INVOICE_TERMS,
   PROFORMA_EXPORT_TERMS, PROFORMA_TERMS, PURCHASE_ORDER_TERMS, forCompany, suggestTermsSet,
 } from "./terms";
+import { QUOTATION_TERMS } from "./quotationTerms";
 import { SALE_TERMS } from "./saleTerms";
 import { OBJ_TYPE, type ObjType } from "./objType";
 
@@ -292,7 +293,7 @@ function untouchedTerms(terms: readonly string[] | undefined, settings: DocSetti
      the courts at New Delhi. */
   const sets = [
     DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_TERMS, INVOICE_EXPORT_TERMS,
-    PROFORMA_TERMS, PROFORMA_EXPORT_TERMS, SALE_TERMS, PURCHASE_ORDER_TERMS,
+    PROFORMA_TERMS, PROFORMA_EXPORT_TERMS, SALE_TERMS, QUOTATION_TERMS, PURCHASE_ORDER_TERMS,
   ];
   return sets.some((set) => same(forCompany(set, company)))
     || (!!settings.defaultTerms && same(forCompany(settings.defaultTerms, company)));

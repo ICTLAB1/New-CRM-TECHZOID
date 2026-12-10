@@ -31,6 +31,29 @@ export interface Clause {
 export const NOTE_LABEL = "Important Note";
 
 /**
+ * Every label that marks a note, compared without regard to case.
+ *
+ * One label was enough until the supplied quotation schedule arrived with
+ * a closing paragraph headed "IMPORTANT COMMERCIAL NOTE" — a statement
+ * about the terms, exactly like the GeM note, and belonging in the same
+ * place. Matched against a single label it would have been numbered as
+ * clause 17 of a sixteen-section schedule.
+ *
+ * Case is ignored so that each note keeps the capitalisation the company
+ * wrote it in: the GeM note is title case, the commercial note is in
+ * capitals, and both are notes.
+ */
+const NOTE_LABELS: ReadonlySet<string> = new Set([
+  NOTE_LABEL.toUpperCase(),
+  "IMPORTANT COMMERCIAL NOTE",
+]);
+
+/** Whether a clause's label marks it as a note rather than a numbered term. */
+export function isNoteLabel(label: string | null | undefined): boolean {
+  return !!label && NOTE_LABELS.has(label.toUpperCase());
+}
+
+/**
  * A label is recognised only when all of these hold:
  *   - there is a colon, followed by a space;
  *   - what precedes it is at most 48 characters;
@@ -86,7 +109,7 @@ export function partitionClauses(texts: readonly string[]): { numbered: string[]
   for (const t of texts) {
     const text = String(t ?? "");
     if (!text.trim()) continue;
-    (splitClause(text).label === NOTE_LABEL ? notes : numbered).push(text);
+    (isNoteLabel(splitClause(text).label) ? notes : numbered).push(text);
   }
   return { numbered, notes };
 }

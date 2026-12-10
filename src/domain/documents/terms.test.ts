@@ -1,3 +1,4 @@
+import { QUOTATION_TERMS } from "./quotationTerms";
 import { applyCustomer, newProforma } from "./create";
 import { describe, expect, it } from "vitest";
 import {
@@ -162,8 +163,10 @@ describe("tax invoice terms", () => {
   it("suggests by country within the invoice pair", () => {
     expect(suggestTermsSet("India", "invoice").terms).toBe(INVOICE_TERMS);
     expect(suggestTermsSet("United Arab Emirates", "invoice").terms).toBe(INVOICE_EXPORT_TERMS);
-    /* And a quotation is unaffected by the new pair existing. */
-    expect(suggestTermsSet("India").terms).toBe(DOMESTIC_TERMS);
+    /* And a quotation is unaffected by the new pair existing. Domestic
+       quotations carry the supplied sixteen-section schedule, which is a
+       different set from the one a domestic invoice carries. */
+    expect(suggestTermsSet("India").terms).toBe(QUOTATION_TERMS);
     expect(suggestTermsSet("Germany").terms).toBe(INTERNATIONAL_TERMS);
   });
 });

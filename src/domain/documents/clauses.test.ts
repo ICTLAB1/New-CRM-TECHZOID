@@ -68,6 +68,26 @@ describe("keeping notes out of the numbering", () => {
     expect(notes).toEqual([`${NOTE_LABEL}: read this.`]);
   });
 
+  it("recognises a note headed IMPORTANT COMMERCIAL NOTE, however it is cased", () => {
+    const { numbered, notes } = partitionClauses([
+      "First: one.",
+      "IMPORTANT COMMERCIAL NOTE: scope is limited to license supply.",
+      "Important Commercial Note: and again, in title case.",
+    ]);
+    expect(numbered).toEqual(["First: one."]);
+    expect(notes).toHaveLength(2);
+  });
+
+  it("does not take any other heading for a note", () => {
+    const { numbered, notes } = partitionClauses([
+      "Note: this is a clause, not a note.",
+      "Commercial Note: so is this.",
+      "Important: and this.",
+    ]);
+    expect(numbered).toHaveLength(3);
+    expect(notes).toEqual([]);
+  });
+
   it("drops blank lines rather than numbering them", () => {
     expect(partitionClauses(["A: one.", "", "   "]).numbered).toEqual(["A: one."]);
   });

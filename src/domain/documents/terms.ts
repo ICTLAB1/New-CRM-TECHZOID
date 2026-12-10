@@ -26,6 +26,7 @@
  * TechZoid the result is character-for-character what it was before.
  */
 import { partitionClauses } from "./clauses";
+import { QUOTATION_TERMS } from "./quotationTerms";
 import { SALE_TERMS } from "./saleTerms";
 
 export const SELLER_TOKEN = "{{company}}";
@@ -316,8 +317,17 @@ export interface TermsSet {
   terms: readonly string[];
 }
 
+/* THE SUPPLIED SCHEDULE IS WHAT A DOMESTIC QUOTATION CARRIES. Asked for in
+   those words — "update quotation terms too" — and it replaces the
+   twenty-one-line set below, which said much of the same in run-in clauses
+   where this says it in sixteen numbered sections.
+
+   DOMESTIC_TERMS is kept, and kept exported: it is the set every quotation
+   raised before today was saved with, those documents still render from
+   their own stored copy, and untouchedTerms has to go on recognising it or
+   pointing an old quotation at a customer would leave its terms alone. */
 export const TERMS_SETS: readonly TermsSet[] = [
-  { id: "domestic", label: "Domestic (India)", hint: "GST, Indian jurisdiction, INR pricing", terms: DOMESTIC_TERMS },
+  { id: "domestic", label: "Domestic (India)", hint: "Full quotation schedule — 16 sections", terms: QUOTATION_TERMS },
   { id: "international", label: "International / Export", hint: "Incoterms, customs, arbitration, export control", terms: INTERNATIONAL_TERMS },
 ];
 

@@ -18,7 +18,8 @@ const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAAB
 import { computeDocument } from "../src/domain/tax/compute";
 import { buildDocumentModel } from "../src/domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../src/domain/documents/template";
-import { DOMESTIC_TERMS, forCompany } from "../src/domain/documents/terms";
+import { forCompany } from "../src/domain/documents/terms";
+import { QUOTATION_TERMS } from "../src/domain/documents/quotationTerms";
 import { SALE_TERMS } from "../src/domain/documents/saleTerms";
 import { renderDocumentPdf } from "../src/documents/pdf/render";
 import {
@@ -89,7 +90,7 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
        substitutes on every real document, and without it the samples
        printed "Force Majeure: {{company}} shall not be held liable" —
        in the quotation as well as the proforma. */
-    terms: forCompany(docType === "proforma" ? SALE_TERMS : DOMESTIC_TERMS, settings.company.name),
+    terms: forCompany(docType === "proforma" ? SALE_TERMS : QUOTATION_TERMS, settings.company.name),
     items: items(5),
     ...overrides,
   };
