@@ -94,11 +94,45 @@ export function portalLink(base: string, token: string): string {
   return `${origin}/p/${token}`;
 }
 
+/**
+ * The onboarding form's own shape: /f/<token>.
+ *
+ * A SEPARATE PATH RATHER THAN A FLAG ON THE SAME ONE, so the page knows
+ * which endpoint to ask before it asks anything. The alternative — try the
+ * documents endpoint, and on "not valid" try the form one — means every
+ * genuinely broken link makes two requests and every form link makes two,
+ * and it puts the decision in the hands of a reply rather than the address.
+ *
+ * It is not a security boundary: the server checks the purpose against the
+ * database whichever door the token arrives at (lib/portalToken.mjs). This
+ * is about which page to draw.
+ */
+const FORM_RE = /^\/f\/([^/?#]*)\/?$/;
+
+export const isOnboardingUrl = (url: { pathname?: string; search: string }): boolean =>
+  new URLSearchParams(url.search).has("onboarding") || FORM_RE.test(url.pathname ?? "");
+
+export function readOnboardingToken(url: { pathname?: string; search: string }): string {
+  const query = (new URLSearchParams(url.search).get("onboarding") ?? "").trim();
+  if (looksLikeToken(query)) return query;
+  const path = decodeURIComponent(FORM_RE.exec(url.pathname ?? "")?.[1] ?? "").trim();
+  return looksLikeToken(path) ? path : "";
+}
+
+export function onboardingLink(base: string, token: string): string {
+  const root = String(base ?? "").trim().replace(/\/+$/, "");
+  const origin = root && !/^https?:\/\//i.test(root) ? `https://${root}` : root;
+  return `${origin}/f/${token}`;
+}
+
 /** How long a new link lasts unless somebody chooses otherwise. Thirty days
  *  covers the life of a quotation and its follow-ups; a link that outlives the
  *  deal it was issued for is a credential nobody is thinking about any more. */
 export const DEFAULT_PORTAL_DAYS = 30;
 export const PORTAL_DURATIONS = [7, 30, 90, 365] as const;
+
+/** What a portal link opens. See supabase/076 and lib/portalToken.mjs. */
+export type PortalPurpose = "documents" | "onboarding";
 
 export interface PortalTokenRow {
   id: string;
@@ -109,6 +143,9 @@ export interface PortalTokenRow {
   createdAt: string;
   lastSeenAt: string | null;
   viewCount: number;
+  /** Rows written before supabase/076 have none; they are documents links,
+   *  which was the only kind there was. */
+  purpose?: PortalPurpose;
 }
 
 export type PortalLinkState = "live" | "revoked" | "expired";

@@ -34,12 +34,30 @@ export function hashToken(token) {
  * link has been withdrawn is told the same thing either way — ask for a new
  * one. `reason` is for the log, not for the response body.
  */
-export async function resolveToken(admin, token) {
+/**
+ * WHAT A LINK OPENS IS CHECKED HERE, AND DEFAULTS TO THE DOCUMENTS VIEW.
+ *
+ * There are two kinds of link now: one that shows a customer their own
+ * quotations, and one that opens a form asking for what Microsoft needs in
+ * order to create their tenant. A link issued for the form must not show
+ * whoever has it every document on the account.
+ *
+ * The default is "documents" precisely so that the three endpoints written
+ * before the second kind existed reject it WITHOUT BEING EDITED. A new kind
+ * of credential that silently works everywhere the old one did is how this
+ * sort of thing goes wrong, and relying on remembering to tighten each call
+ * site is the same bet.
+ *
+ * The database pins a link's purpose when it is issued (supabase/076), so
+ * this is a check on which door the link is being used at, not on whether
+ * the row has been tampered with.
+ */
+export async function resolveToken(admin, token, purpose = "documents") {
   if (!looksLikeToken(token)) return { ok: false, reason: "malformed" };
 
   const { data, error } = await admin
     .from("portal_tokens")
-    .select("id, customer_id, expires_at, revoked_at, view_count")
+    .select("id, customer_id, expires_at, revoked_at, view_count, purpose")
     .eq("token_hash", hashToken(token))
     .maybeSingle();
 
@@ -48,6 +66,11 @@ export async function resolveToken(admin, token) {
   if (data.revoked_at) return { ok: false, reason: "revoked" };
   if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) {
     return { ok: false, reason: "expired" };
+  }
+  /* A row written before 076 ran has no value here; the only kind that
+     existed then was the documents link. */
+  if ((data.purpose ?? "documents") !== purpose) {
+    return { ok: false, reason: `wrong purpose: ${data.purpose} used at ${purpose}` };
   }
   return { ok: true, link: data };
 }

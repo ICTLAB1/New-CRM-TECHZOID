@@ -1,7 +1,7 @@
 import { getDb, hasBackend } from "./backend";
 import {
-  DEFAULT_PORTAL_DAYS, hashPortalToken, newPortalToken, portalLink,
-  type PortalTokenRow,
+  DEFAULT_PORTAL_DAYS, hashPortalToken, newPortalToken, onboardingLink, portalLink,
+  type PortalPurpose, type PortalTokenRow,
 } from "../domain/portal/token";
 
 /**
@@ -29,6 +29,7 @@ const fromRow = (r: Record<string, unknown>): PortalTokenRow => ({
   createdAt: String(r.created_at ?? ""),
   lastSeenAt: r.last_seen_at ? String(r.last_seen_at) : null,
   viewCount: Number(r.view_count ?? 0),
+  purpose: (r.purpose === "onboarding" ? "onboarding" : "documents"),
 });
 
 export const portalLinksAvailable = (): boolean => hasBackend();
@@ -37,7 +38,7 @@ export async function listPortalLinks(customerId: string): Promise<PortalTokenRo
   if (!hasBackend() || !customerId) return [];
   const { data, error } = await getDb()
     .from("portal_tokens")
-    .select("id, customer_id, label, expires_at, revoked_at, created_at, last_seen_at, view_count")
+    .select("id, customer_id, label, expires_at, revoked_at, created_at, last_seen_at, view_count, purpose")
     .eq("customer_id", customerId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
@@ -56,6 +57,12 @@ export async function issuePortalLink(args: {
   label?: string;
   days?: number;
   origin?: string;
+  /** What the link opens. "documents" — their own quotations, which is
+   *  what every link was until the onboarding form existed, so it is the
+   *  default. "onboarding" — the form asking for what Microsoft needs.
+   *  Fixed when the link is issued and pinned by the database: a link in
+   *  somebody's inbox has to keep meaning what it meant when it was sent. */
+  purpose?: PortalPurpose;
 }): Promise<IssuedLink> {
   if (!hasBackend()) throw new Error("Portal links need the database.");
 
@@ -70,14 +77,17 @@ export async function issuePortalLink(args: {
       label: (args.label ?? "").trim().slice(0, 120),
       expires_at: expiresAt,
       created_by: args.createdBy,
+      purpose: args.purpose ?? "documents",
     })
-    .select("id, customer_id, label, expires_at, revoked_at, created_at, last_seen_at, view_count")
+    .select("id, customer_id, label, expires_at, revoked_at, created_at, last_seen_at, view_count, purpose")
     .single();
 
   if (error) throw new Error(error.message);
   return {
     row: fromRow(data as Record<string, unknown>),
-    url: portalLink(args.origin ?? window.location.origin, token),
+    url: (args.purpose === "onboarding" ? onboardingLink : portalLink)(
+      args.origin ?? window.location.origin, token,
+    ),
   };
 }
 

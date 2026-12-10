@@ -1,0 +1,168 @@
+import { escapeHtml } from "./html.mjs";
+import {
+  footerBandHtml, letterheadCompany, letterheadHtml, partnerWallHtml,
+  registrationLine, WIDE, BRAND_NAVY, SAFFRON, PANEL, LINE, MUTED,
+} from "./letterhead.mjs";
+import { partnerStripHtml } from "./partnerStrip.mjs";
+import { publicOrigin } from "../functions/portal-link.mjs";
+
+/**
+ * "Your Microsoft 365 tenant is ready."
+ *
+ * ── WHY THIS IS RENDERED ON THE SERVER ───────────────────────────────
+ *
+ * The same reason the renewal reminders are: the browser PREVIEWS by
+ * calling the very endpoint that sends, so the message somebody reads
+ * before pressing send is the message that goes out. A preview built a
+ * second time in TypeScript is a preview of something else, and the
+ * difference only ever shows up in a customer's inbox.
+ *
+ * It also keeps the password off a round trip it does not need. The
+ * plaintext is unsealed here, dropped into the body, and sent; it is
+ * never handed to the browser just so the browser can post it back.
+ *
+ * ── THE FIRST THING IT ASKS FOR ──────────────────────────────────────
+ *
+ * Sign in and change the password. That is not boilerplate. It is the
+ * only step that ends the window in which this CRM's stored copy of a
+ * live global-administrator credential is worth anything, and the whole
+ * design of 076 is about making that window small. So it is in the hero,
+ * in the first paragraph, in the box, and in the button — four times,
+ * because people skim a welcome email.
+ */
+
+export const MS_PORTAL_URL = "https://portal.office.com";
+export const MS_ADMIN_URL = "https://admin.microsoft.com";
+
+const clean = (v) => String(v ?? "").trim();
+
+/** Their first name, or something that reads properly without one. */
+export function greetingName(contact) {
+  const first = clean(contact).split(/\s+/)[0];
+  return first || "there";
+}
+
+/**
+ * The words, apart from the HTML, so they can be tested as words and so
+ * the plain-text alternative says the same thing as the picture of it.
+ */
+export function welcomeWording({ contactName, companyName, tenant, password, licences = [] }) {
+  const ordered = licences.length
+    ? `\n\nWhat is on the tenant:\n${licences.map((l) => `  - ${l}`).join("\n")}`
+    : "";
+
+  const greeting = `Dear ${greetingName(contactName)},`;
+  const paragraphs = [
+    `Your Microsoft 365 tenant for ${clean(companyName)} has been created, and the `
+    + "licences on your order have been assigned to it. Everything you need in "
+    + "order to sign in for the first time is below.",
+    "Please sign in and change the password before you do anything else. The "
+    + "password below is a temporary one we set while creating the tenant, and it "
+    + "should not stay in use: the account it belongs to is a global administrator "
+    + "and can do anything on your tenant.",
+    "Once you are in, you can add your own users, give them licences, and add your "
+    + "own domain name so that email arrives at your own address rather than the "
+    + "Microsoft one below. We are glad to walk you through any of that — just "
+    + "reply to this message." + ordered,
+  ];
+  const body = [greeting, ...paragraphs].join("\n\n");
+
+  const rows = [
+    ["Sign in at", MS_PORTAL_URL],
+    ["Administrator", clean(tenant.adminUser)],
+    ["Temporary password", clean(password)],
+    ["Your Microsoft domain", clean(tenant.tenantDomain)],
+    ["Directory (tenant) ID", clean(tenant.tenantId)],
+  ];
+  if (clean(tenant.orderRef)) rows.push(["Against order", clean(tenant.orderRef)]);
+
+  return {
+    subject: `Your Microsoft 365 tenant is ready — ${clean(companyName)}`,
+    greeting,
+    paragraphs,
+    body,
+    rows,
+  };
+}
+
+/** The plain-text alternative. Says the same thing, in the same order. */
+export function welcomeText(wording, company) {
+  const rows = wording.rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  return [
+    wording.body,
+    "",
+    "YOUR SIGN-IN DETAILS",
+    rows,
+    "",
+    `Admin centre: ${MS_ADMIN_URL}`,
+    "",
+    clean(company?.name) ? `— ${clean(company.name)}` : "",
+  ].join("\n").trim();
+}
+
+export function welcomeHtml({ wording, settings, senderName }) {
+  const lh = letterheadCompany(settings, publicOrigin());
+  const brand = settings?.company ?? {};
+
+  const detail = wording.rows.map(([label, value], i) => `
+<tr>
+  <td style="padding:9px 14px;border-top:${i ? `1px solid ${LINE}` : "0"};font-size:13px;color:${MUTED};white-space:nowrap">${escapeHtml(label)}</td>
+  <td style="padding:9px 14px;border-top:${i ? `1px solid ${LINE}` : "0"};font-size:14px;font-weight:600;color:#101828;font-family:Consolas,Menlo,monospace;word-break:break-all">${escapeHtml(value)}</td>
+</tr>`).join("");
+
+  const paragraphs = wording.paragraphs
+    .map((p) => `<p style="margin:12px 0 0;font-size:15px;line-height:1.65">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+
+  return `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#344054">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${WIDE}px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e7ec">
+
+${letterheadHtml(lh)}
+
+<tr><td style="padding:0">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND_NAVY}">
+    <tr><td style="padding:20px 28px">
+      <div style="font-size:12px;font-weight:700;color:${SAFFRON};letter-spacing:.08em;text-transform:uppercase">Microsoft 365</div>
+      <div style="margin-top:4px;font-size:22px;font-weight:700;color:#ffffff;line-height:1.3">Your tenant is ready</div>
+      <div style="margin-top:6px;font-size:14px;color:#c8d7ea">Sign in, change the password, and you are live.</div>
+    </td></tr>
+  </table>
+</td></tr>
+
+<tr><td style="padding:20px 28px 0">
+  <p style="margin:0;font-size:15px;line-height:1.65">${escapeHtml(wording.greeting)}</p>
+  ${paragraphs}
+</td></tr>
+
+<tr><td style="padding:20px 28px 0">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PANEL};border:1px solid ${LINE};border-radius:10px">
+    <tr><td colspan="2" style="padding:12px 14px 2px;font-size:12px;font-weight:700;color:${BRAND_NAVY};letter-spacing:.06em;text-transform:uppercase">Your sign-in details</td></tr>
+    ${detail}
+  </table>
+</td></tr>
+
+<tr><td style="padding:18px 28px 0">
+  <table role="presentation" cellpadding="0" cellspacing="0">
+    <tr><td style="background:${SAFFRON};border-radius:8px">
+      <a href="${MS_PORTAL_URL}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">Sign in to Microsoft 365</a>
+    </td></tr>
+  </table>
+  <p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:${MUTED}">
+    Microsoft will ask you to set a new password on your first sign-in — please do it then rather than later.
+    The admin centre, where you add users and assign licences, is at
+    <a href="${MS_ADMIN_URL}" style="color:${BRAND_NAVY}">${MS_ADMIN_URL}</a>.
+  </p>
+</td></tr>
+
+<tr><td style="padding:22px 28px 0">
+  <p style="margin:0;font-size:15px;line-height:1.65">${escapeHtml(clean(senderName) ? `Kind regards,\n${senderName}` : "Kind regards,").replace(/\n/g, "<br>")}</p>
+</td></tr>
+
+<tr><td style="padding:22px 28px 0">${partnerStripHtml(lh)}</td></tr>
+<tr><td style="padding:14px 28px 0">${partnerWallHtml(lh)}</td></tr>
+
+${footerBandHtml(lh, registrationLine(brand))}
+
+</table></td></tr></table></body></html>`;
+}

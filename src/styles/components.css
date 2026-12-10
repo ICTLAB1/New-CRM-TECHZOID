@@ -1765,3 +1765,98 @@ button.path-hit { cursor: pointer; }
 .picker-row.is-chosen { border-color: var(--accent); }
 .picker-name { font-weight: 500; }
 .picker-sub { font-size: var(--t-small); color: var(--ink-4); }
+
+/* ── the customer-facing onboarding form ───────────────────────────────
+   A page a stranger meets with no sign-in and no CRM around it, so it
+   carries its own frame rather than the shell's. */
+.onboarding-page {
+  min-height: 100vh;
+  background: var(--bg);
+  padding: 24px 16px 64px;
+}
+.onboarding-card {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 28px 24px 32px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+}
+.onboarding-card.is-wide { max-width: 860px; }
+.onboarding-card h1 { margin: 0 0 10px; font-size: 22px; line-height: 1.3; }
+.onboarding-card h2 { margin: 0 0 6px; font-size: 17px; }
+.onboarding-card p { margin: 0 0 12px; line-height: 1.6; }
+
+.onboarding-head {
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-small);
+}
+
+.onboarding-group {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+}
+.onboarding-group:first-of-type { border-top: 0; }
+
+/* THE REASON THE QUESTION IS BEING ASKED. Set apart so it reads as an
+   explanation rather than as more form furniture, and never smaller than
+   the labels under it — it is the part that decides whether the form gets
+   filled in at all. */
+.onboarding-why {
+  padding: 11px 13px;
+  margin: 0 0 16px;
+  background: var(--accent-weak);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--t-body);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.onboarding-domains { margin-top: 12px; }
+.onboarding-preview { margin: 4px 0 0; font-size: var(--t-small); color: var(--ink-3); }
+.onboarding-suggest { margin-top: 12px; font-size: var(--t-small); }
+.onboarding-error { margin: 4px 0 0; font-size: var(--t-small); color: var(--bad); }
+
+.onboarding-missing {
+  margin-top: 22px;
+  padding: 13px 15px;
+  background: var(--bad-weak);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
+  font-size: var(--t-small);
+}
+.onboarding-missing ul { margin: 7px 0 0; padding-left: 20px; }
+.onboarding-missing li { margin: 2px 0; }
+
+@media (max-width: 640px) {
+  .onboarding-page { padding: 12px 10px 48px; }
+  .onboarding-card { padding: 20px 16px 24px; }
+}
+
+/* ── the Microsoft tenant panel ────────────────────────────────────── */
+.tenant-answers { margin: 10px 0 0; display: grid; gap: 4px; }
+.tenant-answers > div { display: grid; grid-template-columns: 180px 1fr; gap: 10px; }
+.tenant-answers dt { font-size: var(--t-small); color: var(--ink-4); }
+.tenant-answers dd { margin: 0; font-size: var(--t-small); word-break: break-word; }
+
+/* The line that says a live credential is being held. Deliberately not a
+   quiet grey note: it is the panel's job to keep that visible rather than
+   comfortable, and it stays until somebody marks the tenant handed over. */
+.tenant-warning {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  background: var(--warn-weak);
+  border-left: 3px solid var(--warn);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--t-small);
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .tenant-answers > div { grid-template-columns: 1fr; gap: 0; }
+}

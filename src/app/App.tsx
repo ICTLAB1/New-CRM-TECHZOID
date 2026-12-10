@@ -6,9 +6,10 @@ import { SignIn, NoProfile } from "./SignIn";
 import { COMPANY_LOCKUP_PATH } from "./brand";
 import { PublicLeadForm } from "../features/leads/PublicLeadForm";
 import { CustomerPortal } from "../features/portal/CustomerPortal";
+import { TenantOnboarding } from "../features/portal/TenantOnboarding";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { readLeadRef } from "../domain/leads/link";
-import { isPortalUrl } from "../domain/portal/token";
+import { isOnboardingUrl, isPortalUrl } from "../domain/portal/token";
 import { useWorkspace, type WorkspaceData } from "../data/useWorkspace";
 import { isConfigured, lastAuthFailure, loadProfile, onSessionChange, signOut, type SignedInUser } from "../data/session";
 import { CHALLANS, CUSTOMERS, ORDERS, INVOICES, PROFORMAS, PURCHASE_ORDERS, QUOTATIONS, SETTINGS, SUBSCRIPTIONS, USERS } from "./demoData";
@@ -41,6 +42,21 @@ export function App() {
      Routed on the PRESENCE of ?portal=, not on the token being well-formed:
      a link a mail client wrapped and broke must reach a page that says "ask
      for a fresh one", not the sign-in screen. */
+  /* /f/<token> is the form asking a customer for what Microsoft needs in
+     order to create their tenant. Checked alongside the documents link and
+     for the same reasons: a stranger with a link must never meet a sign-in
+     screen, and both public routes are decided here so there is one place
+     to look for "what can a stranger reach". */
+  if (isOnboardingUrl(window.location)) {
+    return (
+      <ToastProvider>
+        <ErrorBoundary where="this form">
+          <TenantOnboarding />
+        </ErrorBoundary>
+      </ToastProvider>
+    );
+  }
+
   if (isPortalUrl(window.location)) {
     return (
       <ToastProvider>

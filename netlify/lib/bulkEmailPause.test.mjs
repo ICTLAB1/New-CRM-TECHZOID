@@ -35,6 +35,11 @@ const NOT_BULK = [
      attachment, and a person waiting for the answer — if anything it is
      further from bulk than the job is. */
   "renewal-email-send.mjs",
+  /* The welcome mail for a Microsoft tenant. One customer, one tenant, no
+     attachment, and it goes out because somebody pressed Send on a record
+     they had just typed in — at most a few a week, and each one wanted by
+     the person waiting for their sign-in details. */
+  "tenant-welcome-send.mjs",
 ];
 
 describe("the pause on automated email", () => {

@@ -29,9 +29,9 @@ describe("the functions directory", () => {
     expect(existsSync(FUNCTIONS_DIR)).toBe(true);
   });
 
-  it("finds all forty-six handlers", () => {
+  it("finds all forty-nine handlers", () => {
     const names = functionNames();
-    expect(names).toHaveLength(46);
+    expect(names).toHaveLength(49);
     /* The website link: the address the website posts events to, the one it
        asks for a customer's portal link, and the two the timer drives. */
     expect(names).toContain("webhook-receive");
@@ -170,9 +170,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(46);
+    expect(names).toHaveLength(49);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(46 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(49 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */

@@ -4,6 +4,7 @@ import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
+import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel } from "./Customer360Panel";
 import { CustomerWhatsApp } from "../whatsapp/CustomerWhatsApp";
 import type { CustomerProfile } from "../../domain/customers/profile";
@@ -505,6 +506,37 @@ export function CustomerSheet({
           saved={!isNew}
           currentUserId={currentUser?.id ?? ""}
           portalHost={String(settings["portalHost"] ?? "")}
+        />
+
+        {/* Microsoft tenants: asking the customer for what Microsoft needs,
+            and recording the tenant that comes back. Below the portal links
+            because it issues one of the same kind — and because this is the
+            part of the record that can hold somebody else's credential, so
+            it does not want to sit among the fields people type past. */}
+        <TenantPanel
+          customerId={customer.id}
+          customerName={String(f.company ?? "")}
+          saved={!isNew}
+          currentUserId={currentUser?.id ?? ""}
+          portalHost={String(settings["portalHost"] ?? "")}
+          onApply={(answers) => setF((cur) => ({
+            ...cur,
+            /* Only what maps onto a customer field, and only where the
+               customer actually answered. Their reply is theirs; it does
+               not get to blank out what is already on the record. */
+            company: answers.companyName || cur.company,
+            contact: [answers.firstName, answers.lastName].filter(Boolean).join(" ") || cur.contact,
+            email: answers.businessEmail || cur.email,
+            website: answers.companyWebsite || cur.website,
+            gstin: answers.gstin || cur.gstin,
+            address: answers.address1 || cur.address,
+            city: answers.city || cur.city,
+            state: answers.state || cur.state,
+            country: answers.country || cur.country,
+            pincode: answers.pincode || cur.pincode,
+            phone: answers.contactPhone || cur.phone,
+            altPhone: answers.mobilePhone || cur.altPhone,
+          }))}
         />
 
         {/* Signed POs, credit applications, GST certificates — the paperwork
