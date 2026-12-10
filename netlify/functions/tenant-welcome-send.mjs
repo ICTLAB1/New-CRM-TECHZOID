@@ -3,7 +3,7 @@ import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { emailList, str } from "../lib/validate.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { open } from "../lib/tenantSecret.mjs";
-import { welcomeHtml, welcomeText, welcomeWording } from "../lib/tenantWelcome.mjs";
+import { licenceLines, welcomeHtml, welcomeText, welcomeWording } from "../lib/tenantWelcome.mjs";
 
 /**
  * "Your Microsoft 365 tenant is ready", to the customer.
@@ -29,6 +29,47 @@ import { welcomeHtml, welcomeText, welcomeWording } from "../lib/tenantWelcome.m
  * reason 'welcome', the same as pressing reveal. A password that left
  * the building should leave a mark saying when.
  */
+
+/**
+ * What was ordered, off the document the tenant was recorded against.
+ *
+ * SCOPED TO THE CUSTOMER, which is the whole of the care needed here.
+ * `order_ref` is free text somebody typed into a box, so it is a value
+ * from a request in everything but name; matching on the number alone
+ * would let a reference typed against one customer pull another's
+ * quotation and print its lines in an email to the wrong company. The
+ * customer comes from the tenant row, never from the request, and both
+ * conditions are applied in the query rather than checked afterwards.
+ *
+ * Quotations first, because that is what a tenant is normally raised
+ * against. Proformas are looked at second only because "Against order"
+ * is one free-text box and a proforma number is the other thing people
+ * put in it; the lines are the same shape either way.
+ *
+ * Finding nothing is not an error. The reference may be a PO number from
+ * the customer's own system, or a note to self — the mail simply leaves
+ * the block out rather than guessing.
+ */
+async function orderedLines(admin, customerId, ref) {
+  if (!ref) return [];
+  for (const table of ["quotes", "proformas"]) {
+    const { data, error } = await admin
+      .from(table)
+      .select("data")
+      .eq("customer_id", customerId)
+      .eq("data->>number", ref)
+      .limit(1);
+    if (error) {
+      /* A lookup that failed must not fail the send: the licence list is
+         a courtesy and the sign-in details are the point of the mail. */
+      console.warn(`tenant-welcome-send: could not read ${table}:`, error.message);
+      continue;
+    }
+    const lines = licenceLines(data?.[0]?.data?.items);
+    if (lines.length) return lines;
+  }
+  return [];
+}
 
 async function mayManage(admin, userId, role, customerId) {
   if (role === "Admin" || role === "Manager") return true;
@@ -120,9 +161,11 @@ export async function handler(event) {
         orderRef: row.order_ref,
       },
       password: password || "(sent to you separately)",
+      /* A list sent by the caller wins — that is the override. With none,
+         the lines come off the document named in "Against order". */
       licences: Array.isArray(body.licences)
         ? body.licences.map((l) => str(l, 200)).filter(Boolean).slice(0, 20)
-        : [],
+        : await orderedLines(admin, row.customer_id, row.order_ref),
     });
 
     const subject = str(body.subject, 300) || wording.subject;

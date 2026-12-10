@@ -46,9 +46,44 @@ export function greetingName(contact) {
  * The words, apart from the HTML, so they can be tested as words and so
  * the plain-text alternative says the same thing as the picture of it.
  */
+/**
+ * The lines of a quotation, as a customer would want to read them back.
+ *
+ * NOT THE MONEY. This block is in a welcome email to confirm WHAT was
+ * ordered, next to the tenant it now sits on — the prices were agreed on
+ * the quotation and repeating them here only invites a second argument
+ * about them in a message that is meant to be good news.
+ *
+ * The quantity is the part that matters: "Business Standard" tells
+ * somebody nothing about whether they got the twenty-five seats they
+ * asked for. The unit is printed only when it is not the ordinary one,
+ * because "× 25 Nos" reads worse than "× 25" and says no more.
+ */
+export function licenceLines(items, max = 20) {
+  return (Array.isArray(items) ? items : [])
+    .map((item) => {
+      const desc = clean(item?.desc);
+      if (!desc) return "";
+      const qty = Number(item?.qty);
+      if (!Number.isFinite(qty) || qty <= 0) return desc;
+      const unit = clean(item?.unit);
+      return unit && unit.toLowerCase() !== "nos"
+        ? `${desc} × ${qty} ${unit}`
+        : `${desc} × ${qty}`;
+    })
+    .filter(Boolean)
+    .slice(0, max);
+}
+
 export function welcomeWording({ contactName, companyName, tenant, password, licences = [] }) {
+  /* HEADED BY THE ORDER, not by the tenant. These lines come off the
+     quotation, and a quotation can carry things that are not licences —
+     saying "what is on the tenant" over a line for a laptop would be
+     plainly wrong, and the customer is the one person certain to notice. */
+  const ref = clean(tenant.orderRef);
   const ordered = licences.length
-    ? `\n\nWhat is on the tenant:\n${licences.map((l) => `  - ${l}`).join("\n")}`
+    ? `\n\nWhat was on your order${ref ? ` (${ref})` : ""}:\n`
+      + `${licences.map((l) => `  - ${l}`).join("\n")}`
     : "";
 
   const greeting = `Dear ${greetingName(contactName)},`;
