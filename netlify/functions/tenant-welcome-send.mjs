@@ -169,9 +169,26 @@ export async function handler(event) {
     });
 
     const subject = str(body.subject, 300) || wording.subject;
-    const senderName = str(who.profile?.name, 120);
-    const html = welcomeHtml({ wording, settings, senderName });
-    const text = welcomeText(wording, settings.company);
+    /* WHO TO RING. Their own mobile from their profile, the company's main
+       number only if they have none — the same rule the quotation email
+       and the profile mailshot use, in domain/outreach/profileMail.js.
+       A customer who has just been handed an administrator password and
+       asked to change it is the likeliest of all to want to ring
+       somebody. */
+    const sender = {
+      name: str(who.profile?.name, 120),
+      designation: str(who.profile?.designation, 120),
+      phone: str(who.profile?.phone, 60) || str(settings.company?.phone, 60),
+      email: str(who.profile?.email, 160) || str(who.user?.email, 160),
+    };
+    const html = welcomeHtml({
+      wording, settings,
+      senderName: sender.name,
+      senderDesignation: sender.designation,
+      senderPhone: sender.phone,
+      senderEmail: sender.email,
+    });
+    const text = welcomeText(wording, settings.company, sender);
 
     if (preview) {
       return json(event, 200, {

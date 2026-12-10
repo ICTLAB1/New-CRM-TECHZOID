@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { licenceLines, welcomeWording } from "./tenantWelcome.mjs";
+import { licenceLines, welcomeHtml, welcomeText, welcomeWording } from "./tenantWelcome.mjs";
 
 /**
  * The "what was on your order" block, built from the quotation's lines.
@@ -129,5 +129,56 @@ describe("how the order is looked up", () => {
   it("carries on when the lookup fails", () => {
     expect(fn).toContain("console.warn");
     expect(fn).toContain("continue;");
+  });
+});
+
+describe("how to reach whoever sent it", () => {
+  const wording = welcomeWording({
+    contactName: "Rajesh", companyName: "Acme", tenant: TENANT, password: "Tz!7mQp4rLv2",
+  });
+  const settings = { company: { name: "TechZoid Technologies Private Limited" } };
+  const sender = {
+    name: "Abhinav Jain", designation: "Managing Director",
+    phone: "+91 97114 92098", email: "abhinav@example.com",
+  };
+
+  const html = () => welcomeHtml({
+    wording, settings,
+    senderName: sender.name, senderDesignation: sender.designation,
+    senderPhone: sender.phone, senderEmail: sender.email,
+  });
+
+  /* A customer who has just been handed an administrator password and
+     asked to change it is the likeliest of all to want to ring somebody. */
+  it("prints the mobile, as something a phone can dial", () => {
+    expect(html()).toContain("+91 97114 92098");
+    expect(html()).toContain('href="tel:+919711492098"');
+  });
+
+  it("prints the name, the title and the email with it", () => {
+    const out = html();
+    expect(out).toContain("Abhinav Jain");
+    expect(out).toContain("Managing Director");
+    expect(out).toContain('href="mailto:abhinav@example.com"');
+  });
+
+  it("says the same thing in the plain-text alternative", () => {
+    const text = welcomeText(wording, settings.company, sender);
+    expect(text).toContain("Kind regards,");
+    expect(text).toContain("Abhinav Jain");
+    expect(text).toContain("+91 97114 92098");
+    expect(text).toContain("abhinav@example.com");
+  });
+
+  /* Left out rather than filled with something misleading. */
+  it("leaves the contact line out when there is nothing to put in it", () => {
+    const bare = welcomeHtml({ wording, settings, senderName: "Abhinav Jain" });
+    expect(bare).toContain("Abhinav Jain");
+    expect(bare).not.toContain("href=\"tel:");
+    expect(bare).not.toContain("Managing Director");
+  });
+
+  it("still signs off when nobody is named", () => {
+    expect(welcomeHtml({ wording, settings })).toContain("Kind regards,");
   });
 });

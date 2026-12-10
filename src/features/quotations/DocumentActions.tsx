@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { mySendingAccounts, type SendingAccount } from "../../data/outreach";
 import { Button } from "../../components/primitives";
+import { senderNumber } from "../../domain/outreach/profileMail";
 import { useToast } from "../../components/Toast";
 import { Confirm, Modal } from "../../components/Modal";
 import { Field, Input, Select, Textarea } from "../../components/primitives";
@@ -59,7 +60,7 @@ export interface DocumentActionsProps {
   settings: Record<string, unknown>;
   images?: DocImages;
   /** Whose name, role and address the email carries. */
-  currentUser?: { id: string; name: string; email?: string; designation?: string };
+  currentUser?: { id: string; name: string; email?: string; designation?: string; phone?: string };
   /** The customer this document is for, where there is one. Read only for
    *  whether they have agreed to be messaged on WhatsApp. */
   customer?: Customer | null;
@@ -225,7 +226,14 @@ export function DocumentActions({
        email is worse than no job title. */
     designation: currentUser?.designation || "",
     email: currentUser?.email || "",
-    phone: String(company["phone"] ?? ""),
+    /* THEIR OWN MOBILE, not the switchboard.
+       This was `company["phone"]` outright, so the company's main number
+       printed under every individual's name as though it were theirs —
+       a customer ringing "Abhinav's number" got reception. Their own
+       number first, the company's only as a fallback, which is the rule
+       the profile mailshot already uses: see domain/outreach/profileMail.
+       Blank where neither exists, rather than a number that misleads. */
+    phone: senderNumber(currentUser?.phone, company["phone"]).number,
   };
 
   /* A purchase order is addressed to the supplier, and its counterparty

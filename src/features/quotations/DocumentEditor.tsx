@@ -83,7 +83,7 @@ export interface DocumentEditorProps {
    *  salesperson's write to it is refused by the database anyway. */
   onCreateBankAccount?: (account: BankAccount) => void;
   /** Whose name and address a sent quotation carries. */
-  currentUser: { id: string; name: string; email?: string; role?: string };
+  currentUser: { id: string; name: string; email?: string; designation?: string; phone?: string; role?: string };
   /** Which business this document belongs to, for the price book. Falls
    *  back to the company remembered in this browser; the price book is
    *  per-company, so searching the wrong one would offer the wrong floors. */

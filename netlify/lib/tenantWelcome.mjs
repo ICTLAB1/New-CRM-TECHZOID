@@ -121,8 +121,14 @@ export function welcomeWording({ contactName, companyName, tenant, password, lic
 }
 
 /** The plain-text alternative. Says the same thing, in the same order. */
-export function welcomeText(wording, company) {
+export function welcomeText(wording, company, sender = {}) {
   const rows = wording.rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  const signOff = [
+    clean(sender.name),
+    clean(sender.designation),
+    [clean(sender.phone), clean(sender.email)].filter(Boolean).join("  ·  "),
+    clean(company?.name),
+  ].filter(Boolean).join("\n");
   return [
     wording.body,
     "",
@@ -131,11 +137,38 @@ export function welcomeText(wording, company) {
     "",
     `Admin centre: ${MS_ADMIN_URL}`,
     "",
-    clean(company?.name) ? `— ${clean(company.name)}` : "",
+    "Kind regards,",
+    signOff,
   ].join("\n").trim();
 }
 
-export function welcomeHtml({ wording, settings, senderName }) {
+/**
+ * How to reach the person who sent it.
+ *
+ * THE MOBILE FIRST, AND AS A tel: LINK. A customer reading this on a
+ * phone has just been handed an administrator password and asked to
+ * change it; the likeliest next thing they want is to ring somebody, and
+ * a number they have to copy out of an email by hand is a number they do
+ * not ring. Left out entirely when there is none rather than filled with
+ * the switchboard — a main line printed under one person's name is read
+ * as that person's number, and it is not.
+ */
+function signOffContact(phone, email) {
+  const parts = [];
+  const number = clean(phone);
+  if (number) {
+    parts.push(`<a href="tel:${escapeHtml(number.replace(/[^0-9+]/g, ""))}" style="color:${MUTED};text-decoration:none">${escapeHtml(number)}</a>`);
+  }
+  const address = clean(email);
+  if (address) {
+    parts.push(`<a href="mailto:${escapeHtml(address)}" style="color:${MUTED};text-decoration:none">${escapeHtml(address)}</a>`);
+  }
+  return parts.length
+    ? `<div style="font-size:13px;color:${MUTED};margin-top:5px">${parts.join(" &nbsp;·&nbsp; ")}</div>`
+    : "";
+}
+
+export function welcomeHtml({ wording, settings, senderName, senderDesignation, senderPhone, senderEmail }) {
   const lh = letterheadCompany(settings, publicOrigin());
   const brand = settings?.company ?? {};
 
@@ -191,7 +224,10 @@ ${letterheadHtml(lh)}
 </td></tr>
 
 <tr><td style="padding:22px 28px 0">
-  <p style="margin:0;font-size:15px;line-height:1.65">${escapeHtml(clean(senderName) ? `Kind regards,\n${senderName}` : "Kind regards,").replace(/\n/g, "<br>")}</p>
+  <p style="margin:0 0 6px;font-size:15px;line-height:1.65">Kind regards,</p>
+  ${clean(senderName) ? `<div style="font-size:15px;font-weight:700;color:${BRAND_NAVY}">${escapeHtml(clean(senderName))}</div>` : ""}
+  ${clean(senderDesignation) ? `<div style="font-size:13px;color:${MUTED};margin-top:1px">${escapeHtml(clean(senderDesignation))}</div>` : ""}
+  ${signOffContact(senderPhone, senderEmail)}
 </td></tr>
 
 <tr><td style="padding:22px 28px 0">${partnerStripHtml(lh)}</td></tr>

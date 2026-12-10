@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { Button, Field, Input, Textarea } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
+import { senderNumber } from "../../domain/outreach/profileMail";
 import { whatsappLink } from "../../domain/integrations/phone";
 import { isLeadCode, leadLink } from "../../domain/leads/link";
 import { myLeadCode } from "../../data/leadCode";
@@ -34,7 +35,7 @@ export function ShareLinkDialog({
   open, user, api, settings, onClose,
 }: {
   open: boolean;
-  user: { id: string; name: string; email?: string; designation?: string };
+  user: { id: string; name: string; email?: string; designation?: string; phone?: string };
   api?: IntegrationsApi;
   settings?: Record<string, unknown>;
   onClose: () => void;
@@ -161,7 +162,7 @@ function SendLinkDialog({
 }: {
   open: boolean;
   api?: IntegrationsApi;
-  user: { id: string; name: string; email?: string; designation?: string };
+  user: { id: string; name: string; email?: string; designation?: string; phone?: string };
   settings: Record<string, unknown>;
   link: string;
   /** Back to the link, with nothing sent. */
@@ -182,6 +183,9 @@ function SendLinkDialog({
   const sender: EmailSender = {
     name: user.name,
     email: user.email ?? "",
+    /* It had no number at all, so this mail went out with an email
+       address and nothing to ring. Same rule as everywhere else. */
+    phone: senderNumber(user.phone, (settings ?? {})["phone"]).number,
   };
 
   const company: EmailCompany = emailCompanyFrom(settings);
