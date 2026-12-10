@@ -183,6 +183,28 @@ describe("a picker you can search", () => {
     expect(screen.getByText(/160 more — keep typing/i)).toBeTruthy();
   });
 
+  /* REPORTED, on the live site before the Modal fix: "everywhere losing
+     focus while typing". The search box lost the cursor after each
+     letter, which makes a search box useless — you can only ever type one
+     character. The cause was in Modal, not here (its focus effect had
+     onClose in its dependency list, and this component passes an inline
+     arrow like every other caller), so this test is here to prove the
+     shared fix reaches this dialog too. */
+  it("keeps the cursor in the search box, letter after letter", () => {
+    render(<Harness />);
+    open();
+    const search = box();
+    search.focus();
+    let typed = "";
+    for (const ch of "sapphire") {
+      typed += ch;
+      fireEvent.change(document.activeElement as HTMLElement, { target: { value: typed } });
+      expect(document.activeElement, `after "${typed}"`).toBe(search);
+    }
+    expect((search as HTMLInputElement).value).toBe("sapphire");
+    expect(rowNames()).toEqual([expect.stringContaining("Sapphire")]);
+  });
+
   it("marks the chosen row for a screen reader", () => {
     render(<Harness />);
     open();
