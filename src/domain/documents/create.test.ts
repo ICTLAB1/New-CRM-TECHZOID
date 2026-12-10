@@ -611,3 +611,53 @@ describe("a document follows the customer record", () => {
     });
   });
 });
+
+describe("the party snapshot survives a round trip through the database", () => {
+  const withDelivery = (o: Partial<Customer> = {}): Customer => domestic({
+    shipSame: false, shipAddress: "Plot 44", shipCity: "Bhiwadi",
+    shipState: "Rajasthan", shipPincode: "301019", ...o,
+  });
+
+  /* `partySource` is stored in a jsonb column, and POSTGRES DOES NOT KEEP
+     THE KEY ORDER — it sorts them. So the snapshot that comes back is the
+     same set of answers in a different order, and anything comparing the
+     two by their serialised form says "different" every single time.
+
+     That is not a loop, because the effect that calls this only re-runs
+     when the customer record changes identity. It is a document rewritten
+     on every pass for no reason, which is the kind of churn that later
+     turns into a loop when somebody adds a dependency. */
+  const reorderedLikeJsonb = (
+    snapshot: Record<string, string | boolean>,
+  ): Record<string, string | boolean> =>
+    Object.fromEntries(
+      Object.entries(snapshot).sort(([a], [b]) => a.length - b.length || a.localeCompare(b)),
+    );
+
+  it("does not rewrite the document when only the key order differs", () => {
+    const base = applyCustomer(
+      newQuotation({ settings: SETTINGS, user: USER, today: TODAY }),
+      withDelivery(), SETTINGS,
+    );
+    const asStored = {
+      ...base,
+      status: "Draft",
+      partySource: reorderedLikeJsonb(base.partySource ?? {}),
+    };
+    /* Same customer, same answers — nothing to do. */
+    expect(refreshCustomer(asStored, withDelivery(), SETTINGS)).toBe(asStored);
+  });
+
+  it("still notices a real change through a reordered snapshot", () => {
+    const base = applyCustomer(
+      newQuotation({ settings: SETTINGS, user: USER, today: TODAY }),
+      domestic({ gstin: "" }), SETTINGS,
+    );
+    const asStored = {
+      ...base,
+      status: "Draft",
+      partySource: reorderedLikeJsonb(base.partySource ?? {}),
+    };
+    expect(refreshCustomer(asStored, domestic(), SETTINGS).billGstin).toBe("07AAPFU0939F1ZX");
+  });
+});

@@ -126,6 +126,59 @@ begin
   raise notice 'ok: a signed-in browser cannot select or write admin_secret';
 end $$;
 
+/* ── AND THE PANEL MUST STILL BE ABLE TO EDIT ONE ────────────────────
+   The revoke above took the table-level UPDATE away and granted columns
+   back by name. Get that list wrong and the Edit button fails with
+   "permission denied" — which is exactly what it did, because the panel
+   sends the whole record and the grant did not include the two columns
+   that never change. Those two are now left out of the update instead of
+   being granted, so this proves both halves: the edit works, and the row
+   still cannot be moved to another customer or another tenant. */
+
+do $$
+begin
+  set local role authenticated;
+  update public.customer_tenants
+     set tenant_domain = 'renamed.onmicrosoft.com',
+         admin_user    = 'admin@renamed.onmicrosoft.com',
+         order_ref     = 'TZ/QT/2026-27/0248',
+         notes         = 'spoke to their IT'
+   where customer_id = 'c-tenant';
+  reset role;
+  raise notice 'ok: the panel can edit a tenant it recorded';
+exception when insufficient_privilege then
+  reset role;
+  raise exception 'the Edit button cannot save: %', sqlerrm;
+end $$;
+
+do $$
+begin
+  set local role authenticated;
+  begin
+    update public.customer_tenants set customer_id = 'c-other' where customer_id = 'c-tenant';
+    reset role;
+    raise exception 'a tenant was moved to a different customer';
+  exception when insufficient_privilege then
+    reset role;
+    raise notice 'ok: a tenant cannot be moved to a different customer';
+  end;
+end $$;
+
+do $$
+begin
+  set local role authenticated;
+  begin
+    update public.customer_tenants
+       set tenant_id = '00000000-0000-0000-0000-000000000000'
+     where customer_id = 'c-tenant';
+    reset role;
+    raise exception 'a recorded tenant ID was overwritten';
+  exception when insufficient_privilege then
+    reset role;
+    raise notice 'ok: the tenant ID itself cannot be rewritten';
+  end;
+end $$;
+
 /* The rest of the row must still be readable, or the panel cannot show a
    tenant at all — this is the half that proves the revoke above was
    narrow rather than total. */

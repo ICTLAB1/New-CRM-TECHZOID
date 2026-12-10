@@ -56,6 +56,43 @@ const openDialog = async () => {
   return screen.findByLabelText(/directory \(tenant\) id/i);
 };
 
+/* A password typed against one tenant must not still be sitting in the
+   box when a DIFFERENT tenant's dialog is opened. The dialog stays
+   mounted between openings — which is what lets the focus fix work — so
+   its own state survives unless something clears it, and the one piece of
+   state it holds is a credential. */
+describe("the password box in the tenant dialog", () => {
+  const TWO = [
+    { id: "t1", customerId: "c1", tenantId: "11111111-1111-1111-1111-111111111111",
+      tenantDomain: "alpha.onmicrosoft.com", adminUser: "admin@alpha.onmicrosoft.com",
+      hasPassword: true },
+    { id: "t2", customerId: "c1", tenantId: "22222222-2222-2222-2222-222222222222",
+      tenantDomain: "beta.onmicrosoft.com", adminUser: "admin@beta.onmicrosoft.com",
+      hasPassword: false },
+  ];
+
+  it("does not carry one tenant's password into another's dialog", async () => {
+    const { listTenants } = await import("../../data/tenants");
+    (listTenants as unknown as { mockResolvedValue: (v: unknown) => void })
+      .mockResolvedValue(TWO);
+
+    mount();
+    const editButtons = await screen.findAllByRole("button", { name: /^edit$/i });
+    expect(editButtons).toHaveLength(2);
+
+    fireEvent.click(editButtons[0]!);
+    const box = await screen.findByPlaceholderText(/type it to store or replace it/i);
+    fireEvent.change(box, { target: { value: "AlphaSecret-1" } });
+    expect((box as HTMLInputElement).value).toBe("AlphaSecret-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /close|✕/i }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^edit$/i }))[1]!);
+
+    const second = await screen.findByPlaceholderText(/type it to store or replace it/i);
+    expect((second as HTMLInputElement).value).toBe("");
+  });
+});
+
 describe("typing into the tenant dialog", () => {
   it("keeps the cursor in the box across many keystrokes", async () => {
     mount();

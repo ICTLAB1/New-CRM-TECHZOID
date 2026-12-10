@@ -186,7 +186,13 @@ describe("the onboarding form", () => {
     render(<TenantOnboarding />);
     expect(await screen.findByText(/already filled this in/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /fill it in again/i }));
-    expect(screen.getByText(/a few details for your microsoft 365 tenant/i)).toBeTruthy();
+    /* Back to the question that decides the rest of the form, not straight
+       into one of the two answers. A customer correcting a mistake may be
+       correcting THAT one — and being forced down the "create a new
+       tenant" path is how they end up with a second tenant. */
+    expect(screen.getByText(/does your company already use Microsoft 365/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /we already have one/i }));
+    expect(screen.getByLabelText(/domain you sign in with/i)).toBeTruthy();
   });
 
   it("never asks a stranger to sign in", async () => {

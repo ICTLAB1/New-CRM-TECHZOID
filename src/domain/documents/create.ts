@@ -531,7 +531,16 @@ export function refreshCustomer<T extends SalesDocument>(
     }
   }
 
-  const snapshotStale = JSON.stringify(was ?? null) !== JSON.stringify(want);
+  /* FIELD BY FIELD, NOT AS A STRING. `partySource` is stored in a jsonb
+     column and Postgres does not keep the key order — it sorts them — so
+     the snapshot that comes back holds the same answers written in a
+     different order, and comparing the serialised forms said "different"
+     every single time. The effect that calls this only re-runs when the
+     customer record changes identity, so it was not a loop; it was the
+     document being rewritten on every pass for no reason, which is the
+     kind of churn that becomes a loop the day somebody adds a dependency. */
+  const keys = [...PARTY_FIELDS, ...DELIVERY_FIELDS];
+  const snapshotStale = !was || keys.some((key) => was[key] !== want[key]);
   if (!Object.keys(changed).length && !snapshotStale) return doc;
   /* updatedAt is deliberately left alone: this is the app noticing a change
      somebody made on the customer, not a change to this document, and

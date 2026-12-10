@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Field, Input, Textarea } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -376,6 +376,26 @@ function TenantForm({ value, busy, onChange, onSave, onClose }: {
   const [password, setPassword] = useState("");
   const toast = useToast();
   const set = (k: keyof TenantRecord) => (v: string) => onChange({ ...value, [k]: v });
+
+  /**
+   * EMPTIED WHENEVER THE DIALOG TURNS TO A DIFFERENT RECORD.
+   *
+   * This dialog stays mounted between openings — which is what lets the
+   * cursor stay put while somebody types — so its own state survives
+   * being closed. The one piece of state it holds is a password, and it
+   * was still sitting in the box when the NEXT tenant's dialog opened:
+   * type one against alpha.onmicrosoft.com, close without storing, open
+   * beta, and press Store, and beta gets alpha's credential.
+   *
+   * Keyed on the record's id, so it also clears between two separate
+   * openings of the same record rather than only between different ones.
+   */
+  const shownFor = useRef<string | null>(null);
+  const forId = value?.id ?? null;
+  if (shownFor.current !== forId) {
+    shownFor.current = forId;
+    if (password) setPassword("");
+  }
 
   return (
     <Modal

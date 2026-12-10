@@ -67,9 +67,23 @@ export async function saveTenant(args: {
   createdBy: string;
 }): Promise<TenantRecord> {
   if (!hasBackend()) throw new Error("Recording a tenant needs the database.");
-  const row = {
-    customer_id: args.customerId,
-    tenant_id: args.tenantId.trim(),
+  /**
+   * WHAT AN EDIT MAY CHANGE, and what it may not.
+   *
+   * `customer_id` and `tenant_id` are identity: which customer this tenant
+   * belongs to, and which tenant it is. Neither is editable, and the
+   * database agrees — supabase/076 grants UPDATE on the other columns by
+   * name and leaves those two out, so sending them made the whole
+   * statement fail with "permission denied for table customer_tenants"
+   * and the Edit button did nothing at all.
+   *
+   * Sending only what may change is the fix rather than widening the
+   * grant: a tenant row quietly repointed at another customer is a
+   * customer's Microsoft credentials appearing under somebody else's
+   * name, and the narrow grant is what stops it. To record a tenant
+   * against a different customer, record it against that customer.
+   */
+  const editable = {
     tenant_domain: args.tenantDomain.trim(),
     admin_user: args.adminUser.trim(),
     order_ref: (args.orderRef ?? "").trim(),
@@ -78,9 +92,14 @@ export async function saveTenant(args: {
 
   const db = getDb();
   const { data, error } = args.id
-    ? await db.from("customer_tenants").update(row).eq("id", args.id).select(TENANT_COLUMNS).single()
-    : await db.from("customer_tenants").insert({ ...row, created_by: args.createdBy })
-      .select(TENANT_COLUMNS).single();
+    ? await db.from("customer_tenants").update(editable).eq("id", args.id)
+      .select(TENANT_COLUMNS).single()
+    : await db.from("customer_tenants").insert({
+      ...editable,
+      customer_id: args.customerId,
+      tenant_id: args.tenantId.trim(),
+      created_by: args.createdBy,
+    }).select(TENANT_COLUMNS).single();
 
   if (error) throw new Error(error.message);
   return tenantFromRow(data as Record<string, unknown>);

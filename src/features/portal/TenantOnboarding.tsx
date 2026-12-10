@@ -56,6 +56,8 @@ export function TenantOnboarding() {
   const [state, setState] = useState<"loading" | "ready" | "bad" | "sent">("loading");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [hasTenant, setHasTenant] = useState<boolean | null>(null);
+  /** They answered before and have asked to go through it again. */
+  const [again, setAgain] = useState(false);
   const [answers, setAnswers] = useState<OnboardingAnswers>({});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -122,7 +124,7 @@ export function TenantOnboarding() {
     );
   }
 
-  if (loaded?.answeredAt && hasTenant === null) {
+  if (loaded?.answeredAt && !again && hasTenant === null) {
     return (
       <Shell company={loaded?.company}>
         <h1>You have already filled this in</h1>
@@ -137,7 +139,12 @@ export function TenantOnboarding() {
           If something has changed, or you spotted a mistake, you can fill it in
           again and we will use the later one.
         </p>
-        <Button tone="default" onClick={() => setHasTenant(false)}>Fill it in again</Button>
+        {/* BACK TO THE QUESTION, not into one of its two answers. Somebody
+            correcting a mistake may be correcting THAT one — and forcing
+            them down the "create a new tenant" path is how a company that
+            already has Microsoft 365 ends up with a second tenant and
+            their licences on the wrong one. */}
+        <Button tone="default" onClick={() => setAgain(true)}>Fill it in again</Button>
       </Shell>
     );
   }
