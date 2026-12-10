@@ -35,7 +35,6 @@ export interface SignatureBadge {
 export interface SignatureInput {
   /** The person sending. */
   name: string;
-  designation?: string;
   email?: string;
   mobile?: string;
 
@@ -110,12 +109,6 @@ export function renderSignature(input: SignatureInput): string {
     rows.push(row(
       `<div style="font-family:${FONT};font-size:15px;font-weight:bold;color:${BRAND};` +
       `letter-spacing:.02em;padding-bottom:2px;">${escapeHtml(name.toUpperCase())}</div>`,
-    ));
-  }
-  if (input.designation) {
-    rows.push(row(
-      `<div style="font-family:${FONT};font-size:13px;color:${MUTED};padding-bottom:8px;">` +
-      `${escapeHtml(input.designation)}</div>`,
     ));
   }
 
@@ -221,7 +214,7 @@ function office(label: string, address: string): string {
 /** Build the input from the workspace settings and the person sending. */
 export function signatureFrom(
   settings: Record<string, unknown>,
-  user: { name?: string; email?: string; designation?: string; phone?: string },
+  user: { name?: string; email?: string; phone?: string },
 ): SignatureInput {
   const company = (settings["company"] ?? {}) as Record<string, unknown>;
   const uae = (settings["uaeOffice"] ?? {}) as Record<string, unknown>;
@@ -233,7 +226,6 @@ export function signatureFrom(
 
   return {
     name: user.name ?? "",
-    designation: user.designation ?? String(settings["signatoryDesignation"] ?? ""),
     email: user.email ?? String(company.email ?? ""),
     /* THEIR mobile, not the company's. Until 031 the only number either
        renderer could reach was settings.company.phone, so every salesperson's

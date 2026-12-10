@@ -125,7 +125,6 @@ export function welcomeText(wording, company, sender = {}) {
   const rows = wording.rows.map(([k, v]) => `${k}: ${v}`).join("\n");
   const signOff = [
     clean(sender.name),
-    clean(sender.designation),
     [clean(sender.phone), clean(sender.email)].filter(Boolean).join("  ·  "),
     clean(company?.name),
   ].filter(Boolean).join("\n");
@@ -153,6 +152,21 @@ export function welcomeText(wording, company, sender = {}) {
  * the switchboard — a main line printed under one person's name is read
  * as that person's number, and it is not.
  */
+/*
+ * NO JOB TITLE UNDER THE NAME HERE.
+ *
+ * It was printed for one version of this mail and taken out at the
+ * company's request. The FIELD IS GONE rather than accepted and
+ * ignored, which is the rule this codebase already states about this
+ * very field on the quotation email: a parameter that type-checks and
+ * silently does nothing is how somebody later sets it, sees no change,
+ * and goes looking for a bug that is really a decision.
+ *
+ * The quotation, proforma and invoice emails still print it, because it
+ * was asked for there — see signatureHtml in
+ * src/domain/integrations/emailTemplate.ts. The two are deliberately
+ * different and neither is a mistake.
+ */
 function signOffContact(phone, email) {
   const parts = [];
   const number = clean(phone);
@@ -168,7 +182,7 @@ function signOffContact(phone, email) {
     : "";
 }
 
-export function welcomeHtml({ wording, settings, senderName, senderDesignation, senderPhone, senderEmail }) {
+export function welcomeHtml({ wording, settings, senderName, senderPhone, senderEmail }) {
   const lh = letterheadCompany(settings, publicOrigin());
   const brand = settings?.company ?? {};
 
@@ -226,7 +240,6 @@ ${letterheadHtml(lh)}
 <tr><td style="padding:22px 28px 0">
   <p style="margin:0 0 6px;font-size:15px;line-height:1.65">Kind regards,</p>
   ${clean(senderName) ? `<div style="font-size:15px;font-weight:700;color:${BRAND_NAVY}">${escapeHtml(clean(senderName))}</div>` : ""}
-  ${clean(senderDesignation) ? `<div style="font-size:13px;color:${MUTED};margin-top:1px">${escapeHtml(clean(senderDesignation))}</div>` : ""}
   ${signOffContact(senderPhone, senderEmail)}
 </td></tr>
 

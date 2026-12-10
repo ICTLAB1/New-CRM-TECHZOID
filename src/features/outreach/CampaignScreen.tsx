@@ -194,7 +194,7 @@ export function CampaignScreen({ currentUser, settings, preselected, onDoneWithP
      A preview that says "Hello {{first_name}}" proves nothing about whether
      the data behind the campaign is any good. */
   const signatureHtml = useMemo(
-    () => renderSignature(signatureFrom(settings, { ...currentUser, designation, phone: myPhone })),
+    () => renderSignature(signatureFrom(settings, { ...currentUser, phone: myPhone })),
     [settings, currentUser, designation, myPhone],
   );
 

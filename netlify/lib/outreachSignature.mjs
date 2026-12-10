@@ -72,12 +72,6 @@ export function renderSignature(input) {
       `letter-spacing:.02em;padding-bottom:2px;">${escapeHtml(name.toUpperCase())}</div>`,
     ));
   }
-  if (input.designation) {
-    rows.push(row(
-      `<div style="font-family:${FONT};font-size:13px;color:${MUTED};padding-bottom:8px;">` +
-      `${escapeHtml(input.designation)}</div>`,
-    ));
-  }
 
   const logo = safeSrc(input.logo);
   if (logo) {
@@ -190,7 +184,6 @@ export function signatureFrom(settings, user) {
 
   return {
     name: user?.name ?? "",
-    designation: user?.designation ?? String(settings["signatoryDesignation"] ?? ""),
     email: user?.email ?? String(company.email ?? ""),
     /* THEIR mobile, not the company's. Until 031 the only number either
        renderer could reach was settings.company.phone, so every salesperson's

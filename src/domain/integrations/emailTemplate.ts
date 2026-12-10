@@ -25,28 +25,25 @@ export interface EmailSender {
   email?: string;
   phone?: string;
   /**
-   * The sender's job title, under their name.
+   * THERE IS NO JOB TITLE ON AN EMAIL FROM THIS CRM.
    *
-   * ── OFF, THEN ON AGAIN ───────────────────────────────────────────
+   * ── OFF, ON, AND OFF AGAIN ───────────────────────────────────────
    *
-   * This printed originally, was taken out at the company's request, and
-   * is back at the company's request — asked for by a quotation design
-   * that sets it under the signatory's name.
+   * It printed originally, was taken out at the company's request, came
+   * back at the company's request, and is out again at the company's
+   * request: "all crm emails must not show me as managing director."
    *
-   * While it was off the field was REMOVED rather than accepted and
-   * ignored, which is why turning it back on took an edit here instead of
-   * somebody setting a property: one that type-checks and silently does
-   * nothing is how a person later sets it, sees no change, and goes
-   * looking for a bug that is really a decision.
+   * THE FIELD IS REMOVED RATHER THAN ACCEPTED AND IGNORED, each time,
+   * for the reason this comment has carried through all three rounds: a
+   * property that type-checks and silently does nothing is how somebody
+   * later sets it, sees no change, and goes looking for a bug that is
+   * really a decision. Turning it back on is an edit here, deliberately.
    *
-   * THEIR OWN TITLE, from their profile in Team — never
-   * `settings.signatoryDesignation`, which names whoever signs quotations
-   * on behalf of the company and prints on the document itself. Using that
-   * here put the same job title under everybody's signature. Left blank
-   * rather than borrowed when a profile has none: a wrong job title on a
-   * customer email is worse than no job title.
+   * THE QUOTATION PDF IS NOT AN EMAIL and still prints
+   * settings.signatoryDesignation under the signature — that names
+   * whoever signs on behalf of the company, it is a document rather
+   * than a message from a person, and it was not what was asked about.
    */
-  designation?: string;
 }
 
 export interface EmailCompany {
@@ -394,11 +391,6 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
   if (sender.name) {
     rows.push(
       `<div style="font-size:14px;font-weight:700;color:${BRAND_NAVY};">${escapeHtml(sender.name)}</div>`,
-    );
-  }
-  if (sender.designation) {
-    rows.push(
-      `<div style="font-size:12px;color:${MUTED};margin-top:2px;">${escapeHtml(sender.designation)}</div>`,
     );
   }
   if (company.name) {
@@ -880,7 +872,7 @@ function senderBlockHtml(company: EmailCompany, sender: EmailSender): string {
     <div style="margin-top:2px;font-size:17px;font-weight:700;color:${BRAND_NAVY};">${escapeHtml(sender.name ?? "")}</div>
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:3px;"><tr>
       <td style="border-left:3px solid ${SAFFRON};padding-left:8px;font-size:12px;line-height:1.5;color:${MUTED};">
-        ${sender.designation ? `${escapeHtml(sender.designation)}<br>` : ""}${escapeHtml(company.name ?? "")}
+        ${escapeHtml(company.name ?? "")}
       </td>
     </tr></table>
     ${contacts.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
@@ -1538,7 +1530,6 @@ export function buildEmailText(content: EmailContent): string {
 
   const sig = [
     sender.name,
-    sender.designation,
     company.name,
     [sender.phone, sender.email].filter(Boolean).join("  |  "),
     company.website ? websiteLink(company.website).label : "",

@@ -138,14 +138,13 @@ describe("how to reach whoever sent it", () => {
   });
   const settings = { company: { name: "TechZoid Technologies Private Limited" } };
   const sender = {
-    name: "Abhinav Jain", designation: "Managing Director",
+    name: "Abhinav Jain",
     phone: "+91 97114 92098", email: "abhinav@example.com",
   };
 
   const html = () => welcomeHtml({
     wording, settings,
-    senderName: sender.name, senderDesignation: sender.designation,
-    senderPhone: sender.phone, senderEmail: sender.email,
+    senderName: sender.name, senderPhone: sender.phone, senderEmail: sender.email,
   });
 
   /* A customer who has just been handed an administrator password and
@@ -155,11 +154,17 @@ describe("how to reach whoever sent it", () => {
     expect(html()).toContain('href="tel:+919711492098"');
   });
 
-  it("prints the name, the title and the email with it", () => {
+  it("prints the name and the email with it", () => {
     const out = html();
     expect(out).toContain("Abhinav Jain");
-    expect(out).toContain("Managing Director");
     expect(out).toContain('href="mailto:abhinav@example.com"');
+  });
+
+  /* "All crm emails must not show me as managing director." */
+  it("carries no job title", () => {
+    expect(html()).not.toContain("Managing Director");
+    expect(welcomeText(wording, settings.company, { ...sender, designation: "Managing Director" }))
+      .not.toContain("Managing Director");
   });
 
   it("says the same thing in the plain-text alternative", () => {
@@ -175,7 +180,6 @@ describe("how to reach whoever sent it", () => {
     const bare = welcomeHtml({ wording, settings, senderName: "Abhinav Jain" });
     expect(bare).toContain("Abhinav Jain");
     expect(bare).not.toContain("href=\"tel:");
-    expect(bare).not.toContain("Managing Director");
   });
 
   it("still signs off when nobody is named", () => {

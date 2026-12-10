@@ -70,7 +70,14 @@ export const TEMPLATES: EmailTemplate[] = [
     preheader: "A question about your current licensing, from {{sender_company}}.",
     blocks: [
       { kind: "paragraph", text: "Hello, {{first_name}}" },
-      { kind: "paragraph", text: "I'm **{{sender_name}}**, _{{sender_designation}}_ at **{{sender_company}}**. We supply and manage software licensing for organisations across India and the UAE — Microsoft, Adobe, Autodesk and more." },
+      /* NO JOB TITLE IN A TEMPLATE WE SHIP. It read "I'm **{{sender_name}}**,
+         _{{sender_designation}}_ at **{{sender_company}}**", so every
+         campaign started from this template introduced the sender by their
+         title whether they wanted it or not — and "all crm emails must not
+         show me as managing director" is the whole point. The token still
+         exists for somebody who chooses to type it; this is about what the
+         CRM puts there on its own. */
+      { kind: "paragraph", text: "I'm **{{sender_name}}** at **{{sender_company}}**. We supply and manage software licensing for organisations across India and the UAE — Microsoft, Adobe, Autodesk and more." },
       { kind: "paragraph", text: "**The reason I'm writing: most of the teams we work with discover, somewhere between two renewal cycles, that they're paying for seats nobody uses, sitting on the wrong SKU, or renewing at list when a better commercial structure was available all along. It's rarely obvious from inside the business.**" },
       { kind: "paragraph", text: "_So rather than pitch you anything, I'd rather ask:_" },
       { kind: "paragraph", text: "==What does your licensing landscape look like right now — which products, roughly how many seats, and when does your next renewal fall due?==" },

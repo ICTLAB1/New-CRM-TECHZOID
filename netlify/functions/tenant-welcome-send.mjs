@@ -177,14 +177,14 @@ export async function handler(event) {
        somebody. */
     const sender = {
       name: str(who.profile?.name, 120),
-      designation: str(who.profile?.designation, 120),
+      /* No job title: taken out of this mail at the company's request.
+         See the note by signOffContact in lib/tenantWelcome.mjs. */
       phone: str(who.profile?.phone, 60) || str(settings.company?.phone, 60),
       email: str(who.profile?.email, 160) || str(who.user?.email, 160),
     };
     const html = welcomeHtml({
       wording, settings,
       senderName: sender.name,
-      senderDesignation: sender.designation,
       senderPhone: sender.phone,
       senderEmail: sender.email,
     });

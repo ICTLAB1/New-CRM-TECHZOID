@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { buildEmailHtml, buildEmailText, escapeHtml, signatureHtml , type EmailQuotation } from "./emailTemplate";
 import { CERTIFICATIONS } from "./emailIdentity";
 
@@ -208,17 +210,16 @@ describe("the signature", () => {
        profile and from nowhere else; `settings.signatoryDesignation` names
        whoever signs on behalf of the company, and borrowing it here put
        one job title under everybody's signature. */
-    expect(signatureHtml({ ...SENDER, designation: "Sales Manager" }, COMPANY))
-      .toContain("Sales Manager");
-
-    /* A sender with no title of their own gets none — not the company's
-       signatory, whose title is in settings and names a different person. */
-    const untitled = { name: "Abhinav Jain", email: SENDER.email, phone: SENDER.phone };
-    const borrowed = signatureHtml(untitled, COMPANY);
+    /* Nobody's title appears, whatever is on their profile or in
+       settings.signatoryDesignation — which names whoever signs on
+       behalf of the company and once put one job title under
+       everybody's signature. */
+    const anyone = { name: "Abhinav Jain", email: SENDER.email, phone: SENDER.phone };
+    const html = signatureHtml(anyone, COMPANY);
     for (const title of ["Managing Director", "Director", "Sales Manager"]) {
-      expect(borrowed, title).not.toContain(title);
+      expect(html, title).not.toContain(title);
     }
-    expect(buildEmailText({ ...content(), sender: untitled })).not.toContain("Managing Director");
+    expect(buildEmailText({ ...content(), sender: anyone })).not.toContain("Managing Director");
   });
 
   it("links the email and phone so they are tappable on a phone", () => {
@@ -564,49 +565,57 @@ describe("the greeting", () => {
 });
 
 describe("the sender's job title", () => {
-  /* ── OFF, THEN ON AGAIN ───────────────────────────────────────────
-     It printed, was taken out at the company's request, and is back at
-     the company's request. Tested rather than assumed because the field
-     was deleted outright while it was off, so "it does nothing" was once
-     the correct behaviour and is now a regression. */
-  const withTitle = (over = {}) => {
-    const c = withQuote();
-    return { ...c, sender: { ...c.sender, designation: "Business Development Manager" }, ...over };
-  };
+  /* ── OFF, ON, AND OFF AGAIN ───────────────────────────────────────
+     It printed, was taken out at the company's request, came back at the
+     company's request, and is out again at the company's request: "all
+     crm emails must not show me as managing director."
 
-  it("PRINTS UNDER THE NAME ON A DOCUMENT", () => {
-    const html = buildEmailHtml(withTitle());
-    expect(html).toContain("Business Development Manager");
-    expect(html.indexOf(SENDER.name)).toBeLessThan(html.indexOf("Business Development Manager"));
+     Tested rather than assumed, in both directions over the years,
+     because the field is REMOVED each time rather than ignored — so "a
+     title appears" has been the correct behaviour and is now a
+     regression, and the test has to say which way round it is today. */
+
+  const titled = () => ({ ...withQuote(), sender: { ...SENDER } });
+
+  it("IS NOT ON A DOCUMENT EMAIL", () => {
+    const html = buildEmailHtml(titled());
+    expect(html).toContain(SENDER.name);
+    for (const title of ["Managing Director", "Business Development Manager", "Account Manager"]) {
+      expect(html, title).not.toContain(title);
+    }
   });
 
-  it("prints on mail that is not a document too", () => {
-    const html = buildEmailHtml({ ...content(), sender: { ...SENDER, designation: "Account Manager" } });
-    expect(html).toContain("Account Manager");
-  });
-
-  it("IS IN THE PLAIN TEXT AS WELL", () => {
-    /* The text part is a real alternative, not a stripped copy. */
-    expect(buildEmailText(withTitle())).toContain("Business Development Manager");
-  });
-
-  it("SAYS NOTHING WHEN THE PROFILE HAS NONE", () => {
-    /* Blank rather than borrowed from settings.signatoryDesignation,
-       which names whoever signs on behalf of the company — using that
-       here put one job title under everybody's signature. */
-    const c = withQuote();
-    const html = buildEmailHtml({
-      ...c,
-      sender: { name: c.sender.name, email: c.sender.email },
-    });
+  it("is not on mail that is not a document either", () => {
+    const html = buildEmailHtml(content());
+    expect(html).toContain(SENDER.name);
     expect(html).not.toContain("Managing Director");
+  });
+
+  it("IS NOT IN THE PLAIN TEXT EITHER", () => {
+    /* The text part is a real alternative, not a stripped copy — so it
+       has to be checked on its own. */
+    const text = buildEmailText(titled());
+    expect(text).toContain(SENDER.name);
+    expect(text).not.toContain("Managing Director");
+  });
+
+  /* THE FIELD IS GONE, not accepted and ignored. A sender object that
+     still carries one must not type-check, because a property that
+     compiles and silently does nothing is how somebody later sets it,
+     sees no change, and goes looking for a bug that is really a
+     decision. This is the compile-time half, stated as a fact about the
+     source so it is visible in the suite. */
+  it("is not a field a caller can even set", () => {
+    const src = readFileSync(join(process.cwd(), "src/domain/integrations/emailTemplate.ts"), "utf8");
+    const senderType = src.slice(src.indexOf("export interface EmailSender"));
+    expect(senderType.slice(0, senderType.indexOf("}"))).not.toContain("designation");
+  });
+
+  it("leaves no hole where it used to be", () => {
+    const html = buildEmailHtml(titled());
     expect(html).not.toContain("<br>undefined");
     expect(html).not.toContain("undefined<br>");
-  });
-
-  it("escapes it, like every other thing a person typed", () => {
-    const html = buildEmailHtml(withTitle({ sender: { ...SENDER, designation: '<script>x</script>' } }));
-    expect(html).not.toContain("<script>x");
+    expect(html).not.toContain("undefined");
   });
 });
 
