@@ -64,6 +64,18 @@ export function Modal({ open, title, description, onClose, footer, side, unsaved
   submit.current = onSubmit;
   const allowed = useRef(canSubmit);
   allowed.current = canSubmit;
+  /* onClose THROUGH A REF TOO, and it is the one that was missed.
+     It was in the effect's dependency list, so the effect re-ran whenever
+     the caller passed a new arrow — which is every render, since
+     `onClose={() => setThing(null)}` is how every dialog in this app is
+     written. Re-running the effect calls panel.focus() again, and that
+     TAKES THE CURSOR OUT OF WHATEVER IS BEING TYPED INTO.
+     It only bites where the parent re-renders on each keystroke, which is
+     any dialog whose form state lives above it: the tenant dialog does,
+     and a GUID had to be typed thirty-six times with a click between each
+     letter. The same reason the three above are refs. */
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +92,7 @@ export function Modal({ open, title, description, onClose, footer, side, unsaved
       }
       if (e.key !== "Escape") return;
       if (dirty.current) setConfirming(true);
-      else onClose();
+      else close.current();
     };
     document.addEventListener("keydown", onKey);
     /* Counted, not saved-and-restored per dialog: two open at once and the
@@ -92,7 +104,7 @@ export function Modal({ open, title, description, onClose, footer, side, unsaved
       document.removeEventListener("keydown", onKey);
       unlock();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   /* A dialog reopened after being dismissed must not still be asking. */
   useEffect(() => { if (!open) setConfirming(false); }, [open]);

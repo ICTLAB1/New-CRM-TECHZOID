@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Field, Input, Select, Textarea } from "../../components/primitives";
 import { readOnboardingToken } from "../../domain/portal/token";
+import { fnPath } from "../../data/functions";
 import { STATE_NAMES } from "../../domain/geo/states";
 import { COUNTRIES } from "../../domain/geo/countries";
 import {
@@ -49,8 +50,6 @@ interface Loaded {
   company?: { name?: string; email?: string; phone?: string };
   answeredAt?: string | null;
 }
-
-const fnPath = (name: string) => `/.netlify/functions/${name}`;
 
 export function TenantOnboarding() {
   const token = readOnboardingToken(window.location);

@@ -587,7 +587,11 @@ export async function sendTestEmail(args: {
   greetUnnamed?: boolean;
   accessToken: string;
 }): Promise<{ to: string }> {
-  const res = await fetch("/.netlify/functions/outreach-test-send", {
+  /* fnPath, not the Netlify path spelled out. In production these
+     functions are served from /api on Azure, so a hardcoded
+     "/.netlify/functions/..." is a 404 — which this line was, while the
+     launch call four functions above it used fnPath correctly. */
+  const res = await fetch(fnPath("outreach-test-send"), {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${args.accessToken}` },
     body: JSON.stringify({
