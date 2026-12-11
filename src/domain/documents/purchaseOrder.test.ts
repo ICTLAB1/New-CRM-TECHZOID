@@ -117,8 +117,18 @@ describe("what a purchase order says", () => {
     expect(build(doc).title).toBe("PURCHASE ORDER");
   });
 
-  it("shows three party boxes: who we buy from, who pays, where it goes", () => {
-    expect(build(doc).parties.map((p) => p.heading)).toEqual(["SUPPLIER", "BILL TO", "SHIP TO"]);
+  it("shows one party box at the top: who we buy from", () => {
+    /* Where the money goes and where the goods go belong at the foot of the
+       page, the way a supplier's own purchase orders print them. The top of
+       the page is for the party the order is addressed to. */
+    expect(build(doc).parties.map((p) => p.heading)).toEqual(["SUPPLIER"]);
+  });
+
+  it("puts the bill and delivery addresses at the foot of the page", () => {
+    expect(build(doc).footerAddresses.map((p) => p.heading)).toEqual([
+      "Registered Bill Address",
+      "Delivery Address",
+    ]);
   });
 
   it("names the supplier in the first box", () => {
@@ -130,18 +140,18 @@ describe("what a purchase order says", () => {
   it("bills to our own company, taken from settings rather than the document", () => {
     // Read at render time on purpose: changing the company's address must
     // not leave last year's orders showing the old one.
-    const billTo = build(doc).parties[1]!;
+    const billTo = build(doc).footerAddresses[0]!;
     expect(billTo.name).toBe("TechZoid Technologies Private Limited");
     expect(billTo.rows).toContainEqual(["GSTIN", "07AAGCT9158R1Z0"]);
   });
 
-  it("ships to the drop-ship customer when one is set", () => {
-    expect(build(doc).parties[2]!.name).toBe("Acme Manufacturing India Pvt Ltd");
+  it("delivers to the drop-ship customer when one is set", () => {
+    expect(build(doc).footerAddresses[1]!.name).toBe("Acme Manufacturing India Pvt Ltd");
   });
 
-  it("ships to our own address when it is not a drop-ship", () => {
+  it("delivers to our own address when it is not a drop-ship", () => {
     const model = build({ ...doc, shipSameAsBilling: true });
-    expect(model.parties[2]!.name).toBe("TechZoid Technologies Private Limited");
+    expect(model.footerAddresses[1]!.name).toBe("TechZoid Technologies Private Limited");
   });
 
   it("labels the details for a purchase order, not a quotation", () => {

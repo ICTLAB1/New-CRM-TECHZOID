@@ -148,6 +148,9 @@ export interface DocumentModel {
 
   /** Bill To and Ship To. The design shows exactly these two, boxed. */
   parties: PartyModel[];
+  /** Printed at the foot of a purchase order: where to invoice, and where
+   *  to deliver. Empty on everything else. */
+  footerAddresses: PartyModel[];
 
   /** Customer Reference | Enquiry Reference | Payment Terms | Delivery Terms */
   references: RefCell[];
@@ -559,17 +562,15 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     rows: partyRows(p, kind),
   });
 
-  /* On a PURCHASE ORDER the company is the buyer, so the boxes are:
-     the SUPPLIER being ordered from, BILL TO (the company itself, read from
-     settings rather than stored on the order so an address change does not
-     leave old orders showing the old one), and SHIP TO — the company's own
-     address unless the goods are drop-shipped to a customer. */
-  const ourParty = {
-    name: c.name ?? "",
-    lines: headerAddressLines,
-    gstin: c.gstin, pan: c.pan, contact: s.signatoryName, phone: c.phone,
-    email: c.email, state: c.state, pos: null,
-  };
+  /* A PURCHASE ORDER'S PARTY ROW CARRIES ONE BOX: THE SUPPLIER.
+     Bill To and Ship To were up there too, which put three boxes across
+     the top of the page to say what one of them says — Bill To being
+     this company, repeating the name, address and GSTIN already printed
+     on the letterhead directly above it.
+     THEY ARE NOT GONE, THEY HAVE MOVED. A supplier still has to know
+     where to invoice and where to deliver, so both print at the foot of
+     the order as "Registered Bill Address" and "Delivery Address", which
+     is where the trade puts them. See `footerAddresses` below. */
   const vendorParty = {
     name: doc.vendorName,
     lines: addressLines(doc.vendorAddress, doc.vendorState, doc.vendorCountry || "India"),
@@ -582,15 +583,38 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
      and Ship To. v1's separate "Quoted To" column repeated the billing
      party verbatim. */
   const parties: PartyModel[] = isPurchaseOrder
-    ? [
-        toParty("SUPPLIER", vendorParty as typeof billParty, "bill"),
-        toParty("BILL TO", ourParty as typeof billParty, "bill"),
-        toParty("SHIP TO", doc.shipSameAsBilling === false ? shipParty : (ourParty as typeof billParty), "ship"),
-      ]
+    ? [toParty("SUPPLIER", vendorParty as typeof billParty, "bill")]
     : [
         toParty("BILL TO", billParty, "bill"),
         toParty("SHIP TO", shipParty, "ship"),
       ];
+
+  /* WHERE TO INVOICE AND WHERE TO DELIVER, at the foot of a purchase
+     order rather than across the top of it.
+     Both are needed: a supplier cannot raise an invoice without the
+     first or dispatch without the second, and on a drop-ship they are
+     different companies in different states. What changed is only where
+     they sit — out of the headline row, which belongs to the one party
+     the reader does not already know, and down with the terms and the
+     signature where a supplier's own eye goes for them. */
+  const footerAddresses: PartyModel[] = isPurchaseOrder
+    ? [
+        toParty("Registered Bill Address", {
+          name: c.name ?? "",
+          lines: headerAddressLines,
+          gstin: c.gstin, pan: c.pan, contact: s.signatoryName, phone: c.phone,
+          email: c.email, state: c.state, pos: null,
+        } as typeof billParty, "bill"),
+        toParty("Delivery Address", (doc.shipSameAsBilling === false
+          ? shipParty
+          : {
+            name: c.name ?? "",
+            lines: headerAddressLines,
+            gstin: c.gstin, pan: c.pan, contact: s.signatoryName, phone: c.phone,
+            email: c.email, state: c.state, pos: null,
+          }) as typeof billParty, "ship"),
+      ]
+    : [];
 
   /* ---- money ---- */
   const gstPct = t.rows.length ? Number(t.rows[0]?.gst ?? 18) : 18;
@@ -957,6 +981,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     details,
     detailsHeading,
     parties,
+    footerAddresses,
     references,
     intro: {
       salutation: !isProforma && !isPurchaseOrder && !isInvoice && isOn(SEC.salutation) ? L.salutation || "Dear Sir / Madam," : null,

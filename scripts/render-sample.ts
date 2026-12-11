@@ -18,7 +18,7 @@ const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAAB
 import { computeDocument } from "../src/domain/tax/compute";
 import { buildDocumentModel } from "../src/domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../src/domain/documents/template";
-import { forCompany } from "../src/domain/documents/terms";
+import { PURCHASE_ORDER_TERMS, forCompany } from "../src/domain/documents/terms";
 import { QUOTATION_TERMS } from "../src/domain/documents/quotationTerms";
 import { SALE_TERMS } from "../src/domain/documents/saleTerms";
 import { renderDocumentPdf } from "../src/documents/pdf/render";
@@ -57,9 +57,18 @@ const CATALOG = [
 const items = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: String(i + 1), gst: 18, ...CATALOG[i % CATALOG.length]! }));
 
-function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" = "quotation", tmpl: Record<string, unknown> = {}) {
+function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" | "purchase_order" = "quotation", tmpl: Record<string, unknown> = {}) {
   const doc = {
-    number: docType === "proforma" ? "TZ/PI/2627/0042" : "TZ/QT/2627/0001",
+    number: docType === "proforma" ? "TZ/PI/2627/0042"
+      : docType === "purchase_order" ? "TZ/PO/2627/0002"
+      : "TZ/QT/2627/0001",
+    /* A purchase order is addressed to a supplier and the party boxes read
+       from these, not from the bill-to fields. */
+    vendorName: "Redington (India) Limited",
+    vendorAddress: "SDB-1, 2nd Floor, Thiru Vi Ka Industrial Estate\nGuindy, Chennai",
+    vendorState: "Tamil Nadu", vendorCountry: "India",
+    vendorGstin: "33AAACR5074P1ZK", vendorContact: "Mr. S. Karthik",
+    vendorEmail: "orders@redington.co.in", vendorPhone: "+91 44 4224 3000",
     date: "2026-08-24", validUntil: "2026-09-23",
     referenceNo: "PO/ABC/2425/078",
     enquiryRef: "ENQ-150826-01",
@@ -90,7 +99,12 @@ function render(name: string, overrides: Record<string, unknown> = {}, docType: 
        substitutes on every real document, and without it the samples
        printed "Force Majeure: {{company}} shall not be held liable" —
        in the quotation as well as the proforma. */
-    terms: forCompany(docType === "proforma" ? SALE_TERMS : QUOTATION_TERMS, settings.company.name),
+    terms: forCompany(
+      docType === "proforma" ? SALE_TERMS
+        : docType === "purchase_order" ? PURCHASE_ORDER_TERMS
+        : QUOTATION_TERMS,
+      settings.company.name,
+    ),
     items: items(5),
     ...overrides,
   };
@@ -156,3 +170,17 @@ render("agent-long", {
   preparedByDesignation: "Senior Manager — Enterprise Software Licensing",
   preparedByEmail: "priyanshi.sharma-venkataraman@techzoidtechnologies.com",
 });
+
+/* THE PURCHASE ORDER'S PARTY BOXES. It carried three — Supplier, Bill To
+   and Ship To — of which Bill To repeated the letterhead directly above it
+   and Ship To repeated Bill To on everything but a drop-ship. One box now.
+   `drop-ship` is the case that used to differ, and is here to show that it
+   no longer does. */
+render("purchase-order", { items: items(3) }, "purchase_order");
+render("purchase-order-dropship", {
+  items: items(3),
+  shipSameAsBilling: false,
+  shipName: "Piramal Nextgen Industries Private Limited",
+  shipAddress: "Ground Floor, 47A, Atria The Millennium Mall\nDr. Annie Besant Road, Worli\nMumbai, Maharashtra - 400018",
+  shipState: "Maharashtra", shipContact: "Anil", shipPhone: "+91 98708 76325",
+}, "purchase_order");

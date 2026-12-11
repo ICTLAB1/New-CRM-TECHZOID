@@ -354,9 +354,12 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /* ──────────────── details + bill to + ship to ──────────────── */
   function drawPartiesPlain(): void {
     /* One column for the details, then one per party — two on a quotation
-       (Bill To, Ship To), three on a purchase order (Supplier, Bill To,
-       Ship To). Sized from the count rather than fixed at three, so adding
-       a box narrows the grid instead of running off the page.
+       (Bill To, Ship To) and one on a purchase order (Supplier, since Bill
+       To repeated the letterhead above it and Ship To repeated Bill To).
+       Sized from the count rather than fixed, so adding or removing a box
+       re-flows the grid instead of running off the page or leaving a hole:
+       a purchase order lands on a clean two-column row without this
+       function being told that anything changed.
 
        The details column is the widest: at four columns of equal width its
        longest value, the document number, wrapped mid-token as
@@ -1439,15 +1442,24 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         py += wrapped.length * 2.9;
       }
       py += 2;
+      /* WHERE THE COLON SITS. A share of the card, CAPPED.
+         At 37% of two cards it lands around 33mm, which is where this
+         design puts it. On a purchase order, which now carries one card
+         across the full width, the same fraction put it at 68mm — the
+         label at the left edge, the value a third of the page away, and
+         a run of colons down the middle of nothing. The cap is above
+         anything the two-card layout produces, so the quotation is
+         untouched and only the lone card is pulled back in. */
+      const labelW = Math.min(colW * 0.37, 34);
       for (const [k, v] of party.rows) {
         if (!v) continue;
         pdf.setFont("helvetica", "normal").setFontSize(6.7).setTextColor(...MUTED);
         pdf.text(String(k), x + 5, py);
-        pdf.text(":", x + colW * 0.37, py);
+        pdf.text(":", x + labelW, py);
         pdf.setFont("helvetica", "bold").setFontSize(6.7).setTextColor(...INK);
         const val = String(v);
-        pdf.setFontSize(fitFont(val, colW - colW * 0.37 - 7, 6.7, "line", 5));
-        pdf.text(val, x + colW * 0.37 + 3, py);
+        pdf.setFontSize(fitFont(val, colW - labelW - 7, 6.7, "line", 5));
+        pdf.text(val, x + labelW + 3, py);
         py += 3.7;
       }
     });
@@ -1705,6 +1717,78 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     y = top + h + 4;
   }
 
+  /**
+   * WHERE TO INVOICE AND WHERE TO DELIVER, at the foot of a purchase
+   * order.
+   *
+   * Two plain bordered blocks side by side, the way the trade prints
+   * them — a heading, the address, then the registration a supplier
+   * actually needs off it. Not the tinted cards used at the top: those
+   * announce the parties to a document, and these are reference matter
+   * a supplier's accounts department comes looking for after they have
+   * read the order.
+   *
+   * Drawn before the terms and the signature, so they sit with the rest
+   * of the closing matter rather than stranded under the item table.
+   */
+  function drawFooterAddresses(): void {
+    if (!m.footerAddresses.length) return;
+
+    const gap = 5;
+    const n = m.footerAddresses.length;
+    const colW = (CW - gap * (n - 1)) / n;
+
+    const measure = (party: typeof m.footerAddresses[number]): number => {
+      let h = 10;
+      pdf.setFont("helvetica", "bold").setFontSize(7.6);
+      h += (pdf.splitTextToSize(party.name, colW - 8) as string[]).length * 3.4;
+      pdf.setFont("helvetica", "normal").setFontSize(6.8);
+      for (const line of party.lines) {
+        h += (pdf.splitTextToSize(line, colW - 8) as string[]).length * 2.9;
+      }
+      return h + party.rows.filter(([, v]) => v).length * 3.4 + 3;
+    };
+    const boxH = Math.max(...m.footerAddresses.map(measure), 26);
+    need(boxH + 6);
+    const top = y;
+
+    m.footerAddresses.forEach((party, i) => {
+      const x = M + i * (colW + gap);
+      pdf.setDrawColor(...BORDER).setLineWidth(0.25);
+      pdf.rect(x, top, colW, boxH, "S");
+
+      pdf.setFont("helvetica", "bold").setFontSize(7).setTextColor(...BRAND);
+      pdf.text(`${party.heading} :`, x + 3, top + 4.6);
+
+      let py = top + 9.6;
+      pdf.setFont("helvetica", "bold").setFontSize(7.6).setTextColor(...INK);
+      const nameLines = pdf.splitTextToSize(party.name, colW - 8) as string[];
+      pdf.text(nameLines, x + 3, py);
+      py += nameLines.length * 3.4;
+
+      pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+      for (const line of party.lines) {
+        const wrapped = pdf.splitTextToSize(line, colW - 8) as string[];
+        pdf.text(wrapped, x + 3, py);
+        py += wrapped.length * 2.9;
+      }
+
+      py += 1;
+      for (const [k, v] of party.rows) {
+        if (!v) continue;
+        pdf.setFont("helvetica", "normal").setFontSize(6.6).setTextColor(...MUTED);
+        pdf.text(`${k} :`, x + 3, py);
+        pdf.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(...INK);
+        const val = String(v);
+        pdf.setFontSize(fitFont(val, colW - 30, 6.6, "line", 5));
+        pdf.text(val, x + 27, py);
+        py += 3.4;
+      }
+    });
+
+    y = top + boxH + 4;
+  }
+
   /* ───────────────────────── compose ───────────────────────── */
   if (BANDED) {
     drawHeaderBanded();
@@ -1722,6 +1806,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     drawStripsOnFirstPage();
     drawHsnSummary();
     drawNoteBlocks();
+    drawFooterAddresses();
     drawBankAndSignBanded();
     /* ONLY the acceptance box — the signature and the seal went out beside
        the bank card above, and asking for them twice is what this argument

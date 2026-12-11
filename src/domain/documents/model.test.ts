@@ -262,6 +262,74 @@ describe("party grid", () => {
     expect(build().parties.map((p) => p.heading)).toEqual(["BILL TO", "SHIP TO"]);
   });
 
+  /* ── THE PURCHASE ORDER ──────────────────────────────────────────
+     The top row carried three: Supplier, Bill To and Ship To. Bill To
+     was this company, repeating the name, address and GSTIN already
+     printed on the letterhead directly above it; Ship To was that same
+     address again on everything but a drop-ship. The company asked for
+     them off the top row and down at the foot of the page instead, the
+     way a distributor's own purchase orders print them — so the top row
+     holds the one box that says something the letterhead does not, and
+     the addresses live in `footerAddresses`. */
+  it("carries one box on a purchase order, and it is the supplier", () => {
+    const m = build({
+      vendorName: "Redington (India) Limited",
+      vendorGstin: "33AAACR5074P1ZK",
+      vendorContact: "S. Karthik",
+      vendorAddress: "Guindy, Chennai",
+      vendorState: "Tamil Nadu",
+    }, "purchase_order");
+    expect(m.parties.map((p) => p.heading)).toEqual(["SUPPLIER"]);
+    expect(m.parties[0]!.name).toBe("Redington (India) Limited");
+  });
+
+  it("names neither this company nor the customer on a purchase order", () => {
+    const m = build({
+      vendorName: "Redington (India) Limited",
+      shipSameAsBilling: false,
+      shipName: "Piramal Nextgen Industries Private Limited",
+      shipAddress: "Worli, Mumbai",
+    }, "purchase_order");
+    const printed = m.parties
+      .flatMap((p) => [p.heading, p.name, ...p.lines, ...p.rows.map(([k, v]) => `${k} ${v}`)])
+      .join(" | ");
+    expect(printed).not.toMatch(/BILL TO|SHIP TO/);
+    /* The drop-ship customer is the case that used to differ, and is the
+       one worth naming: it no longer prints in the top row. */
+    expect(printed).not.toContain("Piramal");
+    /* It has not been lost, though — it is at the foot of the page. */
+    expect(m.footerAddresses[1]!.name).toBe("Piramal Nextgen Industries Private Limited");
+  });
+
+  it("puts the bill and delivery addresses at the foot of a purchase order only", () => {
+    const m = build({ vendorName: "Redington (India) Limited" }, "purchase_order");
+    expect(m.footerAddresses.map((p) => p.heading)).toEqual([
+      "Registered Bill Address",
+      "Delivery Address",
+    ]);
+    /* A quotation already shows both parties at the top; repeating them
+       under the signature would be the duplication we just took out. */
+    expect(build().footerAddresses).toEqual([]);
+    expect(build({}, "proforma").footerAddresses).toEqual([]);
+  });
+
+  /* A drop-ship and a plain order now look the same, which is the point. */
+  it("is the same single box whether or not the goods are drop-shipped", () => {
+    const base = { vendorName: "Redington (India) Limited" };
+    const plain = build({ ...base, shipSameAsBilling: true }, "purchase_order");
+    const drop = build({
+      ...base, shipSameAsBilling: false,
+      shipName: "Piramal Nextgen", shipAddress: "Worli, Mumbai",
+    }, "purchase_order");
+    expect(drop.parties.map((p) => p.heading)).toEqual(plain.parties.map((p) => p.heading));
+    expect(drop.parties).toHaveLength(1);
+  });
+
+  it("leaves the quotation's two boxes alone", () => {
+    expect(build().parties.map((p) => p.heading)).toEqual(["BILL TO", "SHIP TO"]);
+    expect(build({}, "proforma").parties.map((p) => p.heading)).toEqual(["BILL TO", "SHIP TO"]);
+  });
+
   it("keeps the bill-to box to GSTIN, contact, email and phone", () => {
     const m = build({ billContact: "Rajesh Kumar", billEmail: "rajesh@acme.in", billPhone: "+91 98100 12345" });
     expect(m.parties[0]!.rows.map(([k]) => k)).toEqual(["GSTIN", "Contact", "Email", "Phone"]);
