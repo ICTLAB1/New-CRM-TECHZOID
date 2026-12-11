@@ -11,6 +11,7 @@ import { notifyWhatsApp } from "../../data/whatsapp";
 import { approvedMessagesFor, sentMessageFor } from "../../domain/integrations/documentWhatsApp";
 import { SendForInvoicing } from "../integrations/SendForInvoicing";
 import { downloadPdf, pdfAttachment, previewPdf } from "../../documents/pdf/deliver";
+import { canIssuePurchaseOrder, type ApprovalFacts } from "../../domain/purchasing/poApproval";
 import { fmtCurrency } from "../../domain/currency/format";
 import { amountInWordsForCurrency } from "../../domain/words/amountInWords";
 import { fmtDate } from "../../domain/dates";
@@ -60,7 +61,7 @@ export interface DocumentActionsProps {
   settings: Record<string, unknown>;
   images?: DocImages;
   /** Whose name, role and address the email carries. */
-  currentUser?: { id: string; name: string; email?: string; designation?: string; phone?: string };
+  currentUser?: { id: string; name: string; email?: string; designation?: string; phone?: string; role?: string };
   /** The customer this document is for, where there is one. Read only for
    *  whether they have agreed to be messaged on WhatsApp. */
   customer?: Customer | null;
@@ -145,6 +146,24 @@ export function DocumentActions({
   const [awaitingFinal, setAwaitingFinal] = useState(false);
 
   const renderOpts = { model, rows, images };
+
+  /*
+   * MAY THIS ONE GO OUT AT ALL.
+   *
+   * A purchase order is the company promising to pay somebody, and only
+   * an Admin may authorise one — asked for in these words: "if someone
+   * is making PO on behalf of company, then it must be approved by the
+   * admin/director, then only it can proceed further."
+   *
+   * The buttons below are the courtesy. The enforcement is in the
+   * database, which grants a browser no privilege to write the approval
+   * columns at all, and in the PDF, which prints NOT APPROVED across the
+   * face of anything that has not been — so even a copy taken out of
+   * this screen by other means cannot be mistaken for an order. See
+   * domain/purchasing/poApproval.ts and supabase/077.
+   */
+  const issue = canIssuePurchaseOrder(doc as ApprovalFacts, docType);
+  const refuse = () => toast(issue.reason, "warn");
 
   /* Which approved messages this document may send, which table the server
      reads it out of, and whether the wording names a figure this screen has
@@ -442,6 +461,11 @@ export function DocumentActions({
   };
 
   const download = () => {
+    /* The PDF still renders — the Admin being asked has to read what
+       they are approving — but it is watermarked, and saving one under
+       a name that looks like an issued order is the mistake worth
+       stopping. */
+    if (!issue.ok) { refuse(); return; }
     try {
       toast("Saved " + downloadPdf(renderOpts), "good");
       /* Only on a draft. Downloading a copy of something already sent is
@@ -454,7 +478,7 @@ export function DocumentActions({
 
   return (
     <>
-      <Button tone="primary" onClick={() => setEmailOpen(true)}>
+      <Button tone="primary" onClick={() => (issue.ok ? setEmailOpen(true) : refuse())}>
         {sendingFinal ? "Send final price" : sendLabel(docType)}
       </Button>
       {/* THE NO-REGRET PRICE. One button, because that is what sending one
@@ -491,7 +515,7 @@ export function DocumentActions({
       {approvedTemplates.length ? (
         <Button tone="default" onClick={() => setApprovedOpen(true)}>Send on WhatsApp</Button>
       ) : null}
-      <Button tone="quiet" onClick={() => setWhatsAppOpen(true)}>Open in WhatsApp</Button>
+      <Button tone="quiet" onClick={() => (issue.ok ? setWhatsAppOpen(true) : refuse())}>Open in WhatsApp</Button>
       {/* "Send for invoicing" asks accounts to raise a tax invoice against a
           sale. A purchase order is a purchase — there is nothing to invoice. */}
       {docType === "purchase_order" || docType === "invoice" ? null : (

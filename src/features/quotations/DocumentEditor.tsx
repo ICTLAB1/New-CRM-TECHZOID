@@ -25,6 +25,7 @@ import { blankCustomer } from "../../domain/customers/customer";
 import { PdfPane } from "../../documents/pdf/PdfPane";
 import type { DocType } from "../../domain/documents/model";
 import { LineItemsEditor } from "./LineItemsEditor";
+import { PoApprovalBar } from "../purchasing/PoApprovalBar";
 import { useDocumentModel } from "./useDocumentModel";
 import { clearFinalOffer, markAsFinal } from "../../domain/documents/finalOffer";
 import {
@@ -893,6 +894,22 @@ export function DocumentEditor({
               the building: a PDF on someone's disk, an email a customer
               reads, a request in the accounts inbox. Nothing here saves the
               document — what is sent is what is on screen. */}
+          {/* ABOVE THE ACTIONS, not beside them. The first thing anybody
+              opening a purchase order needs to know is whether it has
+              been authorised, and the buttons under it only make sense
+              once they do. Not shown on any other kind of document:
+              nothing else here commits the company to pay anybody. */}
+          {docType === "purchase_order" && saved ? (
+            <PoApprovalBar
+              doc={doc}
+              companyId={companyId ?? null}
+              role={currentUser.role}
+              /* Merged into the copy on screen, so the buttons under it
+                 and the watermark on the PDF beside it move together. */
+              onChanged={(facts) => setDoc((d) => ({ ...d, ...facts }))}
+            />
+          ) : null}
+
           <div className="row-tight wrap" style={{ borderTop: "1px solid var(--rule)", paddingTop: 12 }}>
             <DocumentActions
               api={api}

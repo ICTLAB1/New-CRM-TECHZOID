@@ -29,3 +29,6 @@ psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/discount_floor.
 
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../076_tenant_onboarding.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/tenant_onboarding.sql"
+
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../077_po_approval.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/po_approval.sql"

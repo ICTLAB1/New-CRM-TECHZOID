@@ -34,12 +34,66 @@ export const ENTITY_EXTRA_COLS: Record<EntityTable, (it: EntityBase) => Record<s
   invoices: (it) => ({ customer_id: it.customerId || null, quote_id: it.quoteId || null }),
 };
 
+/**
+ * Columns to SELECT beyond the usual three, per table.
+ *
+ * A purchase order's approval lives in real columns rather than in the
+ * jsonb, and it has to: `authenticated` is granted no privilege on them,
+ * so a browser cannot write itself an approval — see 077. The blob is
+ * the one thing the browser does write, which is exactly why the
+ * approval is not kept there.
+ */
+export const ENTITY_READ_COLS: Partial<Record<EntityTable, readonly string[]>> = {
+  purchase_orders: [
+    "approval_state", "approved_at", "approval_ref", "approved_by_name",
+  ],
+};
+
+/** The item fields those columns become, and which `data` must never carry. */
+export const APPROVAL_FIELDS = [
+  "approvalState", "approvedAt", "approvalRef", "approvedByName",
+] as const;
+
+export function selectFor(table: EntityTable): string {
+  return ["id", "owner_id", "data", ...(ENTITY_READ_COLS[table] ?? [])].join(", ");
+}
+
 export interface EntityRow {
   id: string;
   owner_id: string;
   data: Record<string, unknown>;
+  approval_state?: string | null;
+  approved_at?: string | null;
+  approval_ref?: string | null;
+  approved_by_name?: string | null;
 }
 
 export function rowToItem<T extends EntityBase>(row: EntityRow): T {
-  return { ...row.data, id: row.id, ownerId: row.owner_id } as T;
+  const item: Record<string, unknown> = { ...row.data, id: row.id, ownerId: row.owner_id };
+  /* Only when the row actually carried them: every other table selects
+     three columns and must not grow four undefined keys, which would
+     make every record differ from the copy held in memory and rewrite
+     the whole table on the next save. */
+  if ("approval_state" in row) {
+    item.approvalState = row.approval_state ?? "draft";
+    item.approvedAt = row.approved_at ?? null;
+    item.approvalRef = row.approval_ref ?? null;
+    item.approvedByName = row.approved_by_name ?? null;
+  }
+  return item as T;
+}
+
+/**
+ * The blob to save, with the approval fields taken back out.
+ *
+ * They arrive on the item because rowToItem put them there for the
+ * screens to read. Writing them back into `data` would leave a second,
+ * browser-writable copy of "this was approved" sitting beside the real
+ * one — which is the whole thing 077 exists to prevent. The columns are
+ * not in the UPDATE grant either, so this is belt as well as braces.
+ */
+export function dataToSave(item: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...item };
+  for (const field of APPROVAL_FIELDS) delete out[field];
+  return out;
 }

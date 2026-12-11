@@ -108,7 +108,7 @@ export const NAV: NavSection[] = [
          half of the same rule: the price book sets the floor and this is
          where going below it is decided. The badge is live — a request
          waiting is somebody's quotation that cannot be sent. */
-      { id: "discount-approvals", label: "Discount approvals" },
+      { id: "discount-approvals", label: "Approvals" },
       { id: "team", label: "Team" },
       /* Team is who can sign in; Companies is which business each of them
          works in, and with what authority there. Neighbours because that is

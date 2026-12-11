@@ -144,3 +144,60 @@ alter default privileges in schema public
   grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public
   grant all on sequences to anon, authenticated, service_role;
+
+/* ── the world 077 needs ─────────────────────────────────────────────
+ *
+ * Companies and membership, because the purchase-order approval rules
+ * are role rules: who asks, who decides, and who may not write the
+ * columns that record it. `auth.uid()` is redefined by that test file to
+ * read a setting, so one session can be a salesperson and then an Admin
+ * without rebuilding the database.
+ */
+
+alter table public.profiles add column if not exists name text not null default '';
+
+create table if not exists public.companies (id uuid primary key);
+
+create table if not exists public.company_members (
+  user_id uuid not null,
+  company_id uuid not null,
+  role text not null default 'Sales',
+  primary key (user_id, company_id)
+);
+
+create or replace function public.is_member(p_company uuid)
+returns boolean language sql stable as $$
+  select exists (
+    select 1 from public.company_members
+     where user_id = auth.uid() and company_id = p_company)
+$$;
+
+create or replace function public.is_admin_in(p_company uuid)
+returns boolean language sql stable as $$
+  select exists (
+    select 1 from public.company_members
+     where user_id = auth.uid() and company_id = p_company and role = 'Admin')
+$$;
+
+create or replace function public.is_privileged_in(p_company uuid)
+returns boolean language sql stable as $$
+  select exists (
+    select 1 from public.company_members
+     where user_id = auth.uid() and company_id = p_company
+       and role in ('Admin', 'Manager'))
+$$;
+
+create or replace function public.default_company_id()
+returns uuid language sql stable as $$
+  select company_id from public.company_members where user_id = auth.uid() limit 1
+$$;
+
+create table if not exists public.purchase_orders (
+  id text primary key,
+  owner_id uuid not null,
+  company_id uuid,
+  customer_id text,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);

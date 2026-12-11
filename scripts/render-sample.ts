@@ -176,11 +176,28 @@ render("agent-long", {
    and Ship To repeated Bill To on everything but a drop-ship. One box now.
    `drop-ship` is the case that used to differ, and is here to show that it
    no longer does. */
-render("purchase-order", { items: items(3) }, "purchase_order");
+/* APPROVED, which is the only state a purchase order may leave the
+   building in: the authorisation block under the signature is what a
+   supplier reads to know the order was actually sanctioned. */
+render("purchase-order", {
+  items: items(3),
+  approvalState: "approved",
+  approvedByName: "Abhinav Jain",
+  approvedAt: "2026-08-24T06:42:00.000Z",
+  approvalRef: "7F3C-9A21",
+}, "purchase_order");
+/* And the state it is in while it waits, washed across the face so a
+   copy that escapes cannot be mistaken for an instruction to supply. */
+render("purchase-order-pending", { items: items(3), approvalState: "pending" }, "purchase_order");
+render("purchase-order-unapproved", { items: items(3) }, "purchase_order");
 render("purchase-order-dropship", {
   items: items(3),
   shipSameAsBilling: false,
   shipName: "Piramal Nextgen Industries Private Limited",
   shipAddress: "Ground Floor, 47A, Atria The Millennium Mall\nDr. Annie Besant Road, Worli\nMumbai, Maharashtra - 400018",
   shipState: "Maharashtra", shipContact: "Anil", shipPhone: "+91 98708 76325",
+  approvalState: "approved",
+  approvedByName: "Abhinav Jain",
+  approvedAt: "2026-08-24T06:42:00.000Z",
+  approvalRef: "7F3C-9A21",
 }, "purchase_order");

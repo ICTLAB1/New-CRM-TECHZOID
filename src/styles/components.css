@@ -1860,3 +1860,44 @@ button.path-hit { cursor: pointer; }
 @media (max-width: 640px) {
   .tenant-answers > div { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* ── the purchase-order approval strip ─────────────────────────────────
+   Above the send buttons, because whether an order has been authorised
+   is the first thing anybody opening one needs to know and the buttons
+   under it only make sense once they do. */
+.po-approval {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  background: var(--bg-2);
+}
+.po-approval-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.po-approval-say {
+  font-size: var(--t-small);
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+/* The Admin's reason for turning it down, in their own words. */
+.po-approval-note {
+  margin: 9px 0 0;
+  padding: 8px 11px;
+  background: var(--bad-weak);
+  border-left: 3px solid var(--bad);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--t-small);
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.po-approval-acts {
+  margin: 11px 0 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.po-approval-acts:empty { display: none; }

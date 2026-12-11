@@ -1,6 +1,6 @@
 import type { Db, DbRealtime } from "./db";
 import { getDb, getRealtime } from "./backend";
-import { ENTITY_EXTRA_COLS, ENTITY_TABLES, rowToItem, type EntityBase, type EntityRow, type EntityTable } from "./entities";
+import { ENTITY_EXTRA_COLS, ENTITY_TABLES, dataToSave, rowToItem, selectFor, type EntityBase, type EntityRow, type EntityTable } from "./entities";
 import { normalizeCustomer, normalizeDocument } from "./normalize";
 import { OBJ_TYPE, type ObjType } from "../domain/documents/objType";
 import type { Customer } from "../domain/customers/customer";
@@ -88,7 +88,7 @@ export function createStore(
        has not run migration 033 has no company column, so no filter is
        applied and everything behaves exactly as it did before. */
     const id = companyId();
-    const query = client.from(table).select("id, owner_id, data");
+    const query = client.from(table).select(selectFor(table));
     const { data, error } = await (id ? query.eq("company_id", id) : query);
     if (error) throw error;
     return ((data as EntityRow[] | null) || []).map((r) => rowToItem<T>(r));
@@ -201,11 +201,14 @@ export function createStore(
          row wakes every other signed-in browser through realtime. */
       if (prevItem && JSON.stringify(prevItem) === JSON.stringify(item)) continue;
       const { ownerId, ...rest } = item;
+      /* The approval columns ride along on the item so the screens can
+         read them; they are not the browser's to write. See entities.ts. */
+      const blob = dataToSave(rest as Record<string, unknown>);
       ops.push(
         client.from(table).upsert({
           id,
           owner_id: ownerId,
-          data: rest,
+          data: blob,
           updated_at: now(),
           /* Stamped on every write. The column has a database default that
              resolves to the writer's own company, which keeps an older

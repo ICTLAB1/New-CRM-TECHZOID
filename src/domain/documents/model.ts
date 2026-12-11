@@ -11,6 +11,7 @@ import { isOn, type DocTemplate, type SectionKey } from "./template";
 import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
 import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./finalOffer";
 import { COMPANY_STAMP } from "../../assets/companyStamp";
+import { approvalStamp, approvalWatermark, type ApprovalFacts } from "../purchasing/poApproval";
 
 export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
 
@@ -68,6 +69,25 @@ export interface DocumentModel {
    *  heading that exists to be read by a person. */
   isPurchaseOrder: boolean;
   isInvoice: boolean;
+
+  /**
+   * WHETHER THIS PURCHASE ORDER HAS BEEN AUTHORISED, and by whom.
+   *
+   * On the model so the PDF, the preview and the screen say one thing.
+   * The facts come from real columns on the row — a browser is granted
+   * no privilege to write them, see 077 — so this is the document
+   * reporting the database's answer, not its own.
+   *
+   * `watermark` is set on anything not yet approved and null once it is;
+   * `stamp` is the block printed under the signature, and is null unless
+   * the record can name who approved it and when. Both are null on every
+   * other kind of document: only a purchase order commits the company to
+   * pay somebody.
+   */
+  approval: {
+    watermark: string | null;
+    stamp: { by: string; when: string } | null;
+  };
   /** Our best and final price — the "no regret price". Carried here so the
    *  renderer and the email read one answer, rather than each deciding for
    *  itself whether a title that says FINAL means anything. */
@@ -957,6 +977,10 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     docType,
     isProforma,
     isPurchaseOrder,
+    approval: {
+      watermark: approvalWatermark(doc as ApprovalFacts, docType === "purchase_order" ? "purchase_order" : docType),
+      stamp: approvalStamp(doc as ApprovalFacts),
+    },
     isInvoice,
     currency,
     taxType,

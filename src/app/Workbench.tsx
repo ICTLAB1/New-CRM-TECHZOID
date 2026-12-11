@@ -575,6 +575,10 @@ export function Workbench({
         <ApprovalsScreen
           company={activeCompanyId ?? ""}
           role={(roleIn(companies, activeCompanyId) as Role) || "Sales"}
+          /* Which state the company issues from, so a purchase order in
+             the approvals queue is totalled with the same CGST/SGST or
+             IGST split the document itself shows. */
+          sellerState={String((settings as Record<string, unknown>)?.["state"] ?? "")}
         />
       ) : view === "prospects" ? (
         <ProspectsScreen

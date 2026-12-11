@@ -1766,6 +1766,26 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     if (sealBox) {
       pdf.addImage(stamp!.src, "PNG", signX + signW - sealBox.w - 5, top + 1.5, sealBox.w, sealBox.h, undefined, "FAST");
     }
+    /* ── THE AUTHORISATION, on an approved purchase order ──
+       A supplier holding this has no way to see the CRM. Without the
+       approver's name, the date and a reference they can quote on the
+       phone, "approved" is a colour on a screen in an office they have
+       never been in — which is not a control anybody outside it can
+       rely on. It goes inside the signature card, in the room the scan
+       square left when that moved up to the head of the page. */
+    if (m.approval.stamp && h >= 30) {
+      const ax = signX + 5;
+      pdf.setFont("helvetica", "bold").setFontSize(6.2).setTextColor(...BRAND);
+      pdf.text("AUTHORISATION", ax, top + 16);
+      pdf.setFont("helvetica", "bold").setFontSize(7).setTextColor(...INK);
+      pdf.text(
+        pdf.splitTextToSize(m.approval.stamp.by, signW - 12) as string[],
+        ax, top + 20.5,
+      );
+      pdf.setFont("helvetica", "normal").setFontSize(6.4).setTextColor(...MUTED);
+      pdf.text(m.approval.stamp.when, ax, top + 24.5);
+    }
+
     const lineY = top + h - 9;
     rule(lineY, signX + 5, signX + signW * 0.56, BORDER, 0.3);
     pdf.setFont("helvetica", "bold").setFontSize(7.4).setTextColor(...INK);
@@ -1894,6 +1914,53 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     return top + boxH;
   }
 
+  /* ─────────────────── approval: the watermark ───────────────────
+   *
+   * A purchase order is the company promising to pay somebody, and only
+   * an Admin may authorise one. An unapproved one still has to be
+   * readable — the Admin being asked has to read what they are
+   * approving, and whoever prepared it has to check their own work — so
+   * this is a wash across the page, not a redaction.
+   *
+   * THE WORDING IS NOT DECORATION. A supplier who receives one of these
+   * must be able to see at a glance that it is not an instruction to
+   * supply anything, because the alternative is goods despatched against
+   * an order nobody authorised. It is drawn LAST, over everything, so no
+   * later block can cover it.
+   *
+   * What makes it trustworthy is where it comes from: the row's
+   * `approval_state`, which `authenticated` holds no privilege to write.
+   * A browser cannot talk this off the page by editing the document.
+   */
+  function drawApprovalWatermark(): void {
+    const word = m.approval.watermark;
+    if (!word) return;
+
+    pdf.saveGraphicsState();
+    /* Light enough to read the order through, dark enough to see across
+       a desk. At 0.08 it vanished on a laser printer; at 0.2 the item
+       table underneath stopped being legible. */
+    pdf.setGState(new (pdf as unknown as { GState: new (o: object) => object }).GState({ opacity: 0.13 }));
+    pdf.setFont("helvetica", "bold").setTextColor(200, 32, 32);
+    /* MEASURED ALONG THE DIAGONAL, not across the page. The text is set
+       at 32 degrees, so a word that fits 184mm of column overruns both
+       edges once it is turned — "AWAITING APPROVAL" ran off the paper at
+       both ends. 184 / cos(32) is the length of the line it is actually
+       drawn on, and a little is kept back so it does not touch the trim. */
+    pdf.setFontSize(fitFont(word, (CW / Math.cos((32 * Math.PI) / 180)) - 20, 64, "line", 18));
+    pdf.text(word, A4.w / 2, A4.h / 2 + 10, { align: "center", angle: 32 });
+    pdf.restoreGraphicsState();
+
+    /* And in plain type at the head of the page, where it is read rather
+       than glanced at. The wash says "something is wrong with this
+       document"; this line says what, in a sentence somebody can act on. */
+    pdf.setFont("helvetica", "bold").setFontSize(7).setTextColor(200, 32, 32);
+    pdf.text(
+      `${word} — this purchase order has not been authorised and must not be acted upon.`,
+      A4.w / 2, A4.h - FOOT_BAND_H - (BANDED ? 9.5 : 14), { align: "center" },
+    );
+  }
+
   /* ───────────────────────── compose ───────────────────────── */
   if (BANDED) {
     drawHeaderBanded();
@@ -1976,6 +2043,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     /* On the last line, so a wrapped closing does not leave it floating
        alone at the top of the band. */
     pdf.text(`Page ${i} of ${pages}`, A4.w - M, footBase, { align: "right" });
+    drawApprovalWatermark();
   }
 
   return pdf;

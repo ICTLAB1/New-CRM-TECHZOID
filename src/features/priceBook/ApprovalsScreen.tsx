@@ -14,6 +14,8 @@ import {
   type ApprovalRow,
 } from "../../data/priceBook";
 import { ORDINARY_DISTRIBUTOR_DISCOUNT_MAX, isUnusualDistributorDiscount } from "../../domain/priceBook/pricing";
+import { PoApprovalsTable } from "../purchasing/PoApprovalsTable";
+import { pendingPoApprovalCount } from "../../data/poApproval";
 
 /**
  * The approvals inbox: every discount a salesperson has asked for, and the
@@ -34,8 +36,16 @@ import { ORDINARY_DISTRIBUTOR_DISCOUNT_MAX, isUnusualDistributorDiscount } from 
  * the number that made it acceptable is written down beside it.
  */
 
-export function ApprovalsScreen({ company, role }: { company: string; role: Role }) {
+export function ApprovalsScreen({ company, role, sellerState = "" }:
+  { company: string; role: Role; sellerState?: string }) {
   const canDecide = role === "Admin";
+  /* TWO INBOXES, ONE SCREEN. A director should not have to remember that
+     a discount is approved in one place and company spending in another.
+     They are different decisions on different documents, so they are
+     different tables — but they are the same job, and this is where it
+     gets done. */
+  const [kind, setKind] = useState<"discounts" | "purchase-orders">("discounts");
+  const [poWaiting, setPoWaiting] = useState(0);
   const [tab, setTab] = useState<"pending" | "all">("pending");
   const [queue, setQueue] = useState<ApprovalRow[]>([]);
   const [busy, setBusy] = useState(true);
@@ -57,18 +67,43 @@ export function ApprovalsScreen({ company, role }: { company: string; role: Role
     void load();
   }, [load]);
 
+  /* Just the count, for the tab. A number beside "Purchase orders" is
+     what makes an Admin look at a queue they did not know had anything
+     in it. */
+  useEffect(() => {
+    let live = true;
+    void pendingPoApprovalCount(company).then((n) => { if (live) setPoWaiting(n); });
+    return () => { live = false; };
+  }, [company, kind]);
+
   const waiting = queue.filter((a) => a.state === "pending").length;
 
   return (
     <>
       <PageHead
-        title="Discount approvals"
+        title="Approvals"
         sub={
           canDecide
-            ? "Every price a salesperson has asked to go below, with what it costs us."
-            : "Every price a salesperson has asked to go below. Deciding is an Admin's."
+            ? "Prices below the floor, and purchase orders waiting to be authorised."
+            : "Prices below the floor, and purchase orders waiting to be authorised. Deciding is an Admin's."
         }
       />
+      <Tabs
+        tabs={[
+          { id: "discounts" as const, label: "Discounts" },
+          {
+            id: "purchase-orders" as const,
+            label: poWaiting ? `Purchase orders (${poWaiting})` : "Purchase orders",
+          },
+        ]}
+        active={kind}
+        onChange={setKind}
+      />
+
+      {kind === "purchase-orders" ? (
+        <PoApprovalsTable company={company} role={role} sellerState={sellerState} />
+      ) : (
+      <>
       <Tabs
         tabs={[
           { id: "pending" as const, label: waiting ? `Waiting (${waiting})` : "Waiting" },
@@ -159,6 +194,8 @@ export function ApprovalsScreen({ company, role }: { company: string; role: Role
           }}
         />
       ) : null}
+      </>
+      )}
     </>
   );
 }
