@@ -1471,15 +1471,37 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        and the header strip has to be painted before the text that sits on
        it. A card sized from its own content left a quotation whose ship-to
        is one line shorter looking like a mistake. */
+    /*
+     * ONE CARD READS IN TWO COLUMNS, TWO CARDS READ IN ONE.
+     *
+     * A purchase order carries a single card across the full 184mm. Set
+     * in one column it put the supplier's name, address, GSTIN, contact,
+     * email and phone down the left third and left two thirds of the
+     * card white — "This is also looking empty", and it was. The address
+     * takes the left half and the details the right, which fills the
+     * card and takes about 15mm off its height into the bargain.
+     *
+     * A quotation's two cards are 89.5mm each and splitting those would
+     * give a 40mm column that wraps a company name onto four lines, so
+     * they keep the single column they were designed with.
+     */
+    const lone = n === 1;
+    const bodyW = lone ? colW * 0.48 : colW;
+    const rowsX = (x: number): number => (lone ? x + colW * 0.52 : x + 5);
+    const rowsW = lone ? colW * 0.48 : colW;
+
     const measure = (party: typeof m.parties[number]): number => {
       let py = 12.5;
       pdf.setFont("helvetica", "bold").setFontSize(8.4);
-      py += (pdf.splitTextToSize(party.name, colW - 9) as string[]).length * 3.6;
+      py += (pdf.splitTextToSize(party.name, bodyW - 9) as string[]).length * 3.6;
       pdf.setFont("helvetica", "normal").setFontSize(6.9);
       for (const line of party.lines) {
-        py += (pdf.splitTextToSize(line, colW - 9) as string[]).length * 2.9;
+        py += (pdf.splitTextToSize(line, bodyW - 9) as string[]).length * 2.9;
       }
-      return py + 1.5 + party.rows.filter(([, v]) => v).length * 3.7 + 1;
+      const rowsH = party.rows.filter(([, v]) => v).length * 3.7;
+      /* Side by side the card is as tall as the taller column, stacked
+         it is as tall as both. */
+      return lone ? Math.max(py, 12.5 + rowsH) + 2 : py + 1.5 + rowsH + 1;
     };
     const cardH = Math.max(...m.parties.map(measure), 31);
     need(cardH + 5);
@@ -1505,17 +1527,21 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
       let py = top + 12.5;
       pdf.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(...INK);
-      const nameLines = pdf.splitTextToSize(party.name, colW - 9) as string[];
+      const nameLines = pdf.splitTextToSize(party.name, bodyW - 9) as string[];
       pdf.text(nameLines, x + 5, py);
       py += nameLines.length * 3.6;
 
       pdf.setFont("helvetica", "normal").setFontSize(6.9).setTextColor(...MUTED);
       for (const line of party.lines) {
-        const wrapped = pdf.splitTextToSize(line, colW - 9) as string[];
+        const wrapped = pdf.splitTextToSize(line, bodyW - 9) as string[];
         pdf.text(wrapped, x + 5, py);
         py += wrapped.length * 2.9;
       }
       py += 2;
+      /* The details start level with the name when they have a column of
+         their own, rather than following the address down the page. */
+      const rx = rowsX(x);
+      if (lone) py = top + 12.5;
       /* WHERE THE COLON SITS. A share of the card, CAPPED.
          At 37% of two cards it lands around 33mm, which is where this
          design puts it. On a purchase order, which now carries one card
@@ -1524,16 +1550,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
          a run of colons down the middle of nothing. The cap is above
          anything the two-card layout produces, so the quotation is
          untouched and only the lone card is pulled back in. */
-      const labelW = Math.min(colW * 0.37, 34);
+      const labelW = Math.min(rowsW * 0.37, 34);
       for (const [k, v] of party.rows) {
         if (!v) continue;
         pdf.setFont("helvetica", "normal").setFontSize(6.7).setTextColor(...MUTED);
-        pdf.text(String(k), x + 5, py);
-        pdf.text(":", x + labelW, py);
+        pdf.text(String(k), rx, py);
+        pdf.text(":", rx + labelW - 5, py);
         pdf.setFont("helvetica", "bold").setFontSize(6.7).setTextColor(...INK);
         const val = String(v);
-        pdf.setFontSize(fitFont(val, colW - labelW - 7, 6.7, "line", 5));
-        pdf.text(val, x + labelW + 3, py);
+        pdf.setFontSize(fitFont(val, rowsW - labelW - 4, 6.7, "line", 5));
+        pdf.text(val, rx + labelW - 2, py);
         py += 3.7;
       }
     });

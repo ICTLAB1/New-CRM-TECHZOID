@@ -1068,3 +1068,70 @@ describe("a purchase order's page count", () => {
     expect(pagesFor({ items: many })).toBeGreaterThan(2);
   });
 });
+
+/* ────────────────── the lone supplier card ──────────────────
+ * Reported, looking at a purchase order: "This is also looking empty."
+ *
+ * The card runs the full 184mm and held its content in a single column
+ * down the left third, leaving two thirds of it white. The address takes
+ * the left half now and the details the right.
+ */
+describe("the party card's columns", () => {
+  /** Every text run on page one, with where it was drawn across the sheet. */
+  const runsWithX = (bytes: Uint8Array) =>
+    [...pdfStreams(bytes).matchAll(/([\d.]+) [\d.]+ Td\s*\(((?:[^()\\]|\\.)*)\) Tj/g)]
+      .map((m) => ({ x: Number(m[1]), text: unescapePdf(m[2]!) }));
+
+  const xOf = (bytes: Uint8Array, label: string): number | null =>
+    runsWithX(bytes).find((r) => r.text === label)?.x ?? null;
+
+  /* The shared fixture is a quotation and carries no supplier, so the
+     purchase order is built here with one — a card with nothing in its
+     right column would pass this test by having no right column. */
+  const bytes = (kind: "quotation" | "purchase_order") => {
+    const d = kind === "purchase_order"
+      ? { ...doc, vendorName: "Redington (India) Limited", vendorGstin: "33AAACR0977P1ZL",
+          vendorAddress: "SPL Guindy House, 95 Mount Road", vendorState: "Tamil Nadu",
+          vendorContact: "Sales Desk", vendorPhone: "+91 44 4224 3111" }
+      : doc;
+    const totals = computeDocument(d, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: kind, template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    return new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer"));
+  };
+
+  it("sets a purchase order's supplier details beside the address, not under it", () => {
+    /* Past the middle of the sheet: that is what "a column of its own"
+       means, and it is the whole fix. A4 is 595pt wide. */
+    const at = xOf(bytes("purchase_order"), "GSTIN");
+    expect(at, "the GSTIN label on a purchase order").not.toBeNull();
+    expect(at!).toBeGreaterThan(595.28 / 2);
+  });
+
+  it("leaves a quotation's two cards in one column each", () => {
+    /* 89.5mm cards split in two would give a 40mm column that wraps a
+       company name onto four lines. The quotation keeps what it was
+       designed with, and the Bill To details stay in the left card. */
+    const at = xOf(bytes("quotation"), "GSTIN");
+    expect(at, "the GSTIN label on a quotation").not.toBeNull();
+    expect(at!).toBeLessThan(595.28 / 2);
+  });
+
+  it("makes the supplier card shorter than stacking it would", () => {
+    /* Side by side, the card is as tall as its taller column rather than
+       as tall as both — about 15mm back, which is 15mm the rest of the
+       order does not have to find elsewhere. */
+    const po = runsWithX(bytes("purchase_order"));
+    const supplier = po.find((r) => r.text === "SUPPLIER");
+    const gstin = po.find((r) => r.text === "GSTIN");
+    expect(supplier && gstin).toBeTruthy();
+    /* PDF y runs up the page, so a smaller drop means a shorter card. */
+    const drop = [...pdfStreams(bytes("purchase_order")).matchAll(/[\d.]+ ([\d.]+) Td\s*\((?:SUPPLIER|GSTIN)\) Tj/g)]
+      .map((m) => Number(m[1]));
+    expect(drop.length).toBe(2);
+    expect(Math.abs(drop[0]! - drop[1]!)).toBeLessThan(40);
+  });
+});
