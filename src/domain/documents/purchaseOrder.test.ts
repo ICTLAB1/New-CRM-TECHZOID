@@ -166,8 +166,17 @@ describe("what a purchase order says", () => {
     expect(build(doc).references[0]!.label).toBe("Supplier Reference");
   });
 
-  it("prints every legal term", () => {
-    expect(build(doc).money.terms).toHaveLength(PURCHASE_ORDER_TERMS.length);
+  it("prints every legal term, on the annexure rather than the money column", () => {
+    /* All twenty-five in the column came to 176mm of 6.2pt type, which
+       pushed the summary, the addresses and the signatures off page one.
+       Not one of them may be dropped on the way to the annexure — they are
+       what the order binds the supplier to. */
+    const m = build(doc);
+    expect(m.money.terms).toEqual([]);
+    const annexure = m.termsPage!;
+    expect(annexure.clauses.length + annexure.notes.length)
+      .toBe(PURCHASE_ORDER_TERMS.length);
+    expect(annexure.acceptance).toBeNull();
   });
 
   it("has no salutation — it is an instruction, not a letter", () => {

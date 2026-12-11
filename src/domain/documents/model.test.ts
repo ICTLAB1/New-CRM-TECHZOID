@@ -215,15 +215,13 @@ describe("proforma specifics", () => {
       .toContain("Kindly make the payment");
   });
 
-  it("leaves a tax invoice and a purchase order their terms in the money column", () => {
-    /* They keep the column, which is where terms have always been and
-       where there is room. Only a quotation's move off it — onto their own
-       signing page — and only a proforma's move below it. */
-    for (const kind of ["invoice", "purchase_order"] as const) {
-      expect(build({}, kind).money.terms, kind).toHaveLength(2);
-      expect(build({}, kind).notes, kind).toEqual([]);
-      expect(build({}, kind).termsPage, kind).toBe(null);
-    }
+  it("leaves a tax invoice its terms in the money column", () => {
+    /* It keeps the column, which is where terms have always been and where
+       there is room. A quotation's and a purchase order's move onto an
+       annexure; a proforma's move below the block. */
+    expect(build({}, "invoice").money.terms).toHaveLength(2);
+    expect(build({}, "invoice").notes).toEqual([]);
+    expect(build({}, "invoice").termsPage).toBe(null);
   });
 
   it("moves a quotation's terms onto its own page, and prints them nowhere else", () => {
@@ -231,7 +229,19 @@ describe("proforma specifics", () => {
     expect(q.money.terms).toEqual([]);
     expect(q.notes).toEqual([]);
     expect(q.termsPage?.clauses).toHaveLength(2);
-    expect(q.termsPage?.acceptance.heading).toBe("ACCEPTANCE OF QUOTATION");
+    expect(q.termsPage?.acceptance?.heading).toBe("ACCEPTANCE OF QUOTATION");
+  });
+
+  it("gives a purchase order the same annexure, without an acceptance panel", () => {
+    /* The twenty-five clauses in the money column were what pushed the
+       summary, the addresses and the signatures onto sheets two and three.
+       The supplier signs the acknowledgement box on the order itself, so the
+       annexure asks for no second signature. */
+    const po = build({ vendorName: "Redington (India) Limited" }, "purchase_order");
+    expect(po.money.terms).toEqual([]);
+    expect(po.termsPage?.subtitle).toMatch(/^Annexure to Purchase Order No\./);
+    expect(po.termsPage?.acceptance).toBeNull();
+    expect(po.termsPage?.clauses.length).toBeGreaterThan(0);
   });
 
   it("drops the proforma terms block when terms are switched off", () => {

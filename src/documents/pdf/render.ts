@@ -582,6 +582,14 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       ? 9 + wrappedTerms.reduce((a, lines) => a + lines.length * TERM_LEAD + TERM_GAP, 0)
       : 0;
 
+    /* ON A PURCHASE ORDER the left column holds the bill and delivery
+       addresses, beside the totals, exactly as a distributor's own order
+       sets them out. It was a blank half-page before: the terms that used
+       to fill it moved to the annexure, and nothing else on a purchase
+       order belongs in that space — the bank details deliberately do not
+       print on a document where we are the buyer. */
+    const addrH = m.money.terms.length ? 0 : footerAddressesHeight(M, leftW);
+
     const summaryRows = m.money.rows.length + (m.money.advance ? 1 : 0);
     const wordsH = m.money.amountInWords ? (BANDED ? 9 : 14) : 0;
     const summaryH = 6.4 + summaryRows * rowH + 9 + wordsH + 3;
@@ -591,7 +599,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        the next page is the one part of this document nobody may have to hunt
        for. When the terms alone are taller than a page they flow instead —
        clipping is never the answer. */
-    if (Math.max(summaryH, termsH) <= usable) need(Math.max(summaryH, termsH));
+    if (Math.max(summaryH, termsH, addrH) <= usable) need(Math.max(summaryH, termsH, addrH));
     else need(summaryH);
 
     const top = y;
@@ -661,6 +669,8 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         pdf.text(lines, M + 5.5, ly);
         ly += h;
       });
+    } else if (addrH) {
+      ly = drawFooterAddressesAt(M, leftW, top);
     } else if (m.money.bank) {
       pdf.setFont("helvetica", "bold").setFontSize(7.6).setTextColor(...BRAND);
       pdf.text(m.money.bank.heading, M, ly + 4.4);
@@ -931,91 +941,96 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       y = top + boxH + 2;
     }
 
-    /* ---- acceptance ---- */
-    const statement = pdf.splitTextToSize(tp.acceptance.statement, CW - 8) as string[];
-    const SIGN_H = 50;
-    const blockH = 10 + statement.length * 4 + 6 + SIGN_H;
-    /* The whole block or none of it. An acceptance whose signature lines
-       start on the next page is a page nobody can sign. */
-    const pagesBefore = pdf.getNumberOfPages();
-    need(blockH + 6);
-    if (pdf.getNumberOfPages() !== pagesBefore) {
-      /* It took a page of its own. The divider below separates the
-         acceptance from the clauses above it — at the top of a fresh page
-         there is nothing above it to separate, and a rule hanging there
-         reads as the bottom of something missing. A continuation line
-         says what this page belongs to instead, which is what a signing
-         page sent on its own needs anyway. */
-      pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
-      pdf.text(`${tp.subtitle} — continued`, A4.w / 2, y + 2, { align: "center" });
-      y += 6.5;
-      rule(y, M, M + CW, BRAND, 0.5);
-      y += 8;
-    } else {
+    /* ---- acceptance ----
+       Absent on a purchase order: the supplier signs the acknowledgement box
+       on the order itself, and a second signature panel here would be asking
+       for the same signature twice, on a sheet that is reference matter. */
+    if (tp.acceptance) {
+      const statement = pdf.splitTextToSize(tp.acceptance.statement, CW - 8) as string[];
+      const SIGN_H = 50;
+      const blockH = 10 + statement.length * 4 + 6 + SIGN_H;
+      /* The whole block or none of it. An acceptance whose signature lines
+         start on the next page is a page nobody can sign. */
+      const pagesBefore = pdf.getNumberOfPages();
+      need(blockH + 6);
+      if (pdf.getNumberOfPages() !== pagesBefore) {
+        /* It took a page of its own. The divider below separates the
+           acceptance from the clauses above it — at the top of a fresh page
+           there is nothing above it to separate, and a rule hanging there
+           reads as the bottom of something missing. A continuation line
+           says what this page belongs to instead, which is what a signing
+           page sent on its own needs anyway. */
+        pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+        pdf.text(`${tp.subtitle} — continued`, A4.w / 2, y + 2, { align: "center" });
+        y += 6.5;
+        rule(y, M, M + CW, BRAND, 0.5);
+        y += 8;
+      } else {
+        y += 6;
+        rule(y, M, M + CW, BORDER, 0.3);
+        y += 7;
+      }
+      pdf.setFont("helvetica", "bold").setFontSize(9).setTextColor(...BRAND);
+      pdf.text(tp.acceptance.heading, M, y);
       y += 6;
-      rule(y, M, M + CW, BORDER, 0.3);
-      y += 7;
-    }
-    pdf.setFont("helvetica", "bold").setFontSize(9).setTextColor(...BRAND);
-    pdf.text(tp.acceptance.heading, M, y);
-    y += 6;
-    pdf.setFont("helvetica", "normal").setFontSize(7.6).setTextColor(...INK);
-    pdf.text(statement, M, y);
-    y += statement.length * 4 + 7;
+      pdf.setFont("helvetica", "normal").setFontSize(7.6).setTextColor(...INK);
+      pdf.text(statement, M, y);
+      y += statement.length * 4 + 7;
 
-    /* Two columns, the customer on the left because they sign first. */
-    const colW = (CW - 10) / 2;
-    const cols: Array<{ x: number; forLine: string; party: string; seal: boolean }> = [
-      { x: M, forLine: "For and on behalf of", party: tp.acceptance.customerName, seal: true },
-      { x: M + colW + 10, forLine: "For and on behalf of", party: tp.acceptance.companyName, seal: false },
-    ];
-    const top = y;
-    for (const col of cols) {
-      let cy = top;
-      pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
-      pdf.text(col.forLine, col.x, cy);
-      cy += 4.5;
-      pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...BRAND);
-      pdf.text(pdf.splitTextToSize(col.party, colW) as string[], col.x, cy);
-      /* Room to sign: a band above the rule, not a rule under the name.
-         22, not 18, because our seal goes in it and a 22mm seal in an
-         18mm band has to hang out of one end of it. */
-      cy += 22;
-      /* OURS IS ALREADY STAMPED. This sheet goes to the customer to sign
-         and return, so their column is left clear for their own seal —
-         that is what the "Company Seal" label beneath it is asking for.
+      /* Two columns, the customer on the left because they sign first. */
+      const colW = (CW - 10) / 2;
+      const cols: Array<{ x: number; forLine: string; party: string; seal: boolean }> = [
+        { x: M, forLine: "For and on behalf of", party: tp.acceptance.customerName, seal: true },
+        { x: M + colW + 10, forLine: "For and on behalf of", party: tp.acceptance.companyName, seal: false },
+      ];
+      const top = y;
+      for (const col of cols) {
+        let cy = top;
+        pdf.setFont("helvetica", "normal").setFontSize(6.8).setTextColor(...MUTED);
+        pdf.text(col.forLine, col.x, cy);
+        cy += 4.5;
+        pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...BRAND);
+        pdf.text(pdf.splitTextToSize(col.party, colW) as string[], col.x, cy);
+        /* Room to sign: a band above the rule, not a rule under the name.
+           22, not 18, because our seal goes in it and a 22mm seal in an
+           18mm band has to hang out of one end of it. */
+        cy += 22;
+        /* OURS IS ALREADY STAMPED. This sheet goes to the customer to sign
+           and return, so their column is left clear for their own seal —
+           that is what the "Company Seal" label beneath it is asking for.
 
-         CLEAR OF THE RULE, unlike the seal on the signature band of page
-         one. There the overlap is right: a real seal is pressed over a
-         signature and one floating clear of it looks pasted on. Here the
-         rule is not a decoration, it is the line a person has to sign,
-         and ours was printed straight through it — across the space the
-         customer needs, on the one page of the document we are asking
-         them to sign and send back. */
-      if (!col.seal && m.signature.stamp) {
-        const box = fitBox(m.signature.stamp, 19, 19);
-        pdf.addImage(
-          m.signature.stamp.src, "PNG",
-          col.x + colW - box.w - 2, cy - box.h - 2,
-          box.w, box.h, undefined, "FAST",
-        );
-      }
-      rule(cy, col.x, col.x + colW, INK, 0.3);
-      cy += 4;
-      pdf.setFont("helvetica", "normal").setFontSize(6.6).setTextColor(...MUTED);
-      pdf.text("Authorised Signatory", col.x, cy);
-      cy += 5.5;
-      for (const field of tp.acceptance.fields) {
-        pdf.text(field + ":", col.x, cy);
-        rule(cy + 0.8, col.x + 16, col.x + colW, BORDER, 0.2);
+           CLEAR OF THE RULE, unlike the seal on the signature band of page
+           one. There the overlap is right: a real seal is pressed over a
+           signature and one floating clear of it looks pasted on. Here the
+           rule is not a decoration, it is the line a person has to sign,
+           and ours was printed straight through it — across the space the
+           customer needs, on the one page of the document we are asking
+           them to sign and send back. */
+        if (!col.seal && m.signature.stamp) {
+          const box = fitBox(m.signature.stamp, 19, 19);
+          pdf.addImage(
+            m.signature.stamp.src, "PNG",
+            col.x + colW - box.w - 2, cy - box.h - 2,
+            box.w, box.h, undefined, "FAST",
+          );
+        }
+        rule(cy, col.x, col.x + colW, INK, 0.3);
+        cy += 4;
+        pdf.setFont("helvetica", "normal").setFontSize(6.6).setTextColor(...MUTED);
+        pdf.text("Authorised Signatory", col.x, cy);
         cy += 5.5;
+        for (const field of tp.acceptance.fields) {
+          pdf.text(field + ":", col.x, cy);
+          rule(cy + 0.8, col.x + 16, col.x + colW, BORDER, 0.2);
+          cy += 5.5;
+        }
+        if (col.seal) {
+          pdf.setFont("helvetica", "italic").setFontSize(6.4).setTextColor(...MUTED);
+          pdf.text(tp.acceptance.sealLabel, col.x + colW, cy - 1, { align: "right" });
+        }
       }
-      if (col.seal) {
-        pdf.setFont("helvetica", "italic").setFontSize(6.4).setTextColor(...MUTED);
-        pdf.text(tp.acceptance.sealLabel, col.x + colW, cy - 1, { align: "right" });
-      }
+      y = top + SIGN_H;
     }
-    y = top + SIGN_H;
 
     const foot = pdf.splitTextToSize(tp.footNote, CW) as string[];
     need(foot.length * 3.4 + 6);
@@ -1124,7 +1139,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   }
 
   /* ─────────────────────── signature block ─────────────────────── */
-  function drawSignature({ signatureBlock = true } = {}): void {
+  /** How tall the acceptance box alone comes out — see drawSignature. */
+  function acceptanceHeight(): number {
+    const fieldCount = m.signature.acceptance?.fields.length ?? 0;
+    return m.signature.acceptance ? 8 + fieldCount * 7 + 5 : 0;
+  }
+
+  function drawSignature({ signatureBlock = true, width = 0 } = {}): void {
     /* Sized from the number of fields, not fixed: a purchase order's
        acknowledgement asks for four (it wants the signatory's designation
        too), and at a fixed height the last field's rule ran through the
@@ -1144,7 +1165,10 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const top = y;
 
     if (m.signature.acceptance) {
-      const accW = CW * 0.55;
+      /* Narrowed by the caller when the box shares a row with the signature
+         card rather than sitting under it — see the purchase-order branch
+         of the compose block. */
+      const accW = width || CW * 0.55;
       pdf.setDrawColor(...BORDER).setLineWidth(0.2).rect(M, top, accW, boxH, "S");
       pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...BRAND);
       pdf.text(m.signature.acceptance.heading.toUpperCase(), M + 3, top + 5);
@@ -1589,7 +1613,15 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   }
 
   /** Bank card and the signature-and-stamp card, side by side. */
-  function drawBankAndSignBanded(): void {
+  /**
+   * @param minH       Floor for the row's height, so the card can be squared
+   *                   off against a box drawn beside it in the same row.
+   * @param scanInCard Put the scan square inside the signature card instead
+   *                   of out at the left margin — which is where it lives
+   *                   when there is no bank card, and where a purchase
+   *                   order's acknowledgement box now goes.
+   */
+  function drawBankAndSignBanded({ minH = 0, scanInCard = false } = {}): void {
     const bank = m.money.bankBelow ? m.money.bank : null;
     const gap = 5;
     const leftW = bank ? CW * 0.52 : 0;
@@ -1620,8 +1652,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const h = Math.max(
       bank ? 15 + bank.rows.length * 4.6 : 0,
       stamp ? 21 : 19,
-      scanBox,
+      scanInCard ? 0 : scanBox,
       upi ? upiSize + 16 : 0,
+      minH,
     );
 
     need(h + 5);
@@ -1664,28 +1697,38 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
     pdf.setFillColor(255, 255, 255).setDrawColor(...D_LINE).setLineWidth(0.3);
     pdf.roundedRect(rightX, top, rightW, h, 2.4, 2.4, "FD");
+    /* Where the signature's own text starts: past the scan square when that
+       has come inside the card. */
+    const signX = rightX + (scanInCard && m.scan ? scanBox + 6 : 0);
+    const signW = rightX + rightW - signX;
+    /* h - 3, not h - 7: the card is tight enough now that a seal
+       inset on both edges came out at 14mm, which is a sticker, not a
+       company stamp. A millimetre and a half of air is all it needs. */
+    const sealBox = stamp ? fitBox(stamp, Math.min(27, signW * 0.38), h - 3) : null;
+    /* MEASURED AGAINST THE SEAL, not at a fixed fraction of the card. With
+       the scan square inside the card the signature column is 61mm, and
+       62% of that still ran the company's own name under the seal. */
     pdf.setFont("helvetica", "bold").setFontSize(8.2).setTextColor(...INK);
-    pdf.text(pdf.splitTextToSize(m.signature.forLine, rightW * 0.52) as string[], rightX + 5, top + 6);
-    if (stamp) {
-      /* h - 3, not h - 7: the card is tight enough now that a seal
-         inset on both edges came out at 14mm, which is a sticker, not a
-         company stamp. A millimetre and a half of air is all it needs. */
-      const box = fitBox(stamp, Math.min(27, rightW * 0.38), h - 3);
-      pdf.addImage(stamp.src, "PNG", rightX + rightW - box.w - 5, top + 1.5, box.w, box.h, undefined, "FAST");
+    pdf.text(
+      pdf.splitTextToSize(m.signature.forLine, signW - (sealBox ? sealBox.w + 6 : 0) - 10) as string[],
+      signX + 5, top + 6,
+    );
+    if (sealBox) {
+      pdf.addImage(stamp!.src, "PNG", signX + signW - sealBox.w - 5, top + 1.5, sealBox.w, sealBox.h, undefined, "FAST");
     }
     const lineY = top + h - 9;
-    rule(lineY, rightX + 5, rightX + rightW * 0.56, BORDER, 0.3);
+    rule(lineY, signX + 5, signX + signW * 0.56, BORDER, 0.3);
     pdf.setFont("helvetica", "bold").setFontSize(7.4).setTextColor(...INK);
-    pdf.text(m.signature.signatoryName || "Authorised Signatory", rightX + 5, lineY + 4.4);
+    pdf.text(m.signature.signatoryName || "Authorised Signatory", signX + 5, lineY + 4.4);
     if (m.signature.signatoryName && m.signature.signatoryDesignation) {
       pdf.setFont("helvetica", "normal").setFontSize(6.4).setTextColor(...MUTED);
-      pdf.text(m.signature.signatoryDesignation, rightX + 5, lineY + 7.6);
+      pdf.text(m.signature.signatoryDesignation, signX + 5, lineY + 7.6);
     }
 
     /* After the cards, not before: the bank card is a filled rounded
        rectangle and it painted straight over the square. */
     if (m.scan) {
-      const sx = bank ? M + leftW - scanBox - 4 : M + 2;
+      const sx = scanInCard ? rightX + 3 : bank ? M + leftW - scanBox - 4 : M + 2;
       paintScanSquare(m.scan.payload, sx, top + (h - scanBox) / 2, scanSize);
     }
 
@@ -1731,13 +1774,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
    * Drawn before the terms and the signature, so they sit with the rest
    * of the closing matter rather than stranded under the item table.
    */
-  function drawFooterAddresses(): void {
-    if (!m.footerAddresses.length) return;
-
+  function footerAddressesHeight(x0: number, totalW: number): number {
+    if (!m.footerAddresses.length) return 0;
     const gap = 5;
     const n = m.footerAddresses.length;
-    const colW = (CW - gap * (n - 1)) / n;
-
+    const colW = (totalW - gap * (n - 1)) / n;
     const measure = (party: typeof m.footerAddresses[number]): number => {
       let h = 10;
       pdf.setFont("helvetica", "bold").setFontSize(7.6);
@@ -1748,12 +1789,26 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       }
       return h + party.rows.filter(([, v]) => v).length * 3.4 + 3;
     };
-    const boxH = Math.max(...m.footerAddresses.map(measure), 26);
-    need(boxH + 6);
-    const top = y;
+    void x0;
+    return Math.max(...m.footerAddresses.map(measure), 26);
+  }
+
+  /** Draws the boxes at (x0, top) across totalW and returns the y below them. */
+  function drawFooterAddressesAt(x0: number, totalW: number, top: number): number {
+    if (!m.footerAddresses.length) return top;
+
+    const gap = 5;
+    const n = m.footerAddresses.length;
+    const colW = (totalW - gap * (n - 1)) / n;
+    /* The label column is a third of the box, capped: at a full 184mm the
+       colon landed 60mm in and the values drifted away from the words they
+       belong to. */
+    const keyW = Math.min(colW * 0.3, 24);
+
+    const boxH = footerAddressesHeight(x0, totalW);
 
     m.footerAddresses.forEach((party, i) => {
-      const x = M + i * (colW + gap);
+      const x = x0 + i * (colW + gap);
       pdf.setDrawColor(...BORDER).setLineWidth(0.25);
       pdf.rect(x, top, colW, boxH, "S");
 
@@ -1780,13 +1835,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         pdf.text(`${k} :`, x + 3, py);
         pdf.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(...INK);
         const val = String(v);
-        pdf.setFontSize(fitFont(val, colW - 30, 6.6, "line", 5));
-        pdf.text(val, x + 27, py);
+        pdf.setFontSize(fitFont(val, colW - keyW - 6, 6.6, "line", 5));
+        pdf.text(val, x + 3 + keyW, py);
         py += 3.4;
       }
     });
 
-    y = top + boxH + 4;
+    return top + boxH;
   }
 
   /* ───────────────────────── compose ───────────────────────── */
@@ -1803,15 +1858,33 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        looking for.
        So they take the foot of page one only when the total has already
        had its room, and otherwise appear just the once, at the end. */
-    drawStripsOnFirstPage();
+    /* NOT ON A PURCHASE ORDER. The partner wall and the GeM banner are
+       sales credentials aimed at a customer; the reader of a purchase order
+       is our supplier, who does not need to be sold to — and 60mm of
+       artwork is the difference between an order a supplier works from on
+       one page and one spread over three. */
+    if (!m.isPurchaseOrder) drawStripsOnFirstPage();
     drawHsnSummary();
     drawNoteBlocks();
-    drawFooterAddresses();
-    drawBankAndSignBanded();
-    /* ONLY the acceptance box — the signature and the seal went out beside
-       the bank card above, and asking for them twice is what this argument
-       exists to stop. */
-    if (m.signature.acceptance) drawSignature({ signatureBlock: false });
+    /* ON A PURCHASE ORDER the acknowledgement box and the signature card
+       share one row. Stacked, the two of them ran 70mm past the end of a
+       sheet that was otherwise finished, and put a box asking for four
+       blank lines alone on page two. The scan square moves inside the
+       signature card to make room for the box at the left margin. */
+    if (m.isPurchaseOrder && m.signature.acceptance) {
+      const rowTop = y;
+      drawBankAndSignBanded({ minH: acceptanceHeight(), scanInCard: true });
+      const rowBottom = y;
+      y = rowTop;
+      drawSignature({ signatureBlock: false, width: CW * 0.47 });
+      y = Math.max(y, rowBottom);
+    } else {
+      drawBankAndSignBanded();
+      /* ONLY the acceptance box — the signature and the seal went out beside
+         the bank card above, and asking for them twice is what this argument
+         exists to stop. */
+      if (m.signature.acceptance) drawSignature({ signatureBlock: false });
+    }
   } else {
     drawHeaderPlain();
     drawPartiesPlain();
@@ -1834,7 +1907,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /* AFTER the terms, at the foot of the last page. They used to sit above
      them, which put a partner wall and a GeM banner between the quotation
      and its own conditions. Asked for: these close the document. */
-  if (BANDED) drawStripsBanded({ atFoot: true });
+  if (BANDED && !m.isPurchaseOrder) drawStripsBanded({ atFoot: true });
 
   /* Closing line and page numbers, stamped on every page inside the band
      measured above — so they cannot collide with content, or with each

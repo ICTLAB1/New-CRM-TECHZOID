@@ -195,9 +195,15 @@ export interface DocumentModel {
    * so the sheet means something on its own: signed pages get detached,
    * scanned and emailed back by themselves.
    *
-   * Null on every other document. A proforma and an invoice are demands
-   * for payment, not offers to be countersigned, and a purchase order is
-   * already acknowledged by its own box.
+   * A PURCHASE ORDER USES THE SAME SHEET, for a different reason: its
+   * twenty-five clauses in the money column pushed the summary, the
+   * addresses and the signatures onto a second and third page, and the
+   * order itself has to be the one page a supplier works from. It gets the
+   * annexure without the acceptance block — the supplier acknowledges the
+   * order in the box on the order.
+   *
+   * Null on a proforma and an invoice: those are demands for payment, not
+   * offers to be countersigned, and their terms stay in the column.
    */
   termsPage: {
     title: string;
@@ -210,6 +216,9 @@ export interface DocumentModel {
     /** Statements ABOUT the terms, printed after them and never numbered
      *  — see partitionClauses in clauses.ts. */
     notes: string[];
+    /** Null on a purchase order: the supplier acknowledges it in the box on
+     *  the order itself, so a second signature panel on the annexure would
+     *  be asking for the same signature twice. */
     acceptance: {
       heading: string;
       /** The sentence above the signatures, naming what is accepted. */
@@ -220,7 +229,7 @@ export interface DocumentModel {
       /** Blank rules under each signature. */
       fields: string[];
       sealLabel: string;
-    };
+    } | null;
     /** The line that stops a detached page being read as something else. */
     footNote: string;
   } | null;
@@ -758,7 +767,12 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
      details; drawBankDetails stands down when the column has taken them,
      so they cannot print twice. */
   const isQuotation = docType === "quotation";
-  const terms = isProforma || isQuotation ? [] : allTerms;
+  /* A purchase order's twenty-five clauses joined this list, and 176mm of
+     6.2pt column under the items table is what pushed the summary, the
+     addresses and the signatures onto sheets two and three. They go on an
+     annexure of their own now — see termsPage — so the order itself is the
+     one page a supplier works from. */
+  const terms = isProforma || isQuotation || isPurchaseOrder ? [] : allTerms;
 
   /* ---- notes and terms, below the money block (proforma only) ----
      TWO BLOCKS, NOT ONE. These used to be a single list with the terms
@@ -774,17 +788,18 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const issued = fmtDate(doc.date);
   const buyer = (doc.billName || "").trim();
   const splitTerms = partitionClauses(allTerms);
-  const termsPage: DocumentModel["termsPage"] = isQuotation && allTerms.length
+  const annexureTo = isPurchaseOrder ? "Purchase Order" : "Quotation";
+  const termsPage: DocumentModel["termsPage"] = (isQuotation || isPurchaseOrder) && allTerms.length
     ? {
         title: (L.termsHeading || "Terms & Conditions").toUpperCase(),
         issuer: c.name || "",
         /* Named as an annexure, and carrying the number and date, so a page
            that arrives on its own can be matched to the offer it belongs
            to. */
-        subtitle: `Annexure to Quotation No. ${docNo} dated ${issued}`,
+        subtitle: `Annexure to ${annexureTo} No. ${docNo} dated ${issued}`,
         clauses: splitTerms.numbered,
         notes: splitTerms.notes,
-        acceptance: {
+        acceptance: isPurchaseOrder ? null : {
           heading: "ACCEPTANCE OF QUOTATION",
           /* The amount is named in figures AND words, as on the quotation
              itself: a signature against a figure alone is the easiest
@@ -799,9 +814,11 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
           fields: ["Name", "Designation", "Date"],
           sealLabel: L.sealLabel || "Company Seal",
         },
-        footNote:
-          `This annexure forms an integral part of Quotation No. ${docNo} and is to be read together with it. `
-          + "Acceptance may be signified by returning this page signed, or by issuing a purchase order referring to the quotation number above.",
+        footNote: isPurchaseOrder
+          ? `This annexure forms an integral part of Purchase Order No. ${docNo} and is to be read together with it. `
+            + "Commencement of supply, acknowledgement, or delivery against the order constitutes acceptance of these terms in full."
+          : `This annexure forms an integral part of Quotation No. ${docNo} and is to be read together with it. `
+            + "Acceptance may be signified by returning this page signed, or by issuing a purchase order referring to the quotation number above.",
       }
     : null;
 

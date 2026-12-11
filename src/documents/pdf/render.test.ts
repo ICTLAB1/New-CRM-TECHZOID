@@ -98,7 +98,7 @@ const modelFor = (docType: "quotation" | "proforma" | "invoice" | "purchase_orde
   return { model, rows: totals.rows };
 };
 
-const render = (docType: "quotation" | "proforma" | "invoice") => {
+const render = (docType: "quotation" | "proforma" | "invoice" | "purchase_order") => {
   const totals = computeDocument(doc, "Delhi");
   const model = buildDocumentModel({
     doc, settings, totals, docType, template: DEFAULT_DOC_TEMPLATE,
@@ -212,13 +212,18 @@ describe("the quotation's terms and acceptance page", () => {
     }
   });
 
-  it("belongs to a quotation and nothing else", () => {
+  it("asks for a countersignature on a quotation and nothing else", () => {
     /* A proforma and an invoice demand payment rather than offer terms to
-       be countersigned, and a purchase order has its own acknowledgement. */
+       be countersigned. A purchase order does take the annexure — its
+       twenty-five clauses will not share a page with the order — but not
+       the acceptance panel: the supplier signs the acknowledgement box on
+       the order itself, and asking twice is asking for the wrong one back. */
     for (const kind of ["proforma", "invoice"] as const) {
       expect(render(kind), kind).not.toContain("ACCEPTANCE OF QUOTATION");
+      expect(modelFor(kind).model.termsPage, kind).toBe(null);
     }
-    expect(modelFor("purchase_order").model.termsPage).toBe(null);
+    expect(render("purchase_order")).not.toContain("ACCEPTANCE OF QUOTATION");
+    expect(modelFor("purchase_order").model.termsPage?.acceptance).toBe(null);
   });
 });
 
