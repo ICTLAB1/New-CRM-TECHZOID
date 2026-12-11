@@ -7,6 +7,7 @@ import { DEFAULT_DOC_TEMPLATE } from "../../domain/documents/template";
 import { computeDocument } from "../../domain/tax/compute";
 import { scanMatrix } from "../../domain/documents/scanCode";
 import { DOC_PARTNERS, DOC_PARTNERS_ROW } from "../../assets/docBands";
+import { PURCHASE_ORDER_TERMS } from "../../domain/documents/terms";
 
 /**
  * WHAT IS ACTUALLY ON THE PAGE.
@@ -324,11 +325,11 @@ describe("the scan code on the page", () => {
   const SCAN_MM = 24;
 
   /** The module rectangles themselves, for a test about where they are. */
-  const moduleRects = (bytes: Uint8Array, size: number) => {
+  const moduleRects = (bytes: Uint8Array, size: number, mm = SCAN_MM) => {
     const stream = pdfStreams(bytes);
     const out: Array<{ x: number; y: number; w: number; h: number }> = [];
     const re = /([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re\s+f/g;
-    const cellPt = (SCAN_MM / size) * (72 / 25.4);
+    const cellPt = (mm / size) * (72 / 25.4);
     for (let m = re.exec(stream); m; m = re.exec(stream)) {
       const r = { x: +m[1]!, y: +m[2]!, w: +m[3]!, h: +m[4]! };
       if (Math.abs(Math.abs(r.h) - cellPt) < cellPt * 0.2) out.push(r);
@@ -337,16 +338,17 @@ describe("the scan code on the page", () => {
     return out;
   };
 
-  const modulesFromPdf = (bytes: Uint8Array, size: number): boolean[][] => {
+  const modulesFromPdf = (bytes: Uint8Array, size: number, mm = SCAN_MM): boolean[][] => {
     const stream = pdfStreams(bytes);
     const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
     const re = /([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) re\s+f/g;
     for (let m = re.exec(stream); m; m = re.exec(stream)) {
       rects.push({ x: +m[1]!, y: +m[2]!, w: +m[3]!, h: +m[4]! });
     }
-    /* One cell is 18mm/size; everything else drawn on the page is taller
-       than two of them. */
-    const cellPt = (SCAN_MM / size) * (72 / 25.4);
+    /* One cell is mm/size; everything else drawn on the page is taller
+       than two of them. A purchase order's square is the 15mm one at the
+       head of the page, not the 24mm one every other document carries. */
+    const cellPt = (mm / size) * (72 / 25.4);
     const cells = rects.filter((r) => Math.abs(Math.abs(r.h) - cellPt) < cellPt * 0.2);
     expect(cells.length, "no module rows found in the PDF").toBeGreaterThan(0);
 
@@ -412,6 +414,30 @@ describe("the scan code on the page", () => {
     expect(Math.min(...plainCells.map((r) => r.x))).toBeGreaterThan(A4_W * 0.4);
   });
 
+  it("is at the head of a purchase order, top right beside the reference card", () => {
+    /* ASKED FOR IN THOSE WORDS: "the barcode is showing in middle.. it
+       must come top right". It was in the signature row half way down the
+       sheet — where it went when the masthead was given over to artwork
+       and the top right was thought to be spoken for. It is not: the
+       reference card gives up 5mm a cell and the square sits beside it.
+       PDF coordinates run up from the bottom-left, so a large y is the
+       top of the sheet. */
+    const A4_W = 595.28, A4_H = 841.89;
+    const po = modelFor("purchase_order");
+    const cells = moduleRects(
+      new Uint8Array(renderDocumentPdf(po).output("arraybuffer")),
+      scanMatrix(po.model.scan!.payload).length,
+      15,
+    );
+    expect(Math.min(...cells.map((r) => r.x))).toBeGreaterThan(A4_W * 0.75);
+    expect(Math.max(...cells.map((r) => r.y))).toBeGreaterThan(A4_H * 0.82);
+    /* ONCE, not twice. Drawing it at the head without standing the old one
+       down would put the same payload on the page in two places, and the
+       one in the middle is the one that was complained about. */
+    const span = Math.max(...cells.map((r) => r.x + r.w)) - Math.min(...cells.map((r) => r.x));
+    expect(span).toBeLessThan((16 / 25.4) * 72);
+  });
+
   it("prints the number too, for anyone without a camera", () => {
     /* No caption under the square in the header: the number plaque is
        two centimetres away, and the words would not fit the height the
@@ -426,7 +452,8 @@ describe("the scan code on the page", () => {
       expect(model.scan, kind).not.toBeNull();
       const bytes = new Uint8Array(renderDocumentPdf({ model, rows }).output("arraybuffer"));
       const want = scanMatrix(model.scan!.payload);
-      expect(modulesFromPdf(bytes, want.length), kind).toEqual(want);
+      expect(modulesFromPdf(bytes, want.length, kind === "purchase_order" ? 15 : SCAN_MM), kind)
+        .toEqual(want);
     }
   });
 
@@ -983,5 +1010,61 @@ describe("the UPI payment square", () => {
       const end = r.x + ruler.getTextWidth(r.text) * (72 / 25.4);
       expect(end, `"${r.text}" runs under the QR`).toBeLessThanOrEqual(square!.x + 1);
     }
+  });
+});
+
+/* ────────────────── the purchase order's page budget ──────────────────
+ * Asked for in these words: "the PO format you made is with too much
+ * empty spaces i want all must be in one page", and then "complete
+ * purchase order must be balanced in 2 pages".
+ *
+ * It ran to three sheets with half of page one blank. These pin the two
+ * decisions that fixed it, because both are invisible in a model
+ * assertion and neither leaves a mark in the text of the page.
+ */
+describe("a purchase order's page count", () => {
+  const poDoc = {
+    ...doc,
+    number: "TZ/PO/2026-27/0007",
+    billName: "", billGstin: "",
+    vendorName: "Redington (India) Limited",
+    vendorGstin: "33AAACR0977P1ZL",
+    vendorAddress: "SPL Guindy House, 95 Mount Road",
+    vendorState: "Tamil Nadu",
+    shipSameAsBilling: false,
+    shipName: "Acme Manufacturing India Pvt Ltd",
+    shipAddress: "Plot 88, Sector 63",
+    shipState: "Delhi",
+    terms: [...PURCHASE_ORDER_TERMS],
+  };
+
+  const pagesFor = (overrides: Record<string, unknown> = {}) => {
+    const d = { ...poDoc, ...overrides };
+    const totals = computeDocument({ ...d, billState: d.vendorState }, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: "purchase_order", template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    return renderDocumentPdf({ model, rows: totals.rows }).getNumberOfPages();
+  };
+
+  it("fits the order on one sheet and its twenty-five clauses on the next", () => {
+    /* Three sheets before: the clauses in the money column are 176mm of
+       6.2pt type the renderer keeps whole, so it opened a page for the
+       block and took the summary, the addresses and the signatures with
+       it — then spilled six clauses onto a third page with nothing else
+       on it. */
+    expect(pagesFor()).toBe(2);
+  });
+
+  it("still takes a second sheet for the items when there are enough of them", () => {
+    /* The budget is not bought by clipping: a long order grows, it does
+       not squeeze. Only the proof that two pages is what a normal order
+       costs, rather than a ceiling the renderer enforces. */
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      id: String(i + 1), desc: `Line item number ${i + 1}`, qty: 2, unit: "Nos.", rate: 18500, gst: 18,
+    }));
+    expect(pagesFor({ items: many })).toBeGreaterThan(2);
   });
 });

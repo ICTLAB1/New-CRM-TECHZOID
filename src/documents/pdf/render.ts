@@ -908,12 +908,47 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     /* 7.4pt, not the column's 6.2: this page exists so the terms can be
        read before they are signed. */
     const NUM_W = 7;
-    const CLAUSE_SIZE = 7.4;
-    const CLAUSE_LEAD = 3.6;
+    /* ONE SHEET IF IT WILL TAKE ONE, and the type gives up as little as it
+       has to for that. Twenty-five purchase-order clauses at 7.4pt came to
+       235mm, which ran six of them onto a third page with nothing else on
+       it — a page a supplier has to be sent, file and look after for six
+       clauses. Each step down is tried in turn and the first that fits is
+       taken, so a document whose terms already fit is set at full size and
+       nothing shrinks that did not have to.
+       6.2pt is the floor. Below that the page stops being the thing it
+       exists to be: terms a person can read before signing. Longer sets
+       than that simply flow, as they did before. */
+    const STEPS: Array<[size: number, lead: number, gap: number]> = [
+      [7.4, 3.6, 2.2], [7.0, 3.4, 2.0], [6.6, 3.2, 1.9], [6.2, 3.0, 1.8],
+    ];
+    const room = A4.h - footReserve - y;
+    const measureAll = ([size, lead, gap]: [number, number, number]): number => {
+      let h = 0;
+      for (const clause of tp.clauses) {
+        h += layoutClause(clause, CW - NUM_W, size).lines.length * lead + gap;
+      }
+      for (const note of tp.notes) {
+        h += layoutClause(note, CW - 6, size).lines.length * lead + 6 + 6;
+      }
+      /* The acceptance panel is a fixed block and the foot note is two
+         lines; both have to land on the same sheet or there was no point
+         shrinking the clauses. */
+      if (tp.acceptance) {
+        h += 10 + (pdf.splitTextToSize(tp.acceptance.statement, CW - 8) as string[]).length * 4 + 6 + 50 + 6;
+      }
+      h += (pdf.splitTextToSize(tp.footNote, CW) as string[]).length * 3.4 + 8;
+      return h;
+    };
+    /* BACK TO FULL SIZE WHEN NOTHING FITS, not down to the floor. Shrinking
+       buys nothing on a set that spills whatever size it is set at — it
+       would only make a quotation's twenty-one clauses harder to read
+       across the same two sheets they always took. */
+    const [CLAUSE_SIZE, CLAUSE_LEAD, CLAUSE_GAP] =
+      STEPS.find((step) => measureAll(step) <= room) ?? STEPS[0]!;
 
     for (let i = 0; i < tp.clauses.length; i++) {
       const c = layoutClause(tp.clauses[i]!, CW - NUM_W, CLAUSE_SIZE);
-      const h = c.lines.length * CLAUSE_LEAD + 2.2;
+      const h = c.lines.length * CLAUSE_LEAD + CLAUSE_GAP;
       need(h);
       pdf.setFont("helvetica", "normal").setFontSize(CLAUSE_SIZE).setTextColor(...INK);
       pdf.text(`${i + 1}.`, M, y);
@@ -1070,6 +1105,10 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
      attempt at 26mm with "Scan in the CRM" underneath came to 44mm and
      pushed the signature block onto a page of its own. */
   const SCAN_SIZE = 24;
+  /* 15mm, the height of the reference card it sits beside, so the two line
+     up as one row. A 15mm square of this density reads off a phone held a
+     hand's width away, which is how a verification square is used. */
+  const SCAN_HEAD = 15;
 
   /**
    * The square itself, white field and all. Returns the size of the whole
@@ -1377,9 +1416,20 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       ...m.details.slice(1, 3),
       ...(revision ? [revision] : []),
     ];
-    const cardW = Math.min(118, cells.length * 29);
-    const cardX = M + CW - cardW;
+    /* THE SCAN SQUARE, TOP RIGHT. On a purchase order it used to sit in the
+       signature row half way down the sheet, which is where it was put when
+       the masthead went over to artwork and the top right stopped being
+       free. It is free: the reference card does not need the full 116mm,
+       and a verification square belongs at the head of the document, not
+       beside a signature. The cells give up 5mm each to pay for it. */
+    const headScan = m.isPurchaseOrder && m.scan ? SCAN_HEAD : 0;
+    const headScanBox = headScan ? headScan + SCAN_QUIET * 2 : 0;
+    const cardW = Math.min(118 - headScanBox, cells.length * (headScan ? 24 : 29));
+    const cardX = M + CW - headScanBox - (headScan ? 4 : 0) - cardW;
     const cardH = 15;
+    if (headScan) {
+      paintScanSquare(m.scan!.payload, M + CW - headScanBox, top, headScan);
+    }
 
     /* THE TITLE IS FITTED TO WHAT THE CARD LEAVES. At a fixed 25pt
        "PROFORMA INVOICE" ran straight under the card and the document
@@ -1616,12 +1666,12 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /**
    * @param minH       Floor for the row's height, so the card can be squared
    *                   off against a box drawn beside it in the same row.
-   * @param scanInCard Put the scan square inside the signature card instead
-   *                   of out at the left margin — which is where it lives
-   *                   when there is no bank card, and where a purchase
-   *                   order's acknowledgement box now goes.
+   * @param scan       False when the square has already been drawn at the
+   *                   head of the document — a purchase order's is top
+   *                   right beside the reference card, and a second one in
+   *                   this row would be the same payload twice.
    */
-  function drawBankAndSignBanded({ minH = 0, scanInCard = false } = {}): void {
+  function drawBankAndSignBanded({ minH = 0, scan = true } = {}): void {
     const bank = m.money.bankBelow ? m.money.bank : null;
     const gap = 5;
     const leftW = bank ? CW * 0.52 : 0;
@@ -1641,7 +1691,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        fitting on page one and the terms starting on page three. A 21mm
        QR reads off a phone at arm's length. */
     const scanSize = 21;
-    const scanBox = m.scan ? scanSize + SCAN_QUIET * 2 : 0;
+    const scanBox = scan && m.scan ? scanSize + SCAN_QUIET * 2 : 0;
     /* THE UPI SQUARE, on the bank card, where the money is.
        It is the image the company uploaded, never one drawn here: a QR
        encodes a payee address, and a square this renderer composed itself
@@ -1652,7 +1702,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const h = Math.max(
       bank ? 15 + bank.rows.length * 4.6 : 0,
       stamp ? 21 : 19,
-      scanInCard ? 0 : scanBox,
+      scanBox,
       upi ? upiSize + 16 : 0,
       minH,
     );
@@ -1699,7 +1749,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     pdf.roundedRect(rightX, top, rightW, h, 2.4, 2.4, "FD");
     /* Where the signature's own text starts: past the scan square when that
        has come inside the card. */
-    const signX = rightX + (scanInCard && m.scan ? scanBox + 6 : 0);
+    const signX = rightX;
     const signW = rightX + rightW - signX;
     /* h - 3, not h - 7: the card is tight enough now that a seal
        inset on both edges came out at 14mm, which is a sticker, not a
@@ -1727,8 +1777,8 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
     /* After the cards, not before: the bank card is a filled rounded
        rectangle and it painted straight over the square. */
-    if (m.scan) {
-      const sx = scanInCard ? rightX + 3 : bank ? M + leftW - scanBox - 4 : M + 2;
+    if (scan && m.scan) {
+      const sx = bank ? M + leftW - scanBox - 4 : M + 2;
       paintScanSquare(m.scan.payload, sx, top + (h - scanBox) / 2, scanSize);
     }
 
@@ -1873,7 +1923,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        signature card to make room for the box at the left margin. */
     if (m.isPurchaseOrder && m.signature.acceptance) {
       const rowTop = y;
-      drawBankAndSignBanded({ minH: acceptanceHeight(), scanInCard: true });
+      drawBankAndSignBanded({ minH: acceptanceHeight(), scan: false });
       const rowBottom = y;
       y = rowTop;
       drawSignature({ signatureBlock: false, width: CW * 0.47 });
