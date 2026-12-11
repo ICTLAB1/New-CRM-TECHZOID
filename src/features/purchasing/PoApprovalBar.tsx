@@ -4,7 +4,7 @@ import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import {
   approvalErrorMessage, decidePoApproval, openRequestFor, poApprovalQueue,
-  readPoApproval, requestPoApproval, withdrawPoApproval, type PoApprovalRow,
+  notifyPoApproval, readPoApproval, requestPoApproval, withdrawPoApproval, type PoApprovalRow,
 } from "../../data/poApproval";
 import {
   approvalLabel, approvalTone, mayDecidePoApproval, mayRequestPoApproval,
@@ -68,11 +68,26 @@ export function PoApprovalBar({ doc, companyId, role, onChanged }: Props) {
   const open = openRequestFor(queue, doc.id);
   const last = queue.find((r) => r.poId === doc.id && r.state !== "pending") ?? null;
 
-  const run = async (what: () => Promise<unknown>, done: string) => {
+  /**
+   * @param what  The action. If it returns an approval id, the people who
+   *              should hear are told about it.
+   */
+  const run = async (what: () => Promise<unknown>, done: string, tell = true) => {
     setBusy(true);
     try {
-      await what();
-      toast(done, "good");
+      const out = await what();
+      /* THE EMAIL IS NOT THE RECORD, so it is sent after the decision has
+         taken and its failure is reported rather than thrown. An Admin
+         whose mailbox is disconnected still approves orders. */
+      const id = typeof out === "string" && out ? out : open?.id;
+      let note = "";
+      if (tell && id) {
+        const told = await notifyPoApproval(id);
+        if (!told.sent && told.reason && told.reason !== "nobody to tell") {
+          note = ` (nobody could be emailed: ${told.reason})`;
+        }
+      }
+      toast(done + note, note ? "warn" : "good");
       setNote("");
       setAsking(false);
       setDeciding(null);
@@ -114,7 +129,9 @@ export function PoApprovalBar({ doc, companyId, role, onChanged }: Props) {
 
         {mayWithdrawPoApproval(state) && open ? (
           <Button tone="quiet" disabled={busy}
-            onClick={() => run(() => withdrawPoApproval(open.id), "Taken back off the Admin's desk.")}>
+            /* Nobody is emailed about a request being taken back: the
+               Admin never acted on it, and a mail saying so is noise. */
+            onClick={() => run(() => withdrawPoApproval(open.id), "Taken back off the Admin's desk.", false)}>
             Withdraw request
           </Button>
         ) : null}

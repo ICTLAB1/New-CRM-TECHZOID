@@ -7,7 +7,7 @@ import { computeDocument } from "../../domain/tax/compute";
 import type { Role } from "../../domain/analytics/scope";
 import { mayDecidePoApproval } from "../../domain/purchasing/poApproval";
 import {
-  approvalErrorMessage, decidePoApproval, poApprovalQueue, readPurchaseOrders,
+  approvalErrorMessage, decidePoApproval, notifyPoApproval, poApprovalQueue, readPurchaseOrders,
   type PoApprovalRow,
 } from "../../data/poApproval";
 
@@ -85,7 +85,15 @@ export function PoApprovalsTable({ company, role, sellerState }: Props) {
     setSaving(true);
     try {
       await decidePoApproval(deciding.row.id, deciding.as, note);
-      toast(deciding.as === "approved" ? "Approved." : "Rejected, and the reason has gone back.", "good");
+      /* After the decision, never instead of it: a disconnected mailbox
+         must not stop an Admin approving an order. */
+      const told = await notifyPoApproval(deciding.row.id);
+      const quiet = !told.sent && told.reason && told.reason !== "nobody to tell"
+        ? ` (nobody could be emailed: ${told.reason})` : "";
+      toast(
+        (deciding.as === "approved" ? "Approved." : "Rejected, and the reason has gone back.") + quiet,
+        quiet ? "warn" : "good",
+      );
       setDeciding(null);
       setNote("");
       await load();

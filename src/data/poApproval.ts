@@ -1,4 +1,5 @@
 import { getDb, hasBackend } from "./backend";
+import { fnPath, fnToken } from "./functions";
 import type { PoApprovalState } from "../domain/purchasing/poApproval";
 
 /**
@@ -120,6 +121,33 @@ export async function pendingPoApprovalCount(company: string): Promise<number> {
   } catch {
     /* A badge is not worth an error page. */
     return 0;
+  }
+}
+
+/**
+ * Tell the people who should hear.
+ *
+ * THE SERVER PICKS THE RECIPIENTS, from the approval's own id — a
+ * browser that could name the addresses could email anybody on the
+ * company's mailbox. All this hands over is which request it is.
+ *
+ * NEVER THROWS. The approval is recorded either way: an email that will
+ * not send is worth reporting and is not worth undoing a decision over.
+ */
+export async function notifyPoApproval(approvalId: string): Promise<{ sent: number; reason?: string }> {
+  if (!hasBackend()) return { sent: 0, reason: "no backend" };
+  try {
+    const token = await fnToken();
+    const resp = await fetch(fnPath("po-approval-notify"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ approvalId }),
+    });
+    const body = (await resp.json().catch(() => ({}))) as { sent?: number; reason?: string; error?: string };
+    if (!resp.ok) return { sent: 0, reason: body?.error || `the server said ${resp.status}` };
+    return { sent: Number(body?.sent ?? 0), reason: body?.reason };
+  } catch (e) {
+    return { sent: 0, reason: (e as Error)?.message || "the notification could not be sent" };
   }
 }
 
