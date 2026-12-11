@@ -172,6 +172,29 @@ it, which showed up as a grey smudge under Microsoft. The card's own
 bottom border is at y=184–186; y=176–183 is the side edges and nothing
 else.
 
+### `doc-footer-contact.png` is a CUT of `doc-footer.png`
+
+The supplied footer opens with the wordmark and the company name. On page
+one that printed them a second time a few centimetres under the masthead
+that already carries them, and it was asked for in these words:
+"repeating company logo here is not looking good". The letterhead says
+whose document this is; the foot says how to reach them.
+
+Three groups — India Office, UAE Office, and the web/mail/phone column —
+are lifted whole from the supplied band, below the arc along its top
+edge, and spread across the width the wordmark used to take. The two gold
+rules between them are one divider slice from the same band, reused. The
+arc itself is copied across untouched. Every glyph, flag and icon is the
+supplied artwork at its supplied size, pixel for pixel: nothing is
+typeset, scaled or redrawn, so the rule above is kept.
+
+`doc-footer.png` stays here as supplied. If the band is ever replaced,
+**recut this file from the new one** rather than editing it, and recut
+`src/assets/docBands.ts` from the result. Mind where the cut lands: the
+arc occupies y=0–11 across the full width, and the vertical gold rules
+are at x=277, 538 and 760. A cut that starts below y=12 keeps the arc
+whole; one that starts above it leaves a stub of white in the navy.
+
 ## The alt text
 
 `SIGNATURE_IMAGE_ALT` is what a reader sees when their mail client blocks
