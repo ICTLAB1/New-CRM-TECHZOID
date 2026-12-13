@@ -26,11 +26,14 @@ import { approvalCopies } from "../lib/poApprovalCopies.mjs";
  *
  * WHO IS COPIED. Asked for: "on approval email notification must be sent
  * to same agent who created the PO and cc to
- * kuldeep.k@techzoidtechnologies.com". The agent who raised it is already
- * the recipient of every decision; the copy goes on the APPROVED one
- * only. A rejected order commits the company to nothing, and copying a
- * third person on "your order was turned down" is a different thing from
- * keeping purchasing informed of what has been sanctioned.
+ * kuldeep.k@techzoidtechnologies.com", and then "cc kuldeep on rejections
+ * too". The agent who raised it is the recipient of every decision; the
+ * copy goes on both of them.
+ *
+ * It is the DECISION that is copied, not the request. An order still
+ * sitting on an Admin's desk is nobody else's business yet — purchasing
+ * hears what was settled, approved or turned down, and is not drawn into
+ * the deciding.
  *
  * The address is read from the company's settings (`poApprovalCc`) and
  * falls back to the one asked for, so it can be changed by whoever runs
@@ -106,10 +109,10 @@ export async function handler(event) {
     .from("profiles").select("name").eq("id", approval.requested_by).maybeSingle();
   const who = String(raiser?.name ?? "").trim() || "A colleague";
 
-  /* The standing copy on an approved order. Blank in settings turns it
-     off; anything else replaces it. */
+  /* The standing copy on a decided order, approved or rejected. Blank in
+     settings turns it off; anything else replaces it. */
   let copies = [];
-  if (approval.state === "approved") {
+  if (!asking) {
     const { data: conf } = await admin
       .from("settings").select("data").eq("company_id", approval.company_id).maybeSingle();
     copies = approvalCopies(

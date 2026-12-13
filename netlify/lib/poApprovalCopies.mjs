@@ -1,13 +1,15 @@
 /**
- * Who is copied on an approved purchase order.
+ * Who is copied on a decided purchase order.
  *
  * Asked for: "on approval email notification must be sent to same agent
- * who created the PO and cc to kuldeep.k@techzoidtechnologies.com". The
- * agent who raised it is the recipient of every decision already; this
- * is the standing copy, and it goes on the APPROVED mail only — a
- * rejected order commits the company to nothing, and copying a third
- * person on "your order was turned down" is a different thing from
- * keeping purchasing informed of what has been sanctioned.
+ * who created the PO and cc to kuldeep.k@techzoidtechnologies.com", and
+ * then "cc kuldeep on rejections too". The agent who raised it is the
+ * recipient of every decision; this is the standing copy, and it goes on
+ * both of them.
+ *
+ * It is the DECISION that is copied, never the request. An order still
+ * sitting on an Admin's desk is nobody else's business yet: purchasing
+ * hears what was settled, and is not drawn into the deciding.
  *
  * Its own file so the rule can be tested without standing up a mailbox,
  * a database and a signed-in user to find out who would have been on the

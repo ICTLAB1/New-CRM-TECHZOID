@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_PO_APPROVAL_CC, approvalCopies } from "./poApprovalCopies.mjs";
 
-describe("who is copied on an approved purchase order", () => {
+describe("who is copied on a decided purchase order", () => {
   it("copies the standing address when the company has set nothing", () => {
     expect(approvalCopies(undefined)).toEqual([DEFAULT_PO_APPROVAL_CC]);
     expect(approvalCopies(null)).toEqual([DEFAULT_PO_APPROVAL_CC]);
@@ -45,16 +45,22 @@ describe("where the copy is applied", () => {
     join(import.meta.dirname, "..", "functions", "po-approval-notify.mjs"), "utf8",
   );
 
-  it("is built on an approved decision and on nothing else", () => {
-    /* A rejected order commits the company to nothing. The guard is read
-       out of the source because the alternative — standing up a mailbox,
-       a database and a signed-in user to find out who would have been on
-       the CC line — tests the scaffolding more than the rule. */
-    expect(src).toContain('approval.state === "approved"');
+  it("is built on a decision and never on a request", () => {
+    /* Approved or rejected, purchasing hears what was settled. An order
+       still on an Admin's desk is nobody else's business yet, so the
+       copy must sit inside the not-asking branch and nowhere else.
+
+       The guard is read out of the source because the alternative —
+       standing up a mailbox, a database and a signed-in user to find out
+       who would have been on the CC line — tests the scaffolding more
+       than the rule. */
     const at = src.indexOf("approvalCopies(");
     expect(at).toBeGreaterThan(-1);
-    const guard = src.lastIndexOf('if (approval.state === "approved")', at);
-    expect(guard, "the copy is built inside the approved branch").toBeGreaterThan(-1);
+    const guard = src.lastIndexOf("if (!asking) {", at);
+    expect(guard, "the copy is built inside the decided branch").toBeGreaterThan(-1);
+    /* And it is built in exactly one place, so nothing further down the
+       file can re-enable it for a request still waiting. */
+    expect(src.split("approvalCopies(").length - 1, "one call, in one branch").toBe(1);
   });
 
   it("sends the copy rather than computing it and forgetting it", () => {
