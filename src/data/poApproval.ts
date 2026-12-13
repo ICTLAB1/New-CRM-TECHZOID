@@ -205,6 +205,33 @@ export async function readPurchaseOrders(
   return out;
 }
 
+/**
+ * The orders that were already out when approval was introduced.
+ *
+ * ONE SWEEP, ONCE, AND IT CANNOT COME BACK. The cut-off was fixed when
+ * migration 078 ran: an order raised a minute afterwards is outside it
+ * for ever, so this is not a bulk approve button wearing a different
+ * label. It takes only orders whose status says they went to a supplier
+ * — a draft from before the cut-off is still a draft nobody committed
+ * to — and every row it writes says on its face that it was authorised
+ * in bulk and not reviewed one by one.
+ *
+ * It runs as the Admin who presses it, so the name on the record is the
+ * person who gave the instruction.
+ */
+export async function legacyPoCount(): Promise<number> {
+  if (!hasBackend()) return 0;
+  const { data, error } = await getDb().rpc("legacy_po_count");
+  if (error) return 0;
+  return Number(data ?? 0);
+}
+
+export async function grandfatherPoApprovals(): Promise<number> {
+  const { data, error } = await getDb().rpc("grandfather_po_approvals");
+  if (error) throw new Error(error.message || "Those orders could not be authorised.");
+  return Number(data ?? 0);
+}
+
 /** The live request against one order, if there is one. */
 export function openRequestFor(queue: readonly PoApprovalRow[], poId: string): PoApprovalRow | null {
   return queue.find((r) => r.poId === poId && r.state === "pending") ?? null;
