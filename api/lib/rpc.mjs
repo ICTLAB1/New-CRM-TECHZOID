@@ -120,6 +120,25 @@ export const CALLABLE = {
      one. */
   withdraw_discount_approval: [{ args: ["p_approval"], returns: "scalar" }],
 
+  /* ── authorising a purchase order ──
+     A purchase order is the company promising to pay somebody, so none of
+     these does what it is told without checking first: the role, the
+     state, and whether the order has changed since it was read. They are
+     security definer for that reason, which is also why they are the ONLY
+     way the approval columns move — `authenticated` holds no privilege on
+     them. See supabase/077_po_approval.sql. */
+  request_po_approval: [{ args: ["p_po", "p_note"], returns: "scalar" }],
+  decide_po_approval: [{ args: ["p_approval", "p_decision", "p_note"], returns: "scalar" }],
+  withdraw_po_approval: [{ args: ["p_approval"], returns: "scalar" }],
+
+  /* The one-off sweep for orders that were already with suppliers when
+     approval was introduced, and the count behind the button that offers
+     it. Admin-only, and bounded by a cut-off fixed when 078 ran — see
+     supabase/078_po_approval_grandfather.sql for why that stops it being
+     a bulk approve button. */
+  legacy_po_count: [{ args: [], returns: "scalar" }],
+  grandfather_po_approvals: [{ args: [], returns: "scalar" }],
+
   /* The price book as a salesperson may see it: product, SKU, licence
      term, and the MINIMUM SELLING PRICE. There is no cost column in the
      result because there is no cost column in the function's select — the

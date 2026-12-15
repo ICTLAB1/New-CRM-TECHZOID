@@ -462,7 +462,25 @@ describe("the whitelist itself", () => {
       "approval_lines",
       "create_company",
       "decide_discount_approval",
+      /* ── AUTHORISING A PURCHASE ORDER ──
+         Doors on these are safe for the reason the discount ones are:
+         each checks its own authority rather than trusting the caller.
+         `decide_po_approval` raises for anybody but an Admin of that
+         company and for an order that changed since it was read;
+         `request_po_approval` raises for an order that is not yours.
+         They are also the ONLY way the approval columns move at all —
+         `authenticated` is granted no privilege on them, so a browser
+         that got past this list still could not write itself an
+         approval. supabase/tests/po_approval.sql is what says so. */
+      "decide_po_approval",
       "find_duplicate_customer",
+      /* The one-off sweep for purchase orders that were already with
+         suppliers when approval was introduced, and the count behind the
+         button offering it. Admin-only, and bounded by a cut-off fixed
+         when 078 ran: an order raised after it is out of reach for ever,
+         which is what stops this being a bulk approve button. */
+      "grandfather_po_approvals",
+      "legacy_po_count",
       /* Added for the price book. A salesperson's own approval requests
          CANNOT be a select on discount_approvals: that row carries the
          distributor discount, and /rest lets a caller pick its own
@@ -504,7 +522,9 @@ describe("the whitelist itself", () => {
       "report_quotes_by_seller",
       "report_thinnest_deals",
       "request_discount_approval",
+      "request_po_approval",
       "withdraw_discount_approval",
+      "withdraw_po_approval",
       /* LIVE SYNC, added when the phone app arrived and forty-five second
          polling stopped being good enough for two people on one deal. It
          returns a timestamp and a count and nothing else — no row, no
