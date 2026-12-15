@@ -1,6 +1,6 @@
 import type { Db, DbRealtime } from "./db";
 import { getDb, getRealtime } from "./backend";
-import { ENTITY_EXTRA_COLS, ENTITY_TABLES, dataToSave, rowToItem, selectFor, type EntityBase, type EntityRow, type EntityTable } from "./entities";
+import { ENTITY_EXTRA_COLS, ENTITY_READ_COLS, ENTITY_TABLES, dataToSave, rowToItem, selectFor, type EntityBase, type EntityRow, type EntityTable } from "./entities";
 import { normalizeCustomer, normalizeDocument } from "./normalize";
 import { OBJ_TYPE, type ObjType } from "../domain/documents/objType";
 import type { Customer } from "../domain/customers/customer";
@@ -88,10 +88,34 @@ export function createStore(
        has not run migration 033 has no company column, so no filter is
        applied and everything behaves exactly as it did before. */
     const id = companyId();
-    const query = client.from(table).select(selectFor(table));
-    const { data, error } = await (id ? query.eq("company_id", id) : query);
-    if (error) throw error;
-    return ((data as EntityRow[] | null) || []).map((r) => rowToItem<T>(r));
+    const read = async (columns: string): Promise<EntityRow[]> => {
+      const query = client.from(table).select(columns);
+      const { data, error } = await (id ? query.eq("company_id", id) : query);
+      if (error) throw error;
+      return (data as EntityRow[] | null) || [];
+    };
+
+    try {
+      return (await read(selectFor(table))).map((r) => rowToItem<T>(r));
+    } catch (err) {
+      /*
+       * FALL BACK TO THE THREE COLUMNS EVERY WORKSPACE HAS.
+       *
+       * Only purchase_orders asks for more, and only since migration 077
+       * — which a workspace may not have run. Without this, selecting a
+       * column that does not exist fails the whole query, and because
+       * loadAll waits on every table at once, one missing column takes
+       * the entire CRM down rather than one feature. The same care is
+       * taken over the company filter a few lines up, for the same
+       * reason.
+       *
+       * What is lost is the approval state, and rowToItem reads a row
+       * without those columns as unapproved — which is the safe way for
+       * it to be wrong. Anything else that failed throws on the retry.
+       */
+      if (!ENTITY_READ_COLS[table]?.length) throw err;
+      return (await read("id, owner_id, data")).map((r) => rowToItem<T>(r));
+    }
   }
 
   /**

@@ -35,6 +35,7 @@ vi.mock("../../data/poApproval", async () => {
     decidePoApproval: (...a: unknown[]) => decidePoApproval(...(a as [])),
     withdrawPoApproval: (...a: unknown[]) => withdrawPoApproval(...(a as [])),
     poApprovalQueue: vi.fn(async () => queue),
+    poRequestsFor: vi.fn(async () => queue),
     readPoApproval: vi.fn(async () => readBack),
     readPurchaseOrders: vi.fn(async () => new Map()),
     notifyPoApproval: vi.fn(async () => ({ sent: 1 })),

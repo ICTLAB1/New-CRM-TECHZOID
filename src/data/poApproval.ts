@@ -114,6 +114,29 @@ export async function poApprovalQueue(
   return rows(data).map(toRow);
 }
 
+/**
+ * The requests against ONE order, newest first.
+ *
+ * Not a filter over the company's queue. That query is capped — it has
+ * to be — so on a company with a few hundred approvals behind it the
+ * request belonging to an older order simply is not in the page that
+ * came back, and the screen then shows no Withdraw button on a pending
+ * order and no reason on a rejected one. Asking the database for the
+ * order's own rows cannot go quietly wrong that way, and it is the
+ * cheaper question.
+ */
+export async function poRequestsFor(poId: string): Promise<PoApprovalRow[]> {
+  if (!hasBackend() || !poId) return [];
+  const { data, error } = await getDb()
+    .from("purchase_order_approvals")
+    .select(COLUMNS)
+    .eq("po_id", poId)
+    .order("requested_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(error.message || "The approvals could not be read.");
+  return rows(data).map(toRow);
+}
+
 /** How many are waiting, for the badge on the menu. */
 export async function pendingPoApprovalCount(company: string): Promise<number> {
   try {

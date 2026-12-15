@@ -3,8 +3,9 @@ import { Button, Chip, Field, Textarea } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import {
-  approvalErrorMessage, decidePoApproval, openRequestFor, poApprovalQueue,
-  notifyPoApproval, readPoApproval, requestPoApproval, withdrawPoApproval, type PoApprovalRow,
+  approvalErrorMessage, decidePoApproval, openRequestFor,
+  notifyPoApproval, poRequestsFor, readPoApproval, requestPoApproval, withdrawPoApproval,
+  type PoApprovalRow,
 } from "../../data/poApproval";
 import {
   approvalLabel, approvalTone, mayDecidePoApproval, mayRequestPoApproval,
@@ -59,7 +60,10 @@ export function PoApprovalBar({ doc, companyId, role, onChanged }: Props) {
   useEffect(() => {
     let live = true;
     if (!companyId) return;
-    poApprovalQueue(companyId, "all")
+    /* THIS ORDER'S OWN REQUESTS, not a page of the company's. See
+       poRequestsFor: the company query is capped, and an older order's
+       request falls off the end of it. */
+    poRequestsFor(doc.id)
       .then((rows) => { if (live) setQueue(rows); })
       .catch(() => { /* The strip still works without it; the buttons will say so. */ });
     return () => { live = false; };

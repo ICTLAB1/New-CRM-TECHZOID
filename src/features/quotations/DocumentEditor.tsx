@@ -26,6 +26,7 @@ import { PdfPane } from "../../documents/pdf/PdfPane";
 import type { DocType } from "../../domain/documents/model";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { PoApprovalBar } from "../purchasing/PoApprovalBar";
+import { withLapsedApproval } from "../../domain/purchasing/poApproval";
 import { useDocumentModel } from "./useDocumentModel";
 import { clearFinalOffer, markAsFinal } from "../../domain/documents/finalOffer";
 import {
@@ -107,6 +108,17 @@ export function DocumentEditor({
   team = [], customFields = [], onCreateCustomer, onCreateBankAccount, saved = false, onSave, onClose,
 }: DocumentEditorProps) {
   const [doc, setDoc] = useState<SalesDocument>(initial);
+  /*
+   * THE ORDER AS THE DATABASE LAST SAW IT.
+   *
+   * A purchase order's approval is pinned to its money and its supplier:
+   * change either and a trigger revokes it when the row is written. This
+   * screen holds its own copy of the document, so without a baseline to
+   * compare against it would go on showing the green chip and printing
+   * the authorisation block between the edit and the next reload — for
+   * an order the database has already put back to a draft.
+   */
+  const [baseline, setBaseline] = useState<SalesDocument>(initial);
   const [tab, setTab] = useState<Tab>("document");
   const [showCatalog, setShowCatalog] = useState(false);
   const [showPriceBook, setShowPriceBook] = useState(false);
@@ -115,7 +127,13 @@ export function DocumentEditor({
      per-company and the wrong one would offer the wrong floors. */
   const priceBookCompany = companyId ?? readActiveCompany();
   const paneRef = usePane();
-  const { totals, model } = useDocumentModel(doc, settings, docType);
+  /* What is SHOWN and PRINTED. The same document, unless an approved
+     purchase order has been edited past the point the database would
+     revoke it — then the approval comes off this copy too. Safe-fails:
+     at worst it shows an order as unapproved while the approval still
+     stands, and a reload puts that right. */
+  const shown = withLapsedApproval(baseline, doc);
+  const { totals, model } = useDocumentModel(shown, settings, docType);
 
   const set = <K extends keyof SalesDocument>(key: K) => (e: { target: { value: string } }) =>
     setDoc((d) => ({ ...d, [key]: e.target.value }));
@@ -342,6 +360,9 @@ export function DocumentEditor({
   const saveNow = async (next: SalesDocument = doc) => {
     const filed = await onSave(next);
     if (filed) setDoc(filed);
+    /* The baseline moves with it: what was just written is what any
+       later edit is measured against. */
+    setBaseline(filed || next);
     return filed;
   };
 
@@ -901,19 +922,24 @@ export function DocumentEditor({
               nothing else here commits the company to pay anybody. */}
           {docType === "purchase_order" && saved ? (
             <PoApprovalBar
-              doc={doc}
+              doc={shown}
               companyId={companyId ?? null}
               role={currentUser.role}
               /* Merged into the copy on screen, so the buttons under it
                  and the watermark on the PDF beside it move together. */
-              onChanged={(facts) => setDoc((d) => ({ ...d, ...facts }))}
+              onChanged={(facts) => {
+                setDoc((d) => ({ ...d, ...facts }));
+                /* What was just approved is the order as it stands, so
+                   this becomes the baseline a later edit lapses from. */
+                setBaseline((b) => ({ ...b, ...doc, ...facts }));
+              }}
             />
           ) : null}
 
           <div className="row-tight wrap" style={{ borderTop: "1px solid var(--rule)", paddingTop: 12 }}>
             <DocumentActions
               api={api}
-              doc={doc}
+              doc={shown}
               docType={docType}
               model={model}
               rows={totals.rows}

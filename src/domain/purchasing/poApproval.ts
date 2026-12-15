@@ -209,3 +209,94 @@ function formatStampDate(iso: string): string {
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return `${String(at.getDate()).padStart(2, "0")} ${MONTHS[at.getMonth()]} ${at.getFullYear()}`;
 }
+
+/* ── what revokes an approval ────────────────────────────────────────
+ *
+ * The database does this for real: a BEFORE trigger compares a
+ * fingerprint of the order against the one recorded when it was
+ * approved, and sets it back to a draft when they differ. See
+ * purchase_orders_approval_guard in supabase/077_po_approval.sql.
+ *
+ * THE BROWSER HAS TO KNOW THE SAME RULE, for one window of time the
+ * database cannot cover: the editor holds its own copy of the document.
+ * Approve an order, change a price, and until the screen is reloaded
+ * that copy still says "approved" — so the chip stays green, the send
+ * button stays live, and the PDF prints the authorisation block, for an
+ * order whose approval the database revoked the moment the row was
+ * written. That is the exact failure the whole feature exists to stop.
+ *
+ * It is a FIELD LIST, not a second hash: hashing it twice in two
+ * languages is how the two drift apart without anybody noticing.
+ * poApproval.fingerprint.test.ts reads the SQL and this list and fails
+ * if they stop naming the same fields.
+ */
+
+/** The document-level fields the approval is pinned to. */
+export const APPROVAL_FIELDS_DOC = [
+  "vendorName", "vendorGstin", "currency", "taxType",
+  "overallDiscType", "overallDisc", "roundOff",
+] as const;
+
+/** The per-line fields it is pinned to. */
+export const APPROVAL_FIELDS_LINE = [
+  "desc", "hsn", "qty", "rate", "disc", "gst", "unit",
+] as const;
+
+/* Structural, not a named document type: this file is read by the
+   editor, the PDF model and the send dialog, and tying it to
+   SalesDocument would make the domain depend on the shape of a screen's
+   state. Everything it reads is optional. */
+interface Doc {
+  readonly approvalState?: unknown;
+  readonly items?: unknown;
+  readonly [field: string]: unknown;
+}
+
+/** Everything the approval is pinned to, flattened for comparison. */
+function pinned(doc: Doc | null | undefined): string {
+  const d = doc ?? {};
+  const head = APPROVAL_FIELDS_DOC.map((k) => String(d[k] ?? "")).join("|");
+  const items = Array.isArray(d["items"]) ? (d["items"] as Doc[]) : [];
+  const lines = items
+    .map((it) => APPROVAL_FIELDS_LINE.map((k) => String(it?.[k] ?? "")).join("~"))
+    .join(";");
+  return `${head}|${lines}`;
+}
+
+/**
+ * Has the order changed in a way that costs it its approval?
+ *
+ * False when it was never approved: there is nothing to lose. False for
+ * a changed subject line or a fixed typo in the delivery note — an
+ * approval that lapses whenever anybody touches anything is one nobody
+ * trusts, and the Admins start approving without reading.
+ */
+export function approvalLapsed(
+  asApproved: Doc | null | undefined,
+  now: Doc | null | undefined,
+): boolean {
+  if (poApprovalState(asApproved as ApprovalFacts) !== "approved") return false;
+  return pinned(asApproved) !== pinned(now);
+}
+
+/**
+ * The document as it should be SHOWN and PRINTED.
+ *
+ * Unchanged unless an approved order has been edited past the point the
+ * database would revoke it, in which case the approval comes off the
+ * copy on screen as well. Safe-fails: the worst it does is show an
+ * order as unapproved while the database still holds the approval, and
+ * a reload puts that right. The opposite — showing an approval the
+ * database has dropped — is the one that gets an unauthorised order
+ * emailed to a supplier.
+ */
+export function withLapsedApproval<T>(asApproved: T | null | undefined, now: T): T {
+  if (!approvalLapsed(asApproved as Doc, now as Doc)) return now;
+  return {
+    ...now,
+    approvalState: "draft",
+    approvedByName: null,
+    approvedAt: null,
+    approvalRef: null,
+  };
+}

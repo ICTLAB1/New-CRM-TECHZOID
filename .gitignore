@@ -34,3 +34,4 @@ previews/
 make-previews.mts
 proto-quotation.mjs
 render-real.mts
+dist-demo/
