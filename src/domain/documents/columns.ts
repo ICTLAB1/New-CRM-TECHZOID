@@ -11,9 +11,9 @@ import { isOn, type ColumnToggles } from "./template";
  * and it took a byte-level comparison to catch; a single definition is what
  * stops it happening again. Do not add a column to one renderer only.
  *
- * Nine columns, totalling exactly the 184mm content width at 13mm margins:
+ * Ten columns, totalling exactly the 184mm content width at 13mm margins:
  *
- *   Sr. No. | Product / Service Description | Brand | Part / SKU
+ *   Sr. No. | Product / Service Description | Brand | Part / SKU | HSN / SAC
  *           | Qty | Unit | Unit Price (INR) | Discount (INR) | Taxable Value (INR)
  *
  * Widths are measured against worst-case content — 7-figure Indian-grouped
@@ -21,10 +21,15 @@ import { isOn, type ColumnToggles } from "./template";
  * descriptions. Changing one means re-measuring in a rendered PDF image, not
  * by eye.
  *
- * TAX IS NOT IN THIS TABLE. The design carries CGST/SGST/IGST in the summary
- * block only, so a per-row tax column would state the same thing twice and
- * cost the description its width. The taxable value each row contributes is
- * the last column.
+ * TAX AMOUNTS ARE NOT IN THIS TABLE. The design carries CGST/SGST/IGST in
+ * the summary block only, so a per-row tax column would state the same
+ * figures twice and cost the description its width. The taxable value each
+ * row contributes is the last column.
+ *
+ * THE HSN/SAC CODE IS, since it was asked for. It is a classification and
+ * not a figure — on a tax invoice it is required against each line — so it
+ * does not duplicate the summary in the way an amount would. It costs the
+ * description 10mm all the same; see the note on the column itself.
  *
  * MONEY CELLS CARRY A BARE NUMBER. The header already names the currency.
  * Repeating "Rs." in every cell pushed large figures onto a second line
@@ -32,7 +37,7 @@ import { isOn, type ColumnToggles } from "./template";
  */
 
 export type ColumnKey =
-  | "num" | "desc" | "brand" | "sku" | "qty" | "unit" | "rate" | "disc" | "taxable";
+  | "num" | "desc" | "brand" | "sku" | "hsn" | "qty" | "unit" | "rate" | "disc" | "taxable";
 
 export type Align = "left" | "center" | "right";
 
@@ -121,17 +126,43 @@ const SPECS: ColumnSpec[] = [
      description cell is multi-line, and the sub-description was being
      captured in the editor and then never printed. Both renderers bold the
      first line and set the rest lighter. */
-  { key: "desc", head: "PRODUCT / SERVICE DESCRIPTION", w: 48, align: "left", mono: false, bold: true, fontSize: BASE_FONT_PT, pad: "default", muted: false, always: true,
+  { key: "desc", head: "PRODUCT / SERVICE DESCRIPTION", w: 37, align: "left", mono: false, bold: true, fontSize: BASE_FONT_PT, pad: "default", muted: false, always: true,
     get: (r) => [r.desc || "—", (r.subDesc ?? "").trim()].filter(Boolean).join("\n") },
   /* Rendered as a logo where the brand has an approved asset configured, and
      as its name where it does not. Never a fabricated badge. */
-  { key: "brand", head: "BRAND", w: 16, align: "center", mono: false, bold: false, fontSize: 6.3, pad: "tight", muted: false, always: true,
+  { key: "brand", head: "BRAND", w: 14, align: "center", mono: false, bold: false, fontSize: 6.3, pad: "tight", muted: false, always: true,
     get: (r) => r.brand || "" },
   { key: "sku", head: "PART / SKU", w: 20, align: "center", mono: true, bold: false, fontSize: 5.4, pad: "tight", muted: false, always: true,
     get: (r) => r.sku || "" },
+  /*
+   * HSN / SAC, PER LINE.
+   *
+   * It was deliberately left out once, on the grounds that the summary
+   * block below the table already states it and a per-row column costs
+   * the description its width. Both halves of that are still true — the
+   * description gives up 10mm for this — and it was asked for anyway,
+   * which is the right call: on a tax invoice an HSN against each line
+   * is a statutory requirement, not a nicety, and a buyer reconciling a
+   * quotation against the invoice that follows it wants to see the same
+   * codes in the same place on both.
+   *
+   * 14mm: eight digits of Courier at 5.8pt measure 9.8mm against the
+   * 12.4mm the column leaves inside tight padding, and the header "HSN /
+   * SAC" measures 11.1mm. Both fit with room.
+   *
+   * WHERE THE 14mm CAME FROM. Not from Part/SKU, which was the obvious
+   * place and the wrong one: a fifteen-character Adobe part number needs
+   * every one of its 20mm and broke across two lines at 16 — a part
+   * number split in half is worse than no column at all. It comes from
+   * the description (48 to 37), Brand (16 to 14, which only has to hold
+   * a fitted logo or "Kaspersky") and Unit (11 to 10, which holds
+   * "Device"). Re-measure in a rendered PDF before changing any of it.
+   */
+  { key: "hsn", head: "HSN / SAC", w: 14, align: "center", mono: true, bold: false, fontSize: 5.8, pad: "tight", muted: false, always: true,
+    get: (r) => r.hsn || "" },
   { key: "qty", head: "QTY", w: 12, align: "center", mono: false, bold: false, fontSize: BASE_FONT_PT, pad: "tight", muted: false, always: true,
     get: (r) => String(r.qty ?? "") },
-  { key: "unit", head: "UNIT", w: 11, align: "center", mono: false, bold: false, fontSize: 6.2, pad: "tight", muted: false, always: true,
+  { key: "unit", head: "UNIT", w: 10, align: "center", mono: false, bold: false, fontSize: 6.2, pad: "tight", muted: false, always: true,
     get: (r) => r.unit || "" },
   /* THE MONEY COLUMNS ARE BOLD AND A FULL SIZE LARGER than the rest of
      the row, and that is about PAPER rather than screens. Courier at 5.9pt

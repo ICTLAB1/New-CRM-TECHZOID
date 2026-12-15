@@ -11,10 +11,10 @@ const build = (o: Partial<Parameters<typeof buildItemColumns>[0]> = {}) =>
 const natural = (o: Partial<Parameters<typeof buildItemColumns>[0]> = {}) =>
   buildItemColumns({ currency: "INR", taxType: "gst", columns: {}, ...o, tableWidthMm: null });
 
-describe("the approved nine columns", () => {
+describe("the approved ten columns", () => {
   it("is exactly the design's column set, in order", () => {
     expect(build().map((c) => c.key)).toEqual([
-      "num", "desc", "brand", "sku", "qty", "unit", "rate", "disc", "taxable",
+      "num", "desc", "brand", "sku", "hsn", "qty", "unit", "rate", "disc", "taxable",
     ]);
   });
 
@@ -23,18 +23,28 @@ describe("the approved nine columns", () => {
     expect(MEASURED_TABLE_WIDTH_MM).toBe(CONTENT_WIDTH_MM);
   });
 
-  it("carries no per-row tax column — tax lives in the summary block only", () => {
-    // A per-row tax column would state the same thing twice and cost the
-    // description its width.
+  it("carries no per-row tax AMOUNT — those live in the summary block only", () => {
+    // A per-row tax column would state the same figures twice and cost
+    // the description its width. The HSN code is not a figure: it is a
+    // classification, required against each line on a tax invoice, and
+    // it was asked for.
     const keys = build().map((c) => c.key);
     expect(keys).not.toContain("gst");
     expect(keys).not.toContain("gstamt");
-    expect(keys).not.toContain("hsn");
+    expect(keys).toContain("hsn");
   });
 
-  it("keeps all nine columns for an exempt document", () => {
+  it("shows the HSN code on every kind of document", () => {
+    /* Quotation, proforma, invoice and purchase order build from this
+       one set, so there is nothing per-kind to assert — but the code
+       must survive an exempt document, where there is no GST to state
+       and the classification still applies. */
+    expect(build({ taxType: "none" }).map((c) => c.key)).toContain("hsn");
+  });
+
+  it("keeps all ten columns for an exempt document", () => {
     // Nothing in this table depends on the tax regime.
-    expect(build({ taxType: "none" })).toHaveLength(9);
+    expect(build({ taxType: "none" })).toHaveLength(10);
     expect(naturalWidth(build({ taxType: "none" }))).toBeCloseTo(CONTENT_WIDTH_MM, 6);
   });
 });
@@ -45,11 +55,19 @@ describe("measured metrics (golden)", () => {
      re-measuring in a rendered PDF image, not adjusting until a test passes. */
   const GOLDEN: Record<string, { w: number; fontSize: number; pad: string; mono: boolean }> = {
     num:     { w: 11, fontSize: 6.6, pad: "default", mono: false },
-    desc:    { w: 48, fontSize: 6.6, pad: "default", mono: false },
-    brand:   { w: 16, fontSize: 6.3, pad: "tight",   mono: false },
+    /* 37, not the 48 it had: most of the HSN column came out of it. */
+    desc:    { w: 37, fontSize: 6.6, pad: "default", mono: false },
+    /* 14, not 16: a fitted logo, or a word no longer than "Kaspersky". */
+    brand:   { w: 14, fontSize: 6.3, pad: "tight",   mono: false },
+    /* STAYS AT 20. Narrowing this was the first attempt and it split a
+       fifteen-character Adobe part number across two lines, which is
+       worse than not having the column. */
     sku:     { w: 20, fontSize: 5.4, pad: "tight",   mono: true },
+    /* Eight digits of Courier at 5.8pt measure 9.8mm against 12.4mm. */
+    hsn:     { w: 14, fontSize: 5.8, pad: "tight",   mono: true },
     qty:     { w: 12, fontSize: 6.6, pad: "tight",   mono: false },
-    unit:    { w: 11, fontSize: 6.2, pad: "tight",   mono: false },
+    /* 10, not 11: it holds "Device", "License", "Project", "Nos.". */
+    unit:    { w: 10, fontSize: 6.2, pad: "tight",   mono: false },
     /* The figures a customer checks first: bold, in the body face, and the
        largest thing in the row. See MONEY_FONT_PT for the measurement. */
     rate:    { w: 21, fontSize: 7.4, pad: "money",   mono: false },

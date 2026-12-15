@@ -44,14 +44,14 @@ const settings = {
 };
 
 const CATALOG = [
-  { desc: "Microsoft 365 Business Premium\nAnnual Subscription\nFor 25 Users", brand: "Microsoft", sku: "CFQ7TTC0LH1Y", qty: 25, unit: "User", rate: 18900, disc: 25 },
-  { desc: "HP EliteBook 840 G11\n14\" WUXGA Display\nIntel Core Ultra 7 155U\n16GB RAM | 512GB SSD\nWindows 11 Pro\n3 Yrs Onsite Warranty", brand: "HP", sku: "9G0K8PT", qty: 10, unit: "Nos.", rate: 112500, disc: 10 },
-  { desc: "Adobe Acrobat Pro\nDC for Teams\nAnnual Subscription\nFor 10 Users", brand: "Adobe", sku: "65302526BA01A12", qty: 10, unit: "User", rate: 15600, disc: 10 },
-  { desc: "Lenovo ThinkPad T14 Gen 5\n14\" WUXGA Display\nIntel Core Ultra 5 125U\n16GB RAM | 512GB SSD\nWindows 11 Pro", brand: "Lenovo", sku: "21MLCTO1WW", qty: 5, unit: "Nos.", rate: 105000, disc: 10 },
-  { desc: "Kaspersky Endpoint Security Select\nAnnual Subscription\nFor 25 Devices", brand: "Kaspersky", sku: "KL1941XKRBFS", qty: 25, unit: "Device", rate: 1050, disc: 25 },
-  { desc: "Dell PowerEdge R760 Rack Server\n2x Xeon Gold 6430, 256GB RAM\n4x 1.92TB NVMe", brand: "Dell", sku: "PER760-2X6430", qty: 3, unit: "Nos.", rate: 1287400, disc: 4.25 },
-  { desc: "Autodesk AutoCAD LT 2026 — Single User", brand: "Autodesk", sku: "057N1-WW3740", qty: 12, unit: "License", rate: 42750, disc: 0 },
-  { desc: "Implementation & Migration Services\nTenant migration, identity setup, knowledge transfer", brand: "TechZoid", sku: "SVC-PROJECT-01", qty: 1, unit: "Project", rate: 376656, disc: 0 },
+  { desc: "Microsoft 365 Business Premium\nAnnual Subscription\nFor 25 Users", brand: "Microsoft", sku: "CFQ7TTC0LH1Y", hsn: "997331", qty: 25, unit: "User", rate: 18900, disc: 25 },
+  { desc: "HP EliteBook 840 G11\n14\" WUXGA Display\nIntel Core Ultra 7 155U\n16GB RAM | 512GB SSD\nWindows 11 Pro\n3 Yrs Onsite Warranty", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 112500, disc: 10 },
+  { desc: "Adobe Acrobat Pro\nDC for Teams\nAnnual Subscription\nFor 10 Users", brand: "Adobe", sku: "65302526BA01A12", hsn: "997331", qty: 10, unit: "User", rate: 15600, disc: 10 },
+  { desc: "Lenovo ThinkPad T14 Gen 5\n14\" WUXGA Display\nIntel Core Ultra 5 125U\n16GB RAM | 512GB SSD\nWindows 11 Pro", brand: "Lenovo", sku: "21MLCTO1WW", hsn: "84713010", qty: 5, unit: "Nos.", rate: 105000, disc: 10 },
+  { desc: "Kaspersky Endpoint Security Select\nAnnual Subscription\nFor 25 Devices", brand: "Kaspersky", sku: "KL1941XKRBFS", hsn: "997331", qty: 25, unit: "Device", rate: 1050, disc: 25 },
+  { desc: "Dell PowerEdge R760 Rack Server\n2x Xeon Gold 6430, 256GB RAM\n4x 1.92TB NVMe", brand: "Dell", sku: "PER760-2X6430", hsn: "84715000", qty: 3, unit: "Nos.", rate: 1287400, disc: 4.25 },
+  { desc: "Autodesk AutoCAD LT 2026 — Single User", brand: "Autodesk", sku: "057N1-WW3740", hsn: "997331", qty: 12, unit: "License", rate: 42750, disc: 0 },
+  { desc: "Implementation & Migration Services\nTenant migration, identity setup, knowledge transfer", brand: "TechZoid", sku: "SVC-PROJECT-01", hsn: "998313", qty: 1, unit: "Project", rate: 376656, disc: 0 },
 ];
 
 const items = (n: number) =>
