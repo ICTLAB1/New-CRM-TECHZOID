@@ -201,3 +201,28 @@ render("purchase-order-dropship", {
   approvedAt: "2026-08-24T06:42:00.000Z",
   approvalRef: "7F3C-9A21",
 }, "purchase_order");
+
+/* THE SHAPE MOST OF THEM TAKE: a single software line, drop-shipped to
+   the end customer. Reported as "while making PO it is showing big empty
+   space" — which turned out to be a browser running the build from
+   before the terms moved to the annexure, but a one-line order is the
+   case where the foot of the page is emptiest, so it is worth keeping a
+   sample of.
+
+   THE PARTIES ARE INVENTED. A real supplier's name, address, contact and
+   mobile number arrived in a screenshot; none of it belongs in a file
+   that is committed, so none of it is here. */
+render("purchase-order-one-line", {
+  vendorName: "NORTHGATE CADWORKS PRIVATE LIMITED",
+  vendorAddress: "F-35, 2nd Floor, Sector 18\nNew Delhi - 110065",
+  vendorState: "Delhi", vendorGstin: "07AABCN1234A1Z9", vendorContact: "Ms. Priya Nair",
+  vendorEmail: "orders@northgate.example", vendorPhone: "+91 98100 00000",
+  shipSameAsBilling: false,
+  shipName: "WESTFIELD TERRESTRIAL SOLUTIONS PRIVATE LIMITED",
+  shipAddress: "No. 2/461, 2A, 2nd Floor, Rajas Tower, Medavakkam Main Road,\nKovilambakkam, Chennai - 600129",
+  shipState: "Tamil Nadu", shipContact: "K. Laxmi", shipPhone: "+91 90000 00000",
+  items: [{
+    id: "1", desc: "Product design and manufacturing collection IC commercial\nnew single user ELD annual subscription",
+    brand: "Autodesk", qty: 2, unit: "Nos", rate: 150100, disc: 0, gst: 18,
+  }],
+}, "purchase_order");
