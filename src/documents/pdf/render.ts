@@ -183,9 +183,27 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
   let y = M;
 
+  /*
+   * WHERE CONTENT MUST STOP ON THE PAGE IN HAND.
+   *
+   * Normally the closing line, which is what footReserve measures. It
+   * moves up on page one once the partner row has been drawn at the
+   * foot with room left above it: anything written after that has to
+   * stop at the row's top edge, or it prints straight over the logos.
+   * Resets with every new page, because only page one carries that row.
+   */
+  let pageFloor = A4.h - footReserve;
+
   const need = (mm: number): void => {
-    if (y + mm > A4.h - footReserve) { pdf.addPage(); y = M; }
+    if (y + mm > pageFloor) {
+      pdf.addPage();
+      y = M;
+      pageFloor = A4.h - footReserve;
+    }
   };
+
+  /** How much of the page in hand is left. */
+  const roomLeft = (): number => pageFloor - y;
 
   const rule = (yy: number, x1 = M, x2 = M + CW, colour = BORDER, width = 0.2): void => {
     pdf.setDrawColor(...colour).setLineWidth(width).line(x1, yy, x2, yy);
@@ -656,7 +674,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       ly += 9;
       wrappedTerms.forEach((lines, i) => {
         const h = lines.length * TERM_LEAD + TERM_GAP;
-        if (ly + h > A4.h - footReserve) {
+        if (ly + h > pageFloor) {
           pdf.addPage();
           ly = M;
           sy = M;
@@ -883,7 +901,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        that is nine tenths white. They set below whatever is already
        there when there is a useful amount of page left.
        The typeset design keeps its clean break: nothing spills there. */
-    if (!BANDED || A4.h - footReserve - y < 120) {
+    if (!BANDED || roomLeft() < 120) {
       pdf.addPage();
       y = M;
     }
@@ -921,7 +939,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const STEPS: Array<[size: number, lead: number, gap: number]> = [
       [7.4, 3.6, 2.2], [7.0, 3.4, 2.0], [6.6, 3.2, 1.9], [6.2, 3.0, 1.8],
     ];
-    const room = A4.h - footReserve - y;
+    const room = roomLeft();
     const measureAll = ([size, lead, gap]: [number, number, number]): number => {
       let h = 0;
       for (const clause of tp.clauses) {
@@ -1682,9 +1700,34 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   function drawStripsOnFirstPage(): void {
     if (pdf.getNumberOfPages() !== 1) return;
     const h = bandH(DOC_PARTNERS_ROW);
-    if (A4.h - footReserve - y < h + 1) return;
-    drawBand(DOC_PARTNERS_ROW, A4.h - footReserve - h - 1);
-    /* Page one is spent: anything after this belongs on the next sheet. */
+    const top = A4.h - footReserve - h - 1;
+    if (top - y < 1) return;
+    drawBand(DOC_PARTNERS_ROW, top);
+
+    /*
+     * THE PAGE IS NOT NECESSARILY SPENT.
+     *
+     * The row is pinned to the foot — a partner wall floating in the
+     * middle of a sheet reads as something that got left behind — and
+     * the cursor used to be dropped to the foot with it, on the
+     * assumption that a page with the row on it was full. On a long
+     * quotation it is. On a short one it is not: four lines of three
+     * words each leave 90mm between the grand total and the logos, and
+     * the signature card that should sit under the total went to page
+     * two instead. Reported as "in quotation too much empty space".
+     *
+     * So when a useful amount of page is left above the row, the cursor
+     * stays where it is and the floor moves up to the row's top edge
+     * instead. What follows — the signature and seal, the HSN summary,
+     * a note block — fills the gap and stops short of the logos.
+     *
+     * 30mm, because the signature card is 25 and a card that only just
+     * fits reads as crammed rather than placed.
+     */
+    if (top - y >= 30) {
+      pageFloor = top - 2;
+      return;
+    }
     y = A4.h - footReserve;
   }
 
@@ -1842,7 +1885,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        this one is full. That page is the terms page: drawTermsPage starts
        below them instead of opening a third sheet, so the terms still
        begin on page two either way. */
-    if (A4.h - footReserve - y < h + 1) {
+    if (roomLeft() < h + 1) {
       pdf.addPage();
       y = M;
     }

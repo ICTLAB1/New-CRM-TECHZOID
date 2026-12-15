@@ -550,8 +550,12 @@ export function refreshCustomer<T extends SalesDocument>(
 }
 
 /** Terms that match the customer: an export quotation carrying GST clauses
- *  and Indian jurisdiction is a real commercial problem. Always editable. */
-function termsFor(
+ *  and Indian jurisdiction is a real commercial problem. Always editable.
+ *
+ *  Exported for its test. The seller token has to come out on EVERY
+ *  branch, and the one branch that did not substitute it put
+ *  "{{company}} shall not be held liable" on quotations to customers. */
+export function termsFor(
   customer: Customer | null,
   settings: DocSettings,
   templateTerms?: readonly string[],
@@ -568,7 +572,11 @@ function termsFor(
   if (set.id === "international" || docType === "invoice" || docType === "proforma") {
     return forCompany(set.terms, company);
   }
-  if (templateTerms?.length) return [...templateTerms];
+  /* THROUGH forCompany LIKE EVERY OTHER BRANCH. It was the one path that
+     returned its set raw, so a workspace whose document template carries
+     terms — which is the ordinary case — sent quotations out reading
+     "{{company}} shall not be held liable", in clause 17, to customers. */
+  if (templateTerms?.length) return forCompany(templateTerms, company);
   return forCompany(settings.defaultTerms ?? DOMESTIC_TERMS, company);
 }
 

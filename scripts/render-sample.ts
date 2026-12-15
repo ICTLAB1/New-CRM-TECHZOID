@@ -202,6 +202,19 @@ render("purchase-order-dropship", {
   approvalRef: "7F3C-9A21",
 }, "purchase_order");
 
+/* THE SHORT QUOTATION, which is the one with a hole in it. Four lines of
+   three words each leave 90mm between the grand total and the partner
+   row pinned at the foot of page one — reported as "in quotation too
+   much empty space". */
+render("quote-short", {
+  items: [
+    { id: "1", desc: "Exchange Online (Plan 1)\nAnnual", brand: "Microsoft", qty: 3000, unit: "Nos", rate: 3366, disc: 0, gst: 18 },
+    { id: "2", desc: "Exchange Online Kiosk", brand: "Microsoft", qty: 1100, unit: "Nos", rate: 1666, disc: 0, gst: 18 },
+    { id: "3", desc: "Microsoft 365 Business Standard", brand: "Microsoft", qty: 100, unit: "Nos", rate: 8132, disc: 0, gst: 18 },
+    { id: "4", desc: "Microsoft 365 Business Basic", brand: "Microsoft", qty: 90, unit: "Nos", rate: 1608, disc: 0, gst: 18 },
+  ],
+});
+
 /* THE SHAPE MOST OF THEM TAKE: a single software line, drop-shipped to
    the end customer. Reported as "while making PO it is showing big empty
    space" — which turned out to be a browser running the build from

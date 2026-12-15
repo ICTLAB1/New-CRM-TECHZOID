@@ -55,6 +55,27 @@ function pdfText(bytes: Uint8Array): string {
   return unescapePdf(pdfStreams(bytes));
 }
 
+/** Content streams that look like pages — every page carries the closing
+ *  line and a page number, so every page stream has text in it. */
+const pageStreams = (bytes: Uint8Array): string[] => {
+  const raw = Buffer.from(bytes);
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const start = raw.indexOf("stream", at);
+    if (start < 0) break;
+    const end = raw.indexOf("endstream", start);
+    if (end < 0) break;
+    let from = start + 6;
+    while (raw[from] === 0x0d || raw[from] === 0x0a) from += 1;
+    let text: string;
+    try { text = inflateSync(raw.subarray(from, end)).toString("latin1"); } catch { text = ""; }
+    if (text.includes(" Tj")) out.push(text);
+    at = end + 9;
+  }
+  return out;
+};
+
 /** Every text run in order, as drawn. Joined with single spaces this
  *  reconstructs a paragraph, which is how the hand-rolled wrap on the
  *  terms page is checked for dropped or repeated words. */
@@ -820,27 +841,6 @@ describe("the agent's name and contact details", () => {
  * assertion this file makes about text is blind to them.
  */
 describe("the partner bands", () => {
-  /** Content streams that look like pages — every page carries the closing
-   *  line and a page number, so every page stream has text in it. */
-  const pageStreams = (bytes: Uint8Array): string[] => {
-    const raw = Buffer.from(bytes);
-    const out: string[] = [];
-    let at = 0;
-    for (;;) {
-      const start = raw.indexOf("stream", at);
-      if (start < 0) break;
-      const end = raw.indexOf("endstream", start);
-      if (end < 0) break;
-      let from = start + 6;
-      while (raw[from] === 0x0d || raw[from] === 0x0a) from += 1;
-      let text: string;
-      try { text = inflateSync(raw.subarray(from, end)).toString("latin1"); } catch { text = ""; }
-      if (text.includes(" Tj")) out.push(text);
-      at = end + 9;
-    }
-    return out;
-  };
-
   /** A model with however many identical lines. */
   const quoteOf = (lines: number) => {
     const items = Array.from({ length: lines }, (_, i) => ({
@@ -1133,5 +1133,77 @@ describe("the party card's columns", () => {
       .map((m) => Number(m[1]));
     expect(drop.length).toBe(2);
     expect(Math.abs(drop[0]! - drop[1]!)).toBeLessThan(40);
+  });
+});
+
+/* ── the placeholder that reached a customer ──────────────────────────
+ * A real quotation printed "Force Majeure: {{company}} shall not be held
+ * liable…". The name is substituted when terms are put on a document,
+ * but one branch returned its set raw — and every quotation already
+ * filed still carries the token, so the renderer has to stand the second
+ * line of defence.
+ */
+describe("the seller token", () => {
+  it("never prints on the page, even from a document that stored it", () => {
+    const d = { ...doc, terms: ["Force Majeure: {{company}} shall not be held liable for delays."] };
+    const totals = computeDocument(d, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: "quotation", template: DEFAULT_DOC_TEMPLATE,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    const text = pdfText(
+      new Uint8Array(renderDocumentPdf({ model, rows: totals.rows }).output("arraybuffer")),
+    );
+    expect(text).not.toContain("{{company}}");
+    expect(text).toContain("TechZoid Technologies Private Limited shall not be held liable");
+  });
+});
+
+/* ── the hole above the partner row ───────────────────────────────────
+ * Reported: "in quotation too much empty space". The row is pinned to
+ * the foot of page one, and the cursor used to be dropped to the foot
+ * with it — so on a short quotation the signature card that belongs
+ * under the grand total went to page two and left 90mm of white.
+ */
+describe("what follows the partner row on page one", () => {
+  const shortQuote = () => {
+    const d = { ...doc, items: [{ id: "1", desc: "Exchange Online (Plan 1)", qty: 3000, unit: "Nos", rate: 3366, gst: 18 }] };
+    const totals = computeDocument(d, "Delhi");
+    const model = buildDocumentModel({
+      doc: d, settings, totals, docType: "quotation", template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200045678901", ifsc: "HDFC0000123" },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    return renderDocumentPdf({ model, rows: totals.rows });
+  };
+
+  it("puts the signature on page one when there is room for it", () => {
+    /* "For TechZoid…" is the signature card. On a four-line quotation it
+       used to be the first thing on page two, under a page one that was
+       two thirds white. */
+    const page1 = pageStreams(new Uint8Array(shortQuote().output("arraybuffer")))[0] ?? "";
+    expect(page1).toContain("For TechZoid");
+  });
+
+  it("keeps it off the logos", () => {
+    /* The floor moves up to the row's top edge when the page is left
+       open. Without that, the signature card prints over the partner
+       wall — which is worse than the gap it was meant to fill. */
+    const page1 = pageStreams(new Uint8Array(shortQuote().output("arraybuffer")))[0] ?? "";
+    /* The row's artwork is a full-width image; the card is text. Both
+       land on page one, and the card has to sit above the artwork. */
+    const sign = [...page1.matchAll(/[\d.]+ ([\d.]+) Td\s*\(For TechZoid/g)].map((m) => Number(m[1]));
+    expect(sign.length, "the signature card is on page one").toBeGreaterThan(0);
+
+    /* Full width is how the partner row is told from the seal and the
+       scan square, which are small and sit beside the signature. */
+    const bands = [...page1.matchAll(/([\d.]+) 0 0 ([\d.]+) [\d.]+ ([\d.]+) cm/g)]
+      .filter((m) => Number(m[1]) > 500)
+      .map((m) => Number(m[3]) + Number(m[2]));
+    expect(bands.length, "the partner row is on page one").toBeGreaterThan(0);
+
+    /* PDF y runs up the page, so the signature's baseline has to be
+       ABOVE the top edge of the highest full-width band below it. */
+    expect(Math.min(...sign)).toBeGreaterThan(Math.max(...bands.filter((t) => t < Math.min(...sign) + 400)));
   });
 });

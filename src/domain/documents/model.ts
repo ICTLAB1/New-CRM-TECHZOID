@@ -5,6 +5,7 @@ import { nilTaxRow } from "../tax/exportTax";
 import type { DocumentTotals } from "../tax/types";
 import { stateNameForCode, STATES } from "../geo/states";
 import { partitionClauses } from "./clauses";
+import { forCompany } from "./terms";
 import { SCAN_CAPTION, scanPayload } from "./scanCode";
 import { buildItemColumns, type ItemColumn } from "./columns";
 import { isOn, type DocTemplate, type SectionKey } from "./template";
@@ -775,7 +776,21 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
         }
       : null;
 
-  const allTerms = isOn(SEC.terms) ? (doc.terms || []).filter(Boolean).map(String) : [];
+  /*
+   * THE SELLER'S NAME IS FILLED IN AT RENDER TIME TOO.
+   *
+   * It is substituted when the terms are first put on a document, which
+   * is where it belongs — but one branch of that did not, and quotations
+   * went out reading "{{company}} shall not be held liable" in clause 17.
+   * Those documents are filed with the raw token in them, and reprinting
+   * one has to print the name rather than the placeholder.
+   *
+   * Harmless where it has already been done: there is no token left to
+   * replace, so this is a no-op on every document raised correctly.
+   */
+  const allTerms = isOn(SEC.terms)
+    ? forCompany((doc.terms || []).filter(Boolean).map(String), c.name)
+    : [];
 
   /* WHERE THE TERMS GO, by document.
      A quotation's go on their own last page, beside the acceptance block —

@@ -1,5 +1,5 @@
 import { QUOTATION_TERMS } from "./quotationTerms";
-import { applyCustomer, newProforma } from "./create";
+import { applyCustomer, newProforma, termsFor } from "./create";
 import { describe, expect, it } from "vitest";
 import {
   DOMESTIC_TERMS, INTERNATIONAL_TERMS, INVOICE_EXPORT_TERMS, INVOICE_TERMS,
@@ -378,5 +378,48 @@ describe("a proforma's terms follow the customer", () => {
        survive a change of customer. */
     const edited = { ...raise(), terms: ["We have agreed something particular here."] };
     expect(point(edited, "United Arab Emirates").terms).toEqual(["We have agreed something particular here."]);
+  });
+});
+
+/**
+ * THE SELLER TOKEN NEVER REACHES A CUSTOMER.
+ *
+ * Reported from a real quotation, TZ/QT/2026-27/0276: clause 17 read
+ * "Force Majeure: {{company}} shall not be held liable…". termsFor
+ * substitutes the name on every branch but one — a template that carries
+ * its own terms was returned raw — and that is the ordinary case, so the
+ * token went out on quotations to customers.
+ *
+ * Tested at both ends, because fixing only the first leaves every
+ * document already filed printing the placeholder when it is reprinted.
+ */
+describe("the seller's name in the terms", () => {
+  const SETTINGS = {
+    company: { name: "TechZoid Technologies Private Limited" },
+    quotePrefix: "TZ/QT", quoteSeq: 1,
+    defaultCurrency: "INR", defaultTaxType: "gst", defaultGst: 18, defaultValidityDays: 15,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any;
+
+  it("fills it in when the terms come from the document template", () => {
+    const got = termsFor(null, SETTINGS, QUOTATION_TERMS);
+    expect(got.join(" ")).not.toContain(SELLER_TOKEN);
+    expect(got.join(" ")).toContain("TechZoid Technologies Private Limited");
+  });
+
+  it("fills it in on every other branch too", () => {
+    for (const kind of ["quotation", "proforma", "invoice"]) {
+      expect(termsFor(null, SETTINGS, undefined, kind).join(" "), kind)
+        .not.toContain(SELLER_TOKEN);
+    }
+  });
+
+  it("falls back to a neutral phrase rather than somebody else's name", () => {
+    /* A term naming the wrong business is worse than one naming none. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const blank = { ...SETTINGS, company: {} } as any;
+    const got = termsFor(null, blank, QUOTATION_TERMS).join(" ");
+    expect(got).not.toContain(SELLER_TOKEN);
+    expect(got).toContain("the Company");
   });
 });
