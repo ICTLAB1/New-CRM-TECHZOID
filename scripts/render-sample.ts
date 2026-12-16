@@ -18,6 +18,7 @@ const SAMPLE_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAH4AAAB+CAIAAAB
 import { computeDocument } from "../src/domain/tax/compute";
 import { buildDocumentModel } from "../src/domain/documents/model";
 import { DEFAULT_DOC_TEMPLATE } from "../src/domain/documents/template";
+import { DEFAULT_FEATURE_NOTES } from "../src/domain/catalog/featureNotes";
 import { PURCHASE_ORDER_TERMS, forCompany } from "../src/domain/documents/terms";
 import { QUOTATION_TERMS } from "../src/domain/documents/quotationTerms";
 import { SALE_TERMS } from "../src/domain/documents/saleTerms";
@@ -212,6 +213,17 @@ render("ms-price-expired", { date: "2027-02-10", validUntil: "2027-03-01", items
 render("ms-price-not-microsoft", {
   date: "2026-12-16",
   items: [{ id: "1", desc: "HP EliteBook 840 G11", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 112500, disc: 10, gst: 18 }],
+});
+
+/* THE FEATURE PARAGRAPHS, on the page. Each of these is the shipped
+   description for the edition, which is what a line carries once the
+   product is chosen — see domain/catalog/featureNotes. */
+render("feature-paragraphs", {
+  date: "2026-12-16",
+  items: [
+    { id: "1", desc: "Microsoft 365 Business Standard", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Business Standard")!.text, brand: "Microsoft", sku: "CFQ7TTC0LDPB:1P1Y:Annual", hsn: "997331", qty: 25, unit: "User", rate: 10320, disc: 0, gst: 18 },
+    { id: "2", desc: "Microsoft 365 E3", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Microsoft 365 E3")!.text, brand: "Microsoft", sku: "CFQ7TTC0LFLX:1P1Y:Annual", hsn: "997331", qty: 10, unit: "User", rate: 32000, disc: 0, gst: 18 },
+  ],
 });
 
 /* THE LONG PART NUMBERS the price book produces. Reported off a printed

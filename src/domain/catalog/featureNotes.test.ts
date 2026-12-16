@@ -67,6 +67,44 @@ describe("whose list it is", () => {
       .toContain("business-class email");
   });
 
+  it("ships the four editions that were asked for, each answering its own name", () => {
+    const notes = readFeatureNotes({});
+    const of = (name: string) => featureTextFor(name, "", notes);
+    expect(of("Microsoft 365 Business Standard")).toContain("installed desktop");
+    expect(of("Microsoft 365 Business Premium")).toContain("Microsoft Intune");
+    expect(of("Microsoft 365 E3")).toContain("enterprise edition");
+    expect(of("Microsoft 365 E5")).toContain("eDiscovery (Premium)");
+  });
+
+  it("DOES NOT LET ONE EDITION ANSWER FOR ANOTHER", () => {
+    /* The four differ by exactly the things a customer is paying the
+       difference for, so a Standard paragraph under a Premium name is a
+       misrepresentation, not a near miss. */
+    const notes = readFeatureNotes({});
+    const of = (name: string) => featureTextFor(name, "", notes);
+    const four = [
+      of("Microsoft 365 Business Basic"), of("Microsoft 365 Business Standard"),
+      of("Microsoft 365 Business Premium"), of("Microsoft 365 E3"), of("Microsoft 365 E5"),
+    ];
+    expect(new Set(four).size).toBe(5);
+    expect(of("Microsoft 365 Business Premium (Annual)")).not.toContain("Desktop versions of Office");
+    expect(of("Microsoft 365 E5 EEA (no Teams)")).toContain("Defender for Office 365 Plan 2");
+  });
+
+  it("leaves Office 365 E3 to be written separately, because it is a different product", () => {
+    /* Office 365 E3 carries no Windows upgrade rights and no Intune. It
+       is not covered by the Microsoft 365 E3 paragraph and must not be
+       caught by it. */
+    expect(featureTextFor("Office 365 E3", "", readFeatureNotes({}))).toBe("");
+  });
+
+  it("keeps every shipped description inside what the box will print", () => {
+    for (const note of DEFAULT_FEATURE_NOTES) {
+      expect(note.text.length, note.match).toBeLessThanOrEqual(900);
+      expect(note.text, note.match).not.toMatch(/₹|\$\s*\d|\bRs\.?\s*\d/);
+    }
+  });
+
   it("USES THE COMPANY'S OWN LIST THE MOMENT THERE IS ONE, including an empty one", () => {
     /* A company that has deleted every entry has decided something, and
        restoring what shipped would be the CRM arguing with them. */

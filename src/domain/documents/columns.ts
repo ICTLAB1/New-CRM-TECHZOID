@@ -1,6 +1,7 @@
 import { fmtMoneyCellPdf } from "../currency/format";
 import type { ComputedRow } from "../tax/types";
 import { isOn, type ColumnToggles } from "./template";
+import { inlineSpec } from "./productDetails";
 
 /**
  * The items table, per the approved TechZoid quotation design.
@@ -166,7 +167,11 @@ const SPECS: ColumnSpec[] = [
      captured in the editor and then never printed. Both renderers bold the
      first line and set the rest lighter. */
   { key: "desc", head: "PRODUCT / SERVICE DESCRIPTION", w: 37, align: "left", mono: false, bold: true, fontSize: BASE_FONT_PT, pad: "default", muted: false, always: true,
-    get: (r) => [r.desc || "—", (r.subDesc ?? "").trim()].filter(Boolean).join("\n") },
+    /* The SHORT form of the specification, not the whole of it: a
+       paragraph in a 37mm column is four words to a line and a page to
+       an item. The full text prints below the table — see
+       productDetails.ts. */
+    get: (r) => [r.desc || "—", inlineSpec(r.subDesc)].filter(Boolean).join("\n") },
   /* Rendered as a logo where the brand has an approved asset configured, and
      as its name where it does not. Never a fabricated badge. */
   { key: "brand", head: "BRAND", w: 14, align: "center", mono: false, bold: false, fontSize: 6.3, pad: "tight", muted: false, always: true,

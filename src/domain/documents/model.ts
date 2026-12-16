@@ -14,6 +14,7 @@ import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./fina
 import { COMPANY_STAMP } from "../../assets/companyStamp";
 import { approvalStamp, approvalWatermark, type ApprovalFacts } from "../purchasing/poApproval";
 import { microsoftPriceClause, microsoftPriceNotice } from "./priceNotice";
+import { PRODUCT_DETAILS_HEADING, productDetailLines } from "./productDetails";
 
 export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
 
@@ -907,6 +908,16 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     : null;
   if (priceNotice) {
     noteBlocks.push({ heading: priceNotice.heading, lines: priceNotice.lines, numbered: false });
+  }
+
+  /* ---- what each product actually is ----
+     The paragraph that will not fit in the items table, printed across
+     the full width where it takes five lines instead of twenty-four.
+     Numbered to the table's Sr. No. See productDetails.ts for why it is
+     not in the table at all. */
+  const detailLines = productDetailLines(t.rows);
+  if (detailLines.length) {
+    noteBlocks.push({ heading: PRODUCT_DETAILS_HEADING, lines: detailLines, numbered: false });
   }
   if (isProforma) {
     if (isOn(SEC.notes)) {
