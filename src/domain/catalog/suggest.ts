@@ -2,6 +2,7 @@ import type { CatalogProduct } from "./types";
 import type { PriceBookHit } from "../../data/priceBook";
 import type { LineItem } from "../tax/types";
 import { effectiveCost } from "./vendors";
+import { featureTextFor, type FeatureNote } from "./featureNotes";
 
 /**
  * Product suggestions as a line is typed.
@@ -110,8 +111,9 @@ export function matchScore(name: string, sku: string, extra: string, query: stri
  * different each time, because they were being remembered rather than
  * looked up.
  *
- * A PRODUCT'S OWN TEXT WINS. `specs` on a catalog product is what
- * somebody wrote in the catalog, and nothing composed can improve on it.
+ * A PRODUCT'S OWN TEXT WINS. That is the catalog product's Specification
+ * box, or the feature note this company keeps for products of that name
+ * — see featureNotes.ts — and nothing composed can improve on either.
  * Only when there is none is a line put together out of the fields the
  * list does carry — the term, how it is billed, what kind of licence it
  * is — which is thin, but it is true, and it beats an empty box.
@@ -137,19 +139,25 @@ export function specLines(own: string, parts: ReadonlyArray<string | null | unde
  *  the suggestions and by the catalog picker, because two field lists
  *  that are meant to agree will not stay that way. */
 export function catalogSpecs(
-  p: Pick<CatalogProduct, "specs" | "termDuration" | "billingPlan" | "licenseType">,
+  p: Pick<CatalogProduct, "name" | "skuId" | "specs" | "termDuration" | "billingPlan" | "licenseType">,
+  notes: readonly FeatureNote[] = [],
 ): string {
-  return specLines(clean(p.specs), [
-    clean(p.termDuration), clean(p.billingPlan), clean(p.licenseType),
-  ]);
+  return specLines(
+    clean(p.specs) || featureTextFor(clean(p.name), clean(p.skuId), notes),
+    [clean(p.termDuration), clean(p.billingPlan), clean(p.licenseType)],
+  );
 }
 
 /** The same for a price book row, which carries no written description —
  *  only the shape of the licence, which is still worth printing. */
 export function priceBookSpecs(
-  h: Pick<PriceBookHit, "licenceType" | "billingPlan" | "category">,
+  h: Pick<PriceBookHit, "productName" | "sku" | "licenceType" | "billingPlan" | "category">,
+  notes: readonly FeatureNote[] = [],
 ): string {
-  return specLines("", [clean(h.licenceType), clean(h.billingPlan), clean(h.category)]);
+  return specLines(
+    featureTextFor(clean(h.productName), clean(h.sku), notes),
+    [clean(h.licenceType), clean(h.billingPlan), clean(h.category)],
+  );
 }
 
 /**
@@ -186,6 +194,7 @@ export function catalogSuggestions(
   query: string,
   today: string,
   limit = 8,
+  notes: readonly FeatureNote[] = [],
 ): ProductSuggestion[] {
   const scored: Scored[] = [];
   for (const p of products) {
@@ -205,7 +214,7 @@ export function catalogSuggestions(
         key: `catalog:${p.id}`,
         source: "catalog",
         desc: name,
-        specs: catalogSpecs(p),
+        specs: catalogSpecs(p, notes),
         brand: clean(p.publisher),
         sku,
         hsn: clean(p.hsn) || DEFAULT_HSN,
@@ -230,12 +239,15 @@ export function catalogSuggestions(
  * has always put it on a line: it is a floor and not a target, and it is
  * the only price this person has.
  */
-export function priceBookSuggestions(hits: readonly PriceBookHit[]): ProductSuggestion[] {
+export function priceBookSuggestions(
+  hits: readonly PriceBookHit[],
+  notes: readonly FeatureNote[] = [],
+): ProductSuggestion[] {
   return hits.map((h) => ({
     key: `price-book:${h.itemId}`,
     source: "priceBook" as const,
     desc: clean(h.productName),
-    specs: priceBookSpecs(h),
+    specs: priceBookSpecs(h, notes),
     brand: clean(h.oem),
     /* The price book carries no HSN/SAC of its own. */
     hsn: DEFAULT_HSN,

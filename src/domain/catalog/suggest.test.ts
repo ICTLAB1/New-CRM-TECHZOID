@@ -7,6 +7,7 @@ import {
 import type { CatalogProduct } from "./types";
 import type { PriceBookHit } from "../../data/priceBook";
 import type { LineItem } from "../tax/types";
+import { readFeatureNotes, type FeatureNote } from "./featureNotes";
 
 /**
  * REPORTED: "here product automatically must come when we start typing,
@@ -323,5 +324,64 @@ describe("filling the specification box", () => {
     const next = lineFromSuggestion(filled, { ...chosen, desc: "Bare product", specs: "" });
     expect(next.subDesc).toBe("");
     expect(next.specsAuto).toBeUndefined();
+  });
+});
+
+describe("the company's own description of a product", () => {
+  /* REPORTED with the paragraph in full: what belongs in that box is
+     what the product DOES, and the Microsoft lines come from the price
+     book, which has no description column at all. */
+  const NOTES: FeatureNote[] = [
+    { id: "n1", match: "Business Basic", text: "Business-class email with a 50 GB mailbox, Teams, and 1 TB of OneDrive per user. Desktop Office is not included." },
+  ];
+
+  it("REACHES A PRICE BOOK ROW, which carries no description of its own", () => {
+    const [s] = priceBookSuggestions([hit({
+      productName: "Microsoft 365 Business Basic", sku: "CFQ7TTC0LH18:0001",
+      licenceType: "P1Y", billingPlan: "Annual",
+    })], NOTES);
+    expect(s?.specs).toContain("50 GB mailbox");
+  });
+
+  it("answers for every term and billing plan of the same product", () => {
+    const rows = priceBookSuggestions([
+      hit({ productName: "Microsoft 365 Business Basic", licenceType: "P1M", billingPlan: "Monthly" }),
+      hit({ productName: "Microsoft 365 Business Basic", licenceType: "P1Y", billingPlan: "Annual" }),
+    ], NOTES);
+    expect(rows.every((r) => r.specs.includes("50 GB mailbox"))).toBe(true);
+  });
+
+  it("reaches a catalog product nobody has written a specification for", () => {
+    const [s] = catalogSuggestions(
+      [product({ id: "bb", name: "Microsoft 365 Business Basic", termDuration: "1 Year" })],
+      "business basic", TODAY, 8, NOTES,
+    );
+    expect(s?.specs).toContain("50 GB mailbox");
+  });
+
+  it("YIELDS TO WHAT SOMEBODY WROTE AGAINST THAT PRODUCT in the catalog", () => {
+    const [s] = catalogSuggestions(
+      [product({ id: "bb", name: "Microsoft 365 Business Basic", specs: "As agreed for this customer: 40 seats." })],
+      "business basic", TODAY, 8, NOTES,
+    );
+    expect(s?.specs).toBe("As agreed for this customer: 40 seats.");
+  });
+
+  it("falls back to the licence shape where no description covers the product", () => {
+    const [s] = catalogSuggestions(
+      [product({ id: "v", name: "Veeam Backup", termDuration: "1 Year", billingPlan: "Annual" })],
+      "veeam", TODAY, 8, NOTES,
+    );
+    expect(s?.specs).toBe("1 Year · Annual");
+  });
+
+  it("puts the shipped Business Basic paragraph on the line out of the box", () => {
+    const [s] = priceBookSuggestions(
+      [hit({ productName: "Microsoft 365 Business Basic (Annual)" })],
+      readFeatureNotes({}),
+    );
+    const next = lineFromSuggestion({ id: "l1", qty: 1 }, s!);
+    expect(next.subDesc).toContain("business-class email with a 50 GB Exchange Online mailbox");
+    expect(next.specsAuto).toBe(true);
   });
 });

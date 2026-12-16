@@ -48,6 +48,7 @@ import {
   catalogSpecs, catalogSuggestions, lineFromSuggestion, mergeSuggestions,
   priceBookSpecs, priceBookSuggestions, type ProductSuggestion,
 } from "../../domain/catalog/suggest";
+import { readFeatureNotes } from "../../domain/catalog/featureNotes";
 import { moneyList } from "../../domain/currency/format";
 import { localISO } from "../../domain/dates";
 
@@ -147,6 +148,10 @@ export function DocumentEditor({
   /* The catalog is priced in the company's own currency — a product's
      list price does not change because this quotation is in dollars. */
   const baseCurrency = String(settings["defaultCurrency"] ?? "INR");
+  /* WHAT A PRODUCT IS, in this company's own words — see
+     domain/catalog/featureNotes. Read once rather than per keystroke:
+     the suggestion lookup depends on it. */
+  const featureNotes = useMemo(() => readFeatureNotes(settings), [settings]);
   /* What this deal earns, from the costs captured on its own lines. */
   const margin = documentMargin(doc.items);
   const bankAccounts = readAccounts(settings);
@@ -319,7 +324,7 @@ export function DocumentEditor({
         /* The licence's shape, in the box that prints beneath the name.
            Flagged as the product's rather than the salesperson's, so
            choosing a different product on this line replaces it. */
-        subDesc: priceBookSpecs(hit), specsAuto: true,
+        subDesc: priceBookSpecs(hit, featureNotes), specsAuto: true,
         brand: hit.oem || "",
         sku: hit.sku || "", hsn: "997331",
         qty: 1, unit: hit.unit || "License",
@@ -345,7 +350,7 @@ export function DocumentEditor({
      price book search that fails takes nothing with it — the catalog's
      matches still show. */
   const suggestProducts = useCallback(async (query: string): Promise<ProductSuggestion[]> => {
-    const local = catalogSuggestions(catalog, query, localISO(new Date()));
+    const local = catalogSuggestions(catalog, query, localISO(new Date()), 8, featureNotes);
     if (!priceBookCompany) return local;
     let hits: PriceBookHit[] = [];
     try {
@@ -353,8 +358,8 @@ export function DocumentEditor({
     } catch {
       return local;
     }
-    return mergeSuggestions(local, priceBookSuggestions(hits));
-  }, [catalog, priceBookCompany]);
+    return mergeSuggestions(local, priceBookSuggestions(hits, featureNotes));
+  }, [catalog, priceBookCompany, featureNotes]);
 
   /** Fill one line in from the product chosen under its description. */
   const applySuggestion = (itemId: string, s: ProductSuggestion) => {
@@ -376,7 +381,7 @@ export function DocumentEditor({
       items: [...d.items, {
         id: Math.random().toString(36).slice(2, 10),
         desc: product.name,
-        subDesc: catalogSpecs(product), specsAuto: true,
+        subDesc: catalogSpecs(product, featureNotes), specsAuto: true,
         brand: product.publisher || "",
         sku: product.skuId || "", hsn: product.hsn || "997331",
         qty: 1, unit: product.unit || "License", rate: product.sellPrice || "",

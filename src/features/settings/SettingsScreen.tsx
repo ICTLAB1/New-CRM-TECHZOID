@@ -8,6 +8,7 @@ import { WhatsAppPanel } from "./WhatsAppPanel";
 import { RenewalRemindersPanel } from "./RenewalRemindersPanel";
 import type { IntegrationsApi } from "../../integrations/api";
 import { PageHead } from "../../app/AppShell";
+import { readFeatureNotes, type FeatureNote } from "../../domain/catalog/featureNotes";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { Confirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -49,7 +50,7 @@ export interface SettingsScreenProps {
   companyId?: string | null;
 }
 
-type Tab = "company" | "document" | "numbering" | "terms" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback";
+type Tab = "company" | "document" | "numbering" | "terms" | "features" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback";
 
 const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -72,6 +73,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
           { id: "numbering", label: "Numbering & tax" },
           { id: "bank", label: "Bank accounts" },
           { id: "terms", label: "Default terms" },
+          { id: "features", label: "Product features" },
           { id: "followups", label: "Follow-ups" },
           { id: "whatsapp", label: "WhatsApp" },
           { id: "renewals", label: "Renewal reminders" },
@@ -97,6 +99,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
         {tab === "renewals" ? <RenewalRemindersPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "feedback" ? <FeedbackTemplatePanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "incentives" ? <IncentivesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
+        {tab === "features" ? <FeatureNotesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "fields" ? <FieldsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "backup" ? (
           <BackupPanel canEdit={canEdit} workspaceForBackup={workspaceForBackup} onRestore={onRestore} />
@@ -879,6 +882,99 @@ function IncentivesPanel({ settings, canEdit, onChange }: { settings: Record<str
 }
 
 /* ── custom fields ─────────────────────────────────────────────────── */
+
+/**
+ * What a product IS, in this company's own words.
+ *
+ * REPORTED, with the Business Basic paragraph written out in full: the
+ * specification box on a line was being filled with "1 Year · Annual ·
+ * Subscription", and what a customer actually reads is what the thing
+ * does. Written here once against a phrase in the product's name, it
+ * fills itself in every time that product is chosen — from the catalog
+ * or from the price book, this month's list and next month's.
+ *
+ * NOTHING HERE IS WRITTEN BY THE CRM. Every word is somebody's, which is
+ * the point: a feature list a CRM made up would go out to customers as a
+ * promise nobody made.
+ */
+function FeatureNotesPanel({ settings, canEdit, onChange }: { settings: Record<string, unknown>; canEdit: boolean; onChange: (s: Record<string, unknown>) => void }) {
+  const { draft, setDraft, dirty, save, reset } = useDraft(
+    readFeatureNotes(settings),
+    (next) => onChange({ ...settings, featureNotes: next }),
+    "Product features saved",
+  );
+  const [confirmRemove, setConfirmRemove] = useState<FeatureNote | null>(null);
+
+  return (
+    <Card
+      title="What each product is"
+      actions={canEdit ? (
+        <Button size="sm" tone="primary" onClick={() => setDraft((d) => [...d, { id: uid(), match: "", text: "" }])}>
+          Add a product
+        </Button>
+      ) : null}
+    >
+      <p className="muted" style={{ marginTop: 0 }}>
+        Write the description once. Whenever a product whose name contains the phrase is added to a quotation,
+        proforma or order, this text fills the specification box beneath it — and prints there. Anything typed
+        into that box by hand is never overwritten.
+      </p>
+      <p className="field-hint">
+        The longest phrase that fits wins, so "Business Premium" can sit beside "Business Basic" without
+        either catching the other. A part number works as well as a name.
+      </p>
+
+      {draft.length === 0 ? (
+        <Empty
+          title="No product descriptions yet"
+          body="Add the ones quoted most often — the rest of a line still fills in its part number, brand and price."
+        />
+      ) : (
+        <div className="stack" style={{ marginTop: 12 }}>
+          {draft.map((note) => (
+            <div className="card card-pad" key={note.id} style={{ background: "var(--surface-2)" }}>
+              <div className="row-tight" style={{ marginBottom: 8 }}>
+                <Input
+                  value={note.match}
+                  disabled={!canEdit}
+                  placeholder="Phrase in the product name — Business Basic"
+                  style={{ flex: 1 }}
+                  onChange={(e) => setDraft((d) => d.map((n) => (n.id === note.id ? { ...n, match: e.target.value } : n)))}
+                />
+                {canEdit ? <Button size="sm" tone="danger" onClick={() => setConfirmRemove(note)}>Remove</Button> : null}
+              </div>
+              <Textarea
+                rows={5}
+                value={note.text}
+                disabled={!canEdit}
+                placeholder="What the product includes, as a customer should read it."
+                onChange={(e) => setDraft((d) => d.map((n) => (n.id === note.id ? { ...n, text: e.target.value } : n)))}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      <SaveBar dirty={dirty} canEdit={canEdit} onSave={save} onReset={reset} />
+
+      <Confirm
+        open={!!confirmRemove}
+        title="Remove this description?"
+        body={<>
+          New lines for that product stop being filled in. Quotations already written keep what they say —
+          the text was copied onto them, not looked up each time.
+        </>}
+        confirmLabel="Remove it"
+        tone="danger"
+        onConfirm={() => {
+          setDraft((d) => d.filter((n) => n.id !== confirmRemove?.id));
+          setConfirmRemove(null);
+        }}
+        onCancel={() => setConfirmRemove(null)}
+      />
+    </Card>
+  );
+}
 
 function FieldsPanel({ settings, canEdit, onChange }: { settings: Record<string, unknown>; canEdit: boolean; onChange: (s: Record<string, unknown>) => void }) {
   const stored = (settings["customFields"] as { id: string; label: string }[] | undefined) ?? [];

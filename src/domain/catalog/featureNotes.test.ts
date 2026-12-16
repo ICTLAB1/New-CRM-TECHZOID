@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_FEATURE_NOTES, featureTextFor, readFeatureNotes, type FeatureNote,
+} from "./featureNotes";
+
+/**
+ * REPORTED, with the paragraph written out: "i am talking about the
+ * features like for example: for business basic: Microsoft 365 Business
+ * Basic includes business-class email with a 50 GB Exchange Online
+ * mailbox…"
+ */
+
+const NOTES: FeatureNote[] = [
+  { id: "1", match: "Business", text: "The Business family." },
+  { id: "2", match: "Business Premium", text: "Premium: everything in Standard, plus device management." },
+  { id: "3", match: "CFQ7TTC0LDPB", text: "Keyed to the part number rather than the name." },
+];
+
+describe("which description a product gets", () => {
+  it("matches a phrase anywhere in the name, whatever the case", () => {
+    expect(featureTextFor("Microsoft 365 business premium (Annual)", "", NOTES))
+      .toBe("Premium: everything in Standard, plus device management.");
+  });
+
+  it("TAKES THE LONGEST PHRASE THAT FITS, whichever order they are listed in", () => {
+    /* "Business" also matches a Premium line. The more specific phrase
+       is the more deliberate one, so it wins. */
+    expect(featureTextFor("Microsoft 365 Business Premium", "", NOTES))
+      .toBe("Premium: everything in Standard, plus device management.");
+    expect(featureTextFor("Microsoft 365 Business Standard", "", NOTES))
+      .toBe("The Business family.");
+    expect(featureTextFor("Microsoft 365 Business Premium", "", [...NOTES].reverse()))
+      .toBe("Premium: everything in Standard, plus device management.");
+  });
+
+  it("matches a part number too, which is what a price book row is keyed by", () => {
+    expect(featureTextFor("Some product", "CFQ7TTC0LDPB:1P1Y:Annual", NOTES))
+      .toBe("Keyed to the part number rather than the name.");
+  });
+
+  it("says nothing about a product nobody has described", () => {
+    expect(featureTextFor("Veeam Backup Essentials", "VBE-1", NOTES)).toBe("");
+    expect(featureTextFor("", "", NOTES)).toBe("");
+  });
+
+  it("ignores an entry with half of it filled in", () => {
+    const half = readFeatureNotes({ featureNotes: [
+      { id: "a", match: "Acrobat", text: "" },
+      { id: "b", match: "", text: "An orphan paragraph." },
+      { id: "c", match: "Visio", text: "Diagramming." },
+    ] });
+    expect(half.map((n) => n.match)).toEqual(["Visio"]);
+  });
+});
+
+describe("whose list it is", () => {
+  it("ships the one description that was dictated, word for word", () => {
+    const shipped = DEFAULT_FEATURE_NOTES[0]!.text;
+    expect(shipped).toContain("50 GB Exchange Online mailbox");
+    expect(shipped).toContain("1 TB OneDrive cloud storage per user");
+    expect(shipped).toContain("Supports up to 300 users");
+    expect(shipped).toContain("Desktop versions of Office applications are not included.");
+  });
+
+  it("answers for a Business Basic line out of the box", () => {
+    expect(featureTextFor("Microsoft 365 Business Basic (Annual)", "", readFeatureNotes({})))
+      .toContain("business-class email");
+  });
+
+  it("USES THE COMPANY'S OWN LIST THE MOMENT THERE IS ONE, including an empty one", () => {
+    /* A company that has deleted every entry has decided something, and
+       restoring what shipped would be the CRM arguing with them. */
+    expect(readFeatureNotes({ featureNotes: [] })).toEqual([]);
+    expect(readFeatureNotes({ featureNotes: [{ id: "x", match: "Visio", text: "Diagramming." }] }))
+      .toEqual([{ id: "x", match: "Visio", text: "Diagramming." }]);
+  });
+
+  it("falls back to what shipped when the setting is missing or nonsense", () => {
+    expect(readFeatureNotes({}).length).toBe(DEFAULT_FEATURE_NOTES.length);
+    expect(readFeatureNotes(null).length).toBe(DEFAULT_FEATURE_NOTES.length);
+    expect(readFeatureNotes({ featureNotes: "nonsense" }).length).toBe(DEFAULT_FEATURE_NOTES.length);
+  });
+});
