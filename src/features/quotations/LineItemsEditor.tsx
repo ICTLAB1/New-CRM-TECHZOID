@@ -4,6 +4,8 @@ import { layoutSpring, listRow } from "../../components/motion";
 import type { LineItem } from "../../domain/tax/types";
 import type { ComputedRow } from "../../domain/tax/types";
 import { fmtMoneyCellPdf } from "../../domain/currency/format";
+import { ProductSuggest } from "./ProductSuggest";
+import type { ProductSuggestion } from "../../domain/catalog/suggest";
 
 /**
  * The line items.
@@ -13,6 +15,11 @@ import { fmtMoneyCellPdf } from "../../domain/currency/format";
  * discount percentage and tax rate. The document's Discount column shows the
  * resulting AMOUNT — the percentage is what a salesperson negotiates, the
  * amount is what a customer reads.
+ *
+ * The description is a field you can type anything into AND the way into
+ * both product lists: what matches drops down under it, and taking one
+ * fills the rest of the row in — see ProductSuggest. The two buttons at
+ * the foot still open the lists in full, for browsing.
  */
 export interface LineItemsEditorProps {
   items: LineItem[];
@@ -24,9 +31,19 @@ export interface LineItemsEditorProps {
   /** Absent where there is no price book to pick from — a purchase order,
    *  or a workspace with no company context. */
   onPickFromPriceBook?: () => void;
+  /** Products matching what is being typed into a description. Absent
+   *  leaves the description a plain field, which is what it was. */
+  suggest?: (query: string) => Promise<ProductSuggestion[]>;
+  /** Fills the line in from a chosen suggestion. The editor above does it,
+   *  not this component: taking a price book row also sets the month the
+   *  whole document is priced from. */
+  onPickSuggestion?: (itemId: string, suggestion: ProductSuggestion) => void;
 }
 
-export function LineItemsEditor({ items, rows, currency, showTax, onChange, onPickFromCatalog, onPickFromPriceBook }: LineItemsEditorProps) {
+export function LineItemsEditor({
+  items, rows, currency, showTax, onChange,
+  onPickFromCatalog, onPickFromPriceBook, suggest, onPickSuggestion,
+}: LineItemsEditorProps) {
   const set = (id: string, key: keyof LineItem, value: string) =>
     onChange(items.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
 
@@ -81,7 +98,18 @@ export function LineItemsEditor({ items, rows, currency, showTax, onChange, onPi
             </div>
 
             <div className="stack">
-              <Input value={String(item.desc ?? "")} onChange={(e) => set(item.id, "desc", e.target.value)} placeholder="Product or service description" />
+              {suggest && onPickSuggestion ? (
+                <ProductSuggest
+                  value={String(item.desc ?? "")}
+                  onChange={(v) => set(item.id, "desc", v)}
+                  onPick={(s) => onPickSuggestion(item.id, s)}
+                  suggest={suggest}
+                  currency={currency}
+                  placeholder="Product or service description"
+                />
+              ) : (
+                <Input value={String(item.desc ?? "")} onChange={(e) => set(item.id, "desc", e.target.value)} placeholder="Product or service description" />
+              )}
               {/* Multi-line: the design's description cell runs to five or six
                   lines of specification, and a single-line input silently
                   joined them into one. */}

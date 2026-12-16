@@ -1766,6 +1766,33 @@ button.path-hit { cursor: pointer; }
 .picker-name { font-weight: 500; }
 .picker-sub { font-size: var(--t-small); color: var(--ink-4); }
 
+/* ── the product suggestions under a line's description ────────────────
+   Anchored to the field rather than opened as a sheet: the field IS the
+   search box here, and what is typed stays on the line whether or not
+   anything matches. Capped at a few rows so that on a phone it never
+   becomes the whole screen. */
+.suggest { position: relative; }
+.suggest-pop {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 70;
+  display: flex; flex-direction: column; gap: 2px;
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-2);
+}
+/* The rows are picker rows, with the name kept to one line: a product
+   name runs to eighty characters and three of them wrapped turn the list
+   into a wall. */
+.suggest-row .picker-name,
+.suggest-row .picker-sub {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 100%;
+}
+
 /* ── the customer-facing onboarding form ───────────────────────────────
    A page a stranger meets with no sign-in and no CRM around it, so it
    carries its own frame rather than the shell's. */

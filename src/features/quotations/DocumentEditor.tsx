@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { SearchSelect } from "../../components/SearchSelect";
@@ -44,7 +44,11 @@ import type { CatalogProduct } from "../../domain/catalog/types";
 import { readActiveCompany } from "../../data/companies";
 import { ApprovalStrip } from "../priceBook/ApprovalStrip";
 import { PriceBookPicker } from "../priceBook/PriceBookPicker";
-import type { PriceBookHit } from "../../data/priceBook";
+import { searchPriceBook, type PriceBookHit } from "../../data/priceBook";
+import {
+  catalogSuggestions, lineFromSuggestion, mergeSuggestions, priceBookSuggestions,
+  type ProductSuggestion,
+} from "../../domain/catalog/suggest";
 import { moneyList } from "../../domain/currency/format";
 import { localISO } from "../../domain/dates";
 
@@ -326,6 +330,41 @@ export function DocumentEditor({
       }],
     }));
     setShowPriceBook(false);
+  };
+
+  /* ── THE SAME TWO LISTS, UNDER THE DESCRIPTION FIELD ──────────────
+     The two pickers above append a NEW line. This answers what is being
+     typed into the line already there, which is what somebody filling in
+     an item actually wants: see domain/catalog/suggest.
+
+     The catalog is already in the browser and answers on the keystroke;
+     the price book is a search on the server and arrives after it. A
+     price book search that fails takes nothing with it — the catalog's
+     matches still show. */
+  const suggestProducts = useCallback(async (query: string): Promise<ProductSuggestion[]> => {
+    const local = catalogSuggestions(catalog, query, localISO(new Date()));
+    if (!priceBookCompany) return local;
+    let hits: PriceBookHit[] = [];
+    try {
+      hits = await searchPriceBook(priceBookCompany, query, null, 12);
+    } catch {
+      return local;
+    }
+    return mergeSuggestions(local, priceBookSuggestions(hits));
+  }, [catalog, priceBookCompany]);
+
+  /** Fill one line in from the product chosen under its description. */
+  const applySuggestion = (itemId: string, s: ProductSuggestion) => {
+    setDoc((d) => ({
+      ...d,
+      /* The same rule the price book picker has: the month a document is
+         priced from is set once, by the first price book line, and the
+         earliest month wins because it is the one that expires first. */
+      priceListPeriod: s.period && !(d.priceListPeriod && d.priceListPeriod <= s.period)
+        ? s.period
+        : d.priceListPeriod,
+      items: d.items.map((it) => (it.id === itemId ? lineFromSuggestion(it, s) : it)),
+    }));
   };
 
   const addFromCatalog = (product: CatalogProduct) => {
@@ -786,6 +825,8 @@ export function DocumentEditor({
                     onChange={(items) => setDoc((d) => ({ ...d, items }))}
                     onPickFromCatalog={() => setShowCatalog(true)}
                     onPickFromPriceBook={priceBookCompany ? () => setShowPriceBook(true) : undefined}
+                    suggest={suggestProducts}
+                    onPickSuggestion={applySuggestion}
                   />
                 </div>
               ) : tab === "terms" ? (
