@@ -227,9 +227,15 @@ describe("proforma specifics", () => {
   it("moves a quotation's terms onto its own page, and prints them nowhere else", () => {
     const q = build();
     expect(q.money.terms).toEqual([]);
-    expect(q.notes).toEqual([]);
     expect(q.termsPage?.clauses).toHaveLength(2);
     expect(q.termsPage?.acceptance?.heading).toBe("ACCEPTANCE OF QUOTATION");
+
+    /* The ONLY thing left on the face of the document is the Microsoft
+       price revision, which the fixture's "Microsoft 365 E3" line brings
+       with it and which is deliberately not on the annexure alone — see
+       priceNotice.ts. Dated after the increase, nothing is left at all. */
+    expect(q.notes.map((b) => b.heading)).toEqual(["IMPORTANT: MICROSOFT PRICE REVISION"]);
+    expect(build({ date: "2027-03-01" }).notes).toEqual([]);
   });
 
   it("gives a purchase order the same annexure, without an acceptance panel", () => {

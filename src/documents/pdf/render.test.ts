@@ -294,8 +294,10 @@ describe("terms written with run-in headings", () => {
        among them it would be one of the things it overrides. */
     const { model, runs } = labelled();
     expect(model.termsPage!.clauses).toHaveLength(2);
-    expect(model.termsPage!.notes).toHaveLength(1);
-    expect(model.termsPage!.notes[0]).toContain("GeM bid conditions");
+    /* The GeM note, and the Microsoft price revision the fixture's
+       Microsoft line brings with it — both notes, neither numbered. */
+    expect(model.termsPage!.notes.join(" ")).toContain("GeM bid conditions");
+    expect(model.termsPage!.notes.join(" ")).toContain("MICROSOFT PRICE REVISION");
     expect(runs).toContain("1.");
     expect(runs).toContain("2.");
     expect(runs).not.toContain("3.");
@@ -308,8 +310,8 @@ describe("terms written with run-in headings", () => {
     const { model, runs } = labelled("proforma");
     expect(model.termsPage).toBe(null);
     const blocks = model.notes.filter((b) => b.lines.length);
-    expect(blocks.at(-1)!.numbered).toBe(false);
-    expect(blocks.at(-1)!.lines[0]).toContain("GeM bid conditions");
+    const geM = blocks.find((b) => b.lines.join(" ").includes("GeM bid conditions"))!;
+    expect(geM.numbered).toBe(false);
     /* The terms block itself carries the two clauses and nothing else;
        the note is its own block below it. (A proforma also prints a
        payment-instructions block, which is numbered and is why counting

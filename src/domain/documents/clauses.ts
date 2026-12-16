@@ -46,6 +46,13 @@ export const NOTE_LABEL = "Important Note";
 const NOTE_LABELS: ReadonlySet<string> = new Set([
   NOTE_LABEL.toUpperCase(),
   "IMPORTANT COMMERCIAL NOTE",
+  /* The Microsoft price revision. A statement about the prices in this
+     document rather than a condition of supply, so it is set apart from
+     the numbered terms instead of becoming clause 21 — and when it
+     expires the numbering of everything above it does not move. See
+     priceNotice.ts. Spelled out rather than imported, because clauses.ts
+     is the lower layer of the two. */
+  "MICROSOFT PRICE REVISION",
 ]);
 
 /** Whether a clause's label marks it as a note rather than a numbered term. */

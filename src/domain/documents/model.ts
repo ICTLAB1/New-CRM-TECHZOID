@@ -13,6 +13,7 @@ import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
 import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./finalOffer";
 import { COMPANY_STAMP } from "../../assets/companyStamp";
 import { approvalStamp, approvalWatermark, type ApprovalFacts } from "../purchasing/poApproval";
+import { microsoftPriceClause, microsoftPriceNotice } from "./priceNotice";
 
 export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
 
@@ -788,9 +789,33 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
    * Harmless where it has already been done: there is no token left to
    * replace, so this is a no-op on every document raised correctly.
    */
-  const allTerms = isOn(SEC.terms)
+  const storedTerms = isOn(SEC.terms)
     ? forCompany((doc.terms || []).filter(Boolean).map(String), c.name)
     : [];
+
+  /*
+   * THE MICROSOFT PRICE REVISION, added to the terms rather than typed
+   * into them.
+   *
+   * Not written into the stored terms of every document: it has a date
+   * on it. Added here, it appears on the quotations and proformas it
+   * applies to and disappears from them by itself once the new prices
+   * are in force — nobody has to go back through a template to take a
+   * December deadline out in February. See priceNotice.ts, which holds
+   * the dates and the wording.
+   *
+   * Only a quotation and a proforma. A tax invoice is a record of a
+   * supply that has already happened, and a purchase order is addressed
+   * to a distributor who set the prices in the first place.
+   */
+  const priceClause = docType === "quotation" || isProforma
+    /* t.rows, not doc.items: a ComputedRow extends LineItem and carries
+       the same brand and description, and it is the list the item table
+       itself was built from — so a line shown as Microsoft is a line the
+       notice covers. */
+    ? microsoftPriceClause(t.rows, String(doc.date ?? ""))
+    : null;
+  const allTerms = priceClause ? [...storedTerms, priceClause] : storedTerms;
 
   /* WHERE THE TERMS GO, by document.
      A quotation's go on their own last page, beside the acceptance block —
@@ -864,6 +889,24 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
      the buyer takes to their approver. */
   if (finalOffer) {
     noteBlocks.push({ heading: FINAL_HEADING, lines: finalOfferNote(doc), numbered: false });
+  }
+
+  /*
+   * THE MICROSOFT PRICE REVISION, on the face of the document.
+   *
+   * The clause in the terms is the contractual half; this is the half a
+   * customer actually reads. A deadline that only appears on the terms
+   * annexure is a deadline somebody misses and then rings about in
+   * January, and by then there is nothing to be done.
+   *
+   * Unnumbered, like the final-price note above it: it is a statement
+   * about the prices in this document, not a condition of supply.
+   */
+  const priceNotice = docType === "quotation" || isProforma
+    ? microsoftPriceNotice(t.rows, String(doc.date ?? ""))
+    : null;
+  if (priceNotice) {
+    noteBlocks.push({ heading: priceNotice.heading, lines: priceNotice.lines, numbered: false });
   }
   if (isProforma) {
     if (isOn(SEC.notes)) {

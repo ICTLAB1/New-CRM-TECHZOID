@@ -202,6 +202,18 @@ render("purchase-order-dropship", {
   approvalRef: "7F3C-9A21",
 }, "purchase_order");
 
+/* THE MICROSOFT PRICE REVISION, which prints only on a document dated
+   before the increase and only where a Microsoft line is on it. Both
+   samples are here because the one that must NOT carry it is as easy to
+   get wrong as the one that must. */
+render("ms-price-notice", { date: "2026-12-16", validUntil: "2026-12-31", items: items(1) });
+render("ms-price-notice-proforma", { date: "2026-12-16", items: items(1) }, "proforma");
+render("ms-price-expired", { date: "2027-02-10", validUntil: "2027-03-01", items: items(1) });
+render("ms-price-not-microsoft", {
+  date: "2026-12-16",
+  items: [{ id: "1", desc: "HP EliteBook 840 G11", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 112500, disc: 10, gst: 18 }],
+});
+
 /* THE SHORT QUOTATION, which is the one with a hole in it. Four lines of
    three words each leave 90mm between the grand total and the partner
    row pinned at the foot of page one — reported as "in quotation too
