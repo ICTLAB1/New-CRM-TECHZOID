@@ -1,5 +1,5 @@
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { Button, Input, Textarea } from "../../components/primitives";
+import { Button, Chip, Input, Textarea } from "../../components/primitives";
 import { layoutSpring, listRow } from "../../components/motion";
 import type { LineItem } from "../../domain/tax/types";
 import type { ComputedRow } from "../../domain/tax/types";
@@ -51,7 +51,8 @@ export function LineItemsEditor({
      chosen product fill it comes off, so the next product chosen on this
      line adds its features BELOW nothing and replaces nothing. */
   const setSpecs = (id: string, value: string) =>
-    onChange(items.map((it) => (it.id === id ? { ...it, subDesc: value, specsAuto: undefined } : it)));
+    onChange(items.map((it) => (
+      it.id === id ? { ...it, subDesc: value, specsAuto: undefined, specsAi: undefined } : it)));
 
   const remove = (id: string) => onChange(items.filter((it) => it.id !== id));
 
@@ -125,6 +126,16 @@ export function LineItemsEditor({
                 onChange={(e) => setSpecs(item.id, e.target.value)}
                 placeholder="Specification, term, seat count — one per line, printed beneath the description"
               />
+              {/* SAID IN AS MANY WORDS, because this prints on a document
+                  a customer reads and acts on. The notice goes the moment
+                  somebody types in that box — which is the only evidence
+                  this screen has that a person has actually read it. */}
+              {item.specsAi ? (
+                <div className="row-tight wrap field-hint">
+                  <Chip tone="warn">Drafted by the assistant</Chip>
+                  <span>Check it before you send — it prints under the product on the document.</span>
+                </div>
+              ) : null}
 
               <div className="grid grid-3">
                 <label className="label">Brand

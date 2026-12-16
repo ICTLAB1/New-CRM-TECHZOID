@@ -338,6 +338,8 @@ export function lineFromSuggestion(line: LineItem, s: ProductSuggestion): LineIt
     desc: s.desc,
     subDesc: specs,
     specsAuto: ownText ? line.specsAuto : specs !== "" || undefined,
+    /* Whatever the last product's draft was, it is not this product's. */
+    specsAi: ownText ? line.specsAi : undefined,
     brand: s.brand || line.brand,
     sku: s.sku || line.sku,
     hsn: s.hsn || line.hsn || DEFAULT_HSN,

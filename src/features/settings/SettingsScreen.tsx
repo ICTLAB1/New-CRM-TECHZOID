@@ -9,6 +9,7 @@ import { RenewalRemindersPanel } from "./RenewalRemindersPanel";
 import type { IntegrationsApi } from "../../integrations/api";
 import { PageHead } from "../../app/AppShell";
 import { readFeatureNotes, type FeatureNote } from "../../domain/catalog/featureNotes";
+import { SPEC_SYSTEM, cleanDraft, specQuestion } from "../../domain/catalog/aiSpecs";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { Confirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
@@ -99,7 +100,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
         {tab === "renewals" ? <RenewalRemindersPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "feedback" ? <FeedbackTemplatePanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "incentives" ? <IncentivesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
-        {tab === "features" ? <FeatureNotesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
+        {tab === "features" ? <FeatureNotesPanel settings={settings} canEdit={canEdit} api={api} onChange={onChange} /> : null}
         {tab === "fields" ? <FieldsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "backup" ? (
           <BackupPanel canEdit={canEdit} workspaceForBackup={workspaceForBackup} onRestore={onRestore} />
@@ -897,7 +898,12 @@ function IncentivesPanel({ settings, canEdit, onChange }: { settings: Record<str
  * the point: a feature list a CRM made up would go out to customers as a
  * promise nobody made.
  */
-function FeatureNotesPanel({ settings, canEdit, onChange }: { settings: Record<string, unknown>; canEdit: boolean; onChange: (s: Record<string, unknown>) => void }) {
+function FeatureNotesPanel({ settings, canEdit, api, onChange }: { settings: Record<string, unknown>; canEdit: boolean; api?: IntegrationsApi; onChange: (s: Record<string, unknown>) => void }) {
+  const toast = useToast();
+  /* Which entry the assistant is writing, so one spinner shows on one
+     button rather than all of them. */
+  const [drafting, setDrafting] = useState("");
+  const autoOn = settings["aiProductSpecs"] !== false;
   const { draft, setDraft, dirty, save, reset } = useDraft(
     readFeatureNotes(settings),
     (next) => onChange({ ...settings, featureNotes: next }),
@@ -924,6 +930,23 @@ function FeatureNotesPanel({ settings, canEdit, onChange }: { settings: Record<s
         either catching the other. A part number works as well as a name.
       </p>
 
+      {/* WRITTEN HERE ONCE IS BETTER THAN DRAFTED EVERY TIME: it is read
+          by a person, it costs nothing afterwards, and it is the same on
+          every quotation. The automatic draft below is the fallback for
+          products nobody has got to yet. */}
+      <label className="row-tight" style={{ marginTop: 12 }}>
+        <input
+          type="checkbox"
+          checked={autoOn}
+          disabled={!canEdit}
+          onChange={(e) => onChange({ ...settings, aiProductSpecs: e.target.checked })}
+        />
+        <span>
+          Let the assistant draft a description for products that have none, as they are added to a document.
+          Drafts are marked on the line and have to be read before the document goes out.
+        </span>
+      </label>
+
       {draft.length === 0 ? (
         <Empty
           title="No product descriptions yet"
@@ -941,6 +964,37 @@ function FeatureNotesPanel({ settings, canEdit, onChange }: { settings: Record<s
                   style={{ flex: 1 }}
                   onChange={(e) => setDraft((d) => d.map((n) => (n.id === note.id ? { ...n, match: e.target.value } : n)))}
                 />
+                {canEdit && api?.ask ? (
+                  <Button
+                    size="sm"
+                    tone="default"
+                    loading={drafting === note.id}
+                    loadingLabel="Writing…"
+                    disabled={!note.match.trim()}
+                    onClick={() => {
+                      setDrafting(note.id);
+                      void (async () => {
+                        try {
+                          const text = cleanDraft(await api.ask!(
+                            SPEC_SYSTEM,
+                            [{ role: "user", content: specQuestion({ name: note.match }) }],
+                          ));
+                          if (!text) {
+                            toast("The assistant had nothing it was sure of for that. Write it yourself.", "info");
+                          } else {
+                            setDraft((d) => d.map((n) => (n.id === note.id ? { ...n, text } : n)));
+                            toast("Drafted — read it before you save.", "good");
+                          }
+                        } catch {
+                          toast("The assistant could not be reached.", "bad");
+                        }
+                        setDrafting("");
+                      })();
+                    }}
+                  >
+                    Draft it
+                  </Button>
+                ) : null}
                 {canEdit ? <Button size="sm" tone="danger" onClick={() => setConfirmRemove(note)}>Remove</Button> : null}
               </div>
               <Textarea

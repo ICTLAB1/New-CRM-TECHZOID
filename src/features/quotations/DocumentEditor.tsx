@@ -49,6 +49,9 @@ import {
   priceBookSpecs, priceBookSuggestions, type ProductSuggestion,
 } from "../../domain/catalog/suggest";
 import { readFeatureNotes } from "../../domain/catalog/featureNotes";
+import {
+  SPEC_SYSTEM, cleanDraft, draftStillWanted, specQuestion, worthAsking,
+} from "../../domain/catalog/aiSpecs";
 import { moneyList } from "../../domain/currency/format";
 import { localISO } from "../../domain/dates";
 
@@ -152,6 +155,10 @@ export function DocumentEditor({
      domain/catalog/featureNotes. Read once rather than per keystroke:
      the suggestion lookup depends on it. */
   const featureNotes = useMemo(() => readFeatureNotes(settings), [settings]);
+  /* Drafting a description costs a call to a paid API, so it is a
+     setting — on unless somebody turns it off, because the alternative
+     for a product nobody has described is an empty box. */
+  const aiSpecsOn = settings["aiProductSpecs"] !== false;
   /* What this deal earns, from the costs captured on its own lines. */
   const margin = documentMargin(doc.items);
   const bankAccounts = readAccounts(settings);
@@ -361,8 +368,48 @@ export function DocumentEditor({
     return mergeSuggestions(local, priceBookSuggestions(hits, featureNotes));
   }, [catalog, priceBookCompany, featureNotes]);
 
+  /**
+   * The assistant's go at a product nobody has described.
+   *
+   * ONLY WHERE EVERY OTHER SOURCE HAS COME UP EMPTY — the catalog's own
+   * Specification box, and the company's feature notes — so a product
+   * that has been written about by a person is never re-described by a
+   * machine. What comes back is marked on the line as an unread draft
+   * until somebody types in that box.
+   *
+   * Nothing is thrown at the person if it fails. A box that stays as it
+   * was is the normal outcome of a service being slow, and it is not
+   * worth an error on top of a quotation they are in the middle of.
+   */
+  const draftSpecs = async (itemId: string, s: ProductSuggestion) => {
+    if (!aiSpecsOn || !api?.ask) return;
+    const asking = { name: s.desc, brand: s.brand, sku: s.sku, licence: s.specs };
+    if (!worthAsking(asking)) return;
+    let text = "";
+    try {
+      text = cleanDraft(await api.ask(SPEC_SYSTEM, [{ role: "user", content: specQuestion(asking) }]));
+    } catch {
+      return;
+    }
+    if (!text) return;
+    setDoc((d) => {
+      const line = d.items.find((it) => it.id === itemId);
+      /* A second has passed: the product may have changed under it, or
+         they may have typed their own. See draftStillWanted. */
+      if (!draftStillWanted(line, s.desc)) return d;
+      return {
+        ...d,
+        items: d.items.map((it) => (
+          it.id === itemId ? { ...it, subDesc: text, specsAuto: true, specsAi: true } : it)),
+      };
+    });
+  };
+
   /** Fill one line in from the product chosen under its description. */
   const applySuggestion = (itemId: string, s: ProductSuggestion) => {
+    /* The product's own words land now; the assistant's, if it is asked
+       at all, land when they arrive. */
+    if (!s.specs) void draftSpecs(itemId, s);
     setDoc((d) => ({
       ...d,
       /* The same rule the price book picker has: the month a document is

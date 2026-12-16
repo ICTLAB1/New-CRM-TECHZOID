@@ -24,6 +24,11 @@ export interface LineItem {
    *  what stops anything ever overwriting a line somebody typed. Cleared
    *  the moment that box is edited. */
   specsAuto?: boolean;
+  /** True while that specification is an AI DRAFT NOBODY HAS READ. The
+   *  editor says so on the line, in as many words. It is cleared the
+   *  moment the box is edited — reading it and leaving it alone is not
+   *  the same as having checked it, but typing in it is. */
+  specsAi?: boolean;
   brand?: string;
   sku?: string;
   hsn?: string;
