@@ -20,6 +20,8 @@ import { canDelete as mayDelete, confirmDeleteMessage, deleteBlockers,
 import { Confirm } from "../../components/Modal";
 import { removeAttachmentsFor } from "../../data/attachments";
 import { ReassignDialog } from "./ReassignDialog";
+import { AssignLeadsDialog } from "./AssignLeadsDialog";
+import { awaitingAssignment, mayAssign } from "../../domain/customers/assignment";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { loadFeedbackRequests } from "../../data/feedback";
 import { previewWhatsApp, sendWhatsApp } from "../../data/whatsapp";
@@ -127,6 +129,21 @@ export function CustomersScreen({
   }, [intent?.n]);
 
   const canReassign = currentUser.role === "Admin" || currentUser.role === "Manager";
+
+  /* ── the leads nobody has claimed ─────────────────────────────────────
+     Website leads are written by a background job with nobody present, so
+     they land on the inbound owner or an Admin and the question of whose
+     they are waits until somebody who can answer it opens this screen.
+     See domain/customers/assignment.
+
+     "Not now" holds for this visit only. The question is worth asking
+     again tomorrow — it is a lead going cold — but not worth asking twice
+     in one sitting. */
+  const [assignLater, setAssignLater] = useState(false);
+  const waitingLeads = useMemo(
+    () => (mayAssign(currentUser.role) ? awaitingAssignment(customers) : []),
+    [customers, currentUser.role],
+  );
   /* The customer whose owner is being changed from the list, as opposed
      to from the sheet. Both end up in `commit`. */
   const [reassigning, setReassigning] = useState<Customer | null>(null);
@@ -713,6 +730,15 @@ export function CustomersScreen({
         previewWhatsApp={companyId ? (customerId) => previewWhatsApp({ companyId, template: "customer_review_request", customerId }) : undefined}
         onConnectMailbox={onConnectMailbox}
         onClose={() => { if (!sendingFeedback) setAsking([]); }}
+      />
+
+      <AssignLeadsDialog
+        open={!assignLater && waitingLeads.length > 0 && !editing}
+        leads={waitingLeads}
+        users={users}
+        defaultOwnerId={currentUser.id}
+        onAssign={(next) => { void commit(next); }}
+        onClose={() => setAssignLater(true)}
       />
 
       <ReassignDialog

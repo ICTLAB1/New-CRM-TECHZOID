@@ -97,6 +97,34 @@ describe("ingesting a website lead", () => {
     expect(customer.data.notes[0].text).toBe("50 laptops by March");
   });
 
+  it("MARKS IT AS WAITING FOR SOMEBODY TO SAY WHOSE IT IS", async () => {
+    /* It has to be owned by somebody the moment it is written — a row
+       owned by nobody is invisible to the whole team under row-level
+       security — so it lands on the inbound owner and this flag says
+       that is where it landed, not who is working it. The CRM asks the
+       first person who can answer; see domain/customers/assignment. */
+    const admin = fakeAdmin();
+    await ingestWebsiteEvent(admin, lead(), "evt-1", isValidEventKind);
+    expect(admin.tables.customers[0].data.assignmentPending).toBe(true);
+  });
+
+  it("DOES NOT ASK AGAIN ABOUT A LEAD SOMEBODY IS ALREADY WORKING", async () => {
+    /* A website event against an existing record — a stage change, an
+       activity — must not put it back in the queue, or every one of
+       them asks the question afresh. */
+    const admin = fakeAdmin();
+    await ingestWebsiteEvent(admin, lead(), "evt-1", isValidEventKind);
+    /* Somebody has since taken it. */
+    admin.tables.customers[0].data.assignmentPending = undefined;
+    admin.tables.customers[0].data.ownerId = "priya";
+    const moved = {
+      version: 1, id: "evt-3", kind: "deal.stage_changed", occurredAt: "2026-12-01T11:00:00.000Z",
+      data: { dealId: "ENQ-2026-ABC123", toStage: "quoted" },
+    };
+    await ingestWebsiteEvent(admin, moved, "evt-3", isValidEventKind);
+    expect(admin.tables.customers[0].data.assignmentPending).toBeUndefined();
+  });
+
   it("is exactly-once: the same event by push and by pull is one lead", async () => {
     const admin = fakeAdmin();
     await ingestWebsiteEvent(admin, lead(), "evt-1", isValidEventKind);

@@ -70,6 +70,15 @@ export async function applyWebsiteEvent(admin, kind, envelope) {
     updatedAt: Date.now(),
   };
   if (!current.createdAt) next.createdAt = occurredAtMs;
+  /* NOBODY HAS SAID WHOSE THIS IS. It has to be owned by somebody the
+     moment it is written — a row owned by nobody is invisible to the
+     whole team under row-level security — so it lands on the configured
+     inbound owner or an Admin, and this flag says that is where it
+     landed rather than who is working it. The CRM asks when somebody
+     next opens it; see domain/customers/assignment.
+     ONLY ON A RECORD THAT WAS NOT THERE BEFORE: an event about a lead
+     somebody is already working must not put it back in the queue. */
+  if (!existing) next.assignmentPending = true;
   if (!next.stage) next.stage = "lead";
   if (!next.currency) next.currency = "INR";
   if (!next.taxType) next.taxType = "gst";

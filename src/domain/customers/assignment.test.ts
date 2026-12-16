@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { assignTo, awaitingAssignment, isAwaitingAssignment, keepAsIs, mayAssign } from "./assignment";
+import type { Customer } from "./customer";
+
+/**
+ * ASKED FOR: "when a new lead is added in CRM, it must show a popup and
+ * ask whom to assign this lead." A website lead is written by a job with
+ * nobody present, so the question waits for the first person who can
+ * answer it.
+ */
+
+const lead = (p: Partial<Customer>): Customer =>
+  ({ id: "c1", ownerId: "admin", company: "Acme", stage: "lead", ...p } as Customer);
+
+describe("which leads are waiting", () => {
+  it("is the ones the server marked, and nothing else", () => {
+    expect(isAwaitingAssignment(lead({ assignmentPending: true }))).toBe(true);
+    expect(isAwaitingAssignment(lead({}))).toBe(false);
+    expect(isAwaitingAssignment(lead({ assignmentPending: false }))).toBe(false);
+  });
+
+  it("ASKS ABOUT THE OLDEST FIRST, because that is the one going cold", () => {
+    const got = awaitingAssignment([
+      lead({ id: "new", assignmentPending: true, createdAt: 3_000 }),
+      lead({ id: "old", assignmentPending: true, createdAt: 1_000 }),
+      lead({ id: "mid", assignmentPending: true, createdAt: 2_000 }),
+      lead({ id: "claimed" }),
+    ]);
+    expect(got.map((c) => c.id)).toEqual(["old", "mid", "new"]);
+  });
+
+  it("leaves the rest of the list alone", () => {
+    expect(awaitingAssignment([lead({}), lead({ id: "c2" })])).toEqual([]);
+  });
+});
+
+describe("who may answer", () => {
+  it("is an Admin or a Manager, the same rule as reassigning", () => {
+    /* The database refuses a salesperson handing a row to a colleague
+       whatever the browser sends, so a dialog they could not act on
+       would be a dialog that lies to them. */
+    expect(mayAssign("Admin")).toBe(true);
+    expect(mayAssign("Manager")).toBe(true);
+    expect(mayAssign("Sales")).toBe(false);
+    expect(mayAssign(undefined)).toBe(false);
+  });
+});
+
+describe("answering the question", () => {
+  const waiting = lead({ assignmentPending: true, ownerId: "admin", createdAt: 1_000 });
+
+  it("hands it over and stops asking", () => {
+    const next = assignTo(waiting, "priya", 5_000);
+    expect(next.ownerId).toBe("priya");
+    expect(next.assignmentPending).toBeUndefined();
+    expect(next.assignedAt).toBe(5_000);
+  });
+
+  it("STOPS ASKING WHEN IT IS KEPT, because keeping it is a decision too", () => {
+    const next = keepAsIs(waiting, 5_000);
+    expect(next.ownerId).toBe("admin");
+    expect(next.assignmentPending).toBeUndefined();
+    expect(next.assignedAt).toBe(5_000);
+  });
+
+  it("never blanks the owner, whatever it is passed", () => {
+    /* A customer owned by nobody is invisible to the whole team under
+       row-level security. There is no answer to this question that
+       should be able to produce one. */
+    expect(assignTo(waiting, "", 5_000).ownerId).toBe("admin");
+  });
+
+  it("touches updatedAt, so the row saves like any other edit", () => {
+    expect(assignTo(waiting, "priya", 5_000).updatedAt).toBe(5_000);
+  });
+
+  it("changes nothing else about the lead", () => {
+    const next = assignTo(waiting, "priya", 5_000);
+    expect(next.company).toBe(waiting.company);
+    expect(next.stage).toBe(waiting.stage);
+    expect(next.createdAt).toBe(1_000);
+  });
+});

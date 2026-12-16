@@ -110,6 +110,12 @@ export interface Customer {
   lostReason?: string;
   lostCompetitor?: string;
   lostNotes?: string;
+  /** Set by the server when a WEBSITE event created this record and
+   *  nobody has said whose it is yet. The owner it landed on is a place
+   *  to keep it, not a decision — see domain/customers/assignment. */
+  assignmentPending?: boolean;
+  /** When somebody answered that question, whichever way. */
+  assignedAt?: number;
   createdAt?: number;
   updatedAt?: number;
 }
