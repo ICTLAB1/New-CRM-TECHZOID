@@ -73,6 +73,18 @@ describe("what prints below the table", () => {
     expect(lines[0]).toBe("1. " + PARAGRAPH);
   });
 
+  it("nor when the line is named at more length than the paragraph is", () => {
+    /* "Adobe Acrobat Pro DC for Teams" against a paragraph opening
+       "Adobe Acrobat Pro includes…" — an exact match would have printed
+       both in full, one after the other. */
+    const acrobat = "Adobe Acrobat Pro includes everything in Standard and adds the review and production "
+      + "tools. It turns scanned paper into editable, searchable text, permanently redacts sensitive "
+      + "content, and compares two versions of a document. The desktop application runs on both Windows "
+      + "and macOS, with the web and mobile applications included.";
+    expect(productDetailLines([row("Adobe Acrobat Pro DC for Teams", acrobat)])[0])
+      .toBe("1. " + acrobat);
+  });
+
   it("names the product where the paragraph does not", () => {
     const lines = productDetailLines([row("Veeam Backup", "A ".repeat(100) + "paragraph about backups.")]);
     expect(lines[0]!.startsWith("1. Veeam Backup - ")).toBe(true);

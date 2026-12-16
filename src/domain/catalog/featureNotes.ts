@@ -141,6 +141,121 @@ export const DEFAULT_FEATURE_NOTES: readonly FeatureNote[] = [
       + "every licensed user, and Teams Phone with audio conferencing — a calling plan is bought "
       + "separately. There is no user ceiling.",
   },
+  /*
+   * VISIO, PROJECT AND ACROBAT ARE FAMILIES, NOT PRODUCTS, and their
+   * editions differ by exactly what a customer pays the difference for:
+   * whether the desktop application is included at all. One paragraph
+   * for "Visio" would describe Plan 2 to somebody buying Plan 1, which
+   * is the failure this file exists to avoid.
+   *
+   * So each edition is written out, and the family entry behind them
+   * says only what is true of every edition — and says plainly that the
+   * plan decides the rest. The shortest phrase loses: "Visio Plan 2"
+   * beats "Visio" because it is the more specific, which is what
+   * featureTextFor is for.
+   *
+   * THE FAMILY PHRASES ARE DELIBERATELY NOT "Project". A line called
+   * "Project Management Services" would match that and be given
+   * Microsoft Project's description on a customer's quotation. "Project
+   * Plan" cannot catch it.
+   */
+  {
+    id: "visio",
+    match: "Visio",
+    text:
+      "Microsoft Visio is a diagramming application for flowcharts, organisation charts, network and "
+      + "floor plan diagrams, process maps and wireframes, with a library of templates, shapes and "
+      + "stencils, co-authoring on diagrams stored in OneDrive or SharePoint, and sharing into Teams. "
+      + "Whether the Windows desktop application is included, and whether diagrams can be linked to live "
+      + "data, depends on the plan being bought.",
+  },
+  {
+    id: "visio-plan-1",
+    match: "Visio Plan 1",
+    text:
+      "Visio Plan 1 is the web edition: diagrams are created and edited in a browser, with templates and "
+      + "shapes for flowcharts, organisation charts, basic network diagrams and process maps, "
+      + "co-authoring, commenting, and sharing into Teams and SharePoint. It includes 2 GB of cloud "
+      + "storage for Visio files. The Visio desktop application for Windows is NOT included — that is "
+      + "Plan 2.",
+  },
+  {
+    id: "visio-plan-2",
+    match: "Visio Plan 2",
+    text:
+      "Visio Plan 2 includes everything in Plan 1 and adds the Visio desktop application for Windows, "
+      + "installable on up to five PCs per user. It carries the advanced template and shape libraries "
+      + "including AWS and Azure, data-linked diagrams driven from Excel, SharePoint lists and Power BI, "
+      + "the Data Visualizer for building diagrams from spreadsheet data, validation rules, and 2 GB of "
+      + "cloud storage for Visio files.",
+  },
+  {
+    id: "project-plan",
+    match: "Project Plan",
+    text:
+      "Microsoft Project is a work and project management application covering task scheduling, timeline "
+      + "and board views, resource assignment, dependencies and progress reporting, with projects stored "
+      + "in the cloud and shared with a team. Which views, which resource and portfolio features, and "
+      + "whether the Windows desktop client is included depend on the plan being bought.",
+  },
+  {
+    id: "project-plan-1",
+    match: "Project Plan 1",
+    text:
+      "Project Plan 1 is the web edition: projects are created and run in a browser with grid, board and "
+      + "timeline (Gantt) views, task management and assignment, co-authoring, basic reporting and "
+      + "collaboration through Teams and SharePoint. The Project desktop client for Windows is NOT "
+      + "included — that begins at Plan 3.",
+  },
+  {
+    id: "project-plan-3",
+    match: "Project Plan 3",
+    text:
+      "Project Plan 3 includes everything in Plan 1 and adds the Project desktop client for Windows, "
+      + "installable on up to five PCs per user, along with roadmap across multiple projects, resource "
+      + "management and capacity planning, and the fuller scheduling and reporting tools. Portfolio "
+      + "selection and demand management are reserved for Plan 5.",
+  },
+  {
+    id: "project-plan-5",
+    match: "Project Plan 5",
+    text:
+      "Project Plan 5 includes everything in Plan 3 and adds the portfolio tier: portfolio selection and "
+      + "optimisation for deciding which projects to run against limited resources, demand management "
+      + "for capturing and assessing proposals, and enterprise resource planning across the whole "
+      + "portfolio.",
+  },
+  {
+    id: "acrobat",
+    match: "Acrobat",
+    text:
+      "Adobe Acrobat creates, edits, converts, combines, compresses, signs and shares PDF documents, "
+      + "exports them to Word, Excel and PowerPoint, protects them with passwords and permissions, and "
+      + "works across desktop, web and mobile with cloud storage for files in progress. Which editing "
+      + "and review tools are included, and whether macOS is supported on the desktop, depend on the "
+      + "edition.",
+  },
+  {
+    id: "acrobat-standard",
+    match: "Acrobat Standard",
+    text:
+      "Adobe Acrobat Standard creates, edits and organises PDF documents: editing text and images, "
+      + "combining and splitting files, converting to and from Word, Excel and PowerPoint, filling and "
+      + "signing forms, requesting e-signatures and tracking them, and protecting files with passwords "
+      + "and permissions. The desktop application runs on Windows only; the web and mobile applications "
+      + "are included. Editing scanned documents, redaction and document comparison are reserved for "
+      + "Acrobat Pro.",
+  },
+  {
+    id: "acrobat-pro",
+    match: "Acrobat Pro",
+    text:
+      "Adobe Acrobat Pro includes everything in Standard and adds the review and production tools: "
+      + "turning scanned paper into editable, searchable text, permanently redacting sensitive content, "
+      + "comparing two versions of a document, advanced form creation, and preflight and standards "
+      + "checking for print and archival PDFs. The desktop application runs on both Windows and macOS, "
+      + "with the web and mobile applications included.",
+  },
 ];
 
 /** The company's list, or the one shipped where they have never saved one. */

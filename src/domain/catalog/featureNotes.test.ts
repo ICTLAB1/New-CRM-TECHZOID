@@ -98,6 +98,46 @@ describe("whose list it is", () => {
     expect(featureTextFor("Office 365 E3", "", readFeatureNotes({}))).toBe("");
   });
 
+  it("describes each edition of Visio, Project and Acrobat separately", () => {
+    /* The editions differ by whether the desktop application is there at
+       all, which is most of what the customer is paying for. */
+    const notes = readFeatureNotes({});
+    const of = (name: string) => featureTextFor(name, "", notes);
+    expect(of("Visio Plan 1")).toContain("NOT included");
+    expect(of("Visio Plan 2")).toContain("desktop application for Windows");
+    expect(of("Project Plan 1")).toContain("NOT included");
+    expect(of("Project Plan 3")).toContain("desktop client for Windows");
+    expect(of("Project Plan 5")).toContain("portfolio selection");
+    expect(of("Acrobat Standard")).toContain("Windows only");
+    expect(of("Acrobat Pro")).toContain("Windows and macOS");
+  });
+
+  it("LETS THE EDITION BEAT THE FAMILY, however the line is named", () => {
+    const notes = readFeatureNotes({});
+    const of = (name: string) => featureTextFor(name, "", notes);
+    /* The family phrase is shorter, so the specific one wins. Both
+       spellings of the product name have to land on the same answer. */
+    expect(of("Microsoft Visio Plan 2 (Annual)")).toBe(of("Visio Plan 2"));
+    expect(of("Microsoft Project Plan 3")).toBe(of("Project Plan 3"));
+    expect(of("Adobe Acrobat Pro DC for Teams")).toBe(of("Acrobat Pro"));
+    expect(of("Acrobat Pro")).not.toBe(of("Acrobat Standard"));
+  });
+
+  it("falls back to the family where the plan is not in the name", () => {
+    const notes = readFeatureNotes({});
+    expect(featureTextFor("Microsoft Visio", "", notes)).toContain("depends on the plan");
+    expect(featureTextFor("Adobe Acrobat", "", notes)).toContain("depend on the edition");
+  });
+
+  it("DOES NOT PUT MICROSOFT PROJECT ON A SERVICES LINE CALLED A PROJECT", () => {
+    /* "Implementation & Migration Services", unit: Project. A family
+       phrase of "Project" would have described Microsoft Project on a
+       customer's quotation for consultancy. */
+    const notes = readFeatureNotes({});
+    expect(featureTextFor("Implementation & Migration Services", "SVC-PROJECT-01", notes)).toBe("");
+    expect(featureTextFor("Project management services", "", notes)).toBe("");
+  });
+
   it("keeps every shipped description inside what the box will print", () => {
     for (const note of DEFAULT_FEATURE_NOTES) {
       expect(note.text.length, note.match).toBeLessThanOrEqual(900);

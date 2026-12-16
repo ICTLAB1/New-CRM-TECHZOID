@@ -89,7 +89,11 @@ export function productDetailLines(rows: readonly ComputedRow[]): string[] {
        365 Business Standard includes…" — so printing the name in front
        of them says it twice in one line. The number alone is enough to
        find the row it belongs to. */
-    const repeats = !!name && text.toLowerCase().startsWith(name.toLowerCase());
+    /* The first words are enough: the line is "Adobe Acrobat Pro DC for
+       Teams" and the paragraph opens "Adobe Acrobat Pro includes…", so
+       an exact match would still have printed the name twice. */
+    const opening = name.slice(0, 15).toLowerCase();
+    const repeats = opening.length >= 6 && text.toLowerCase().startsWith(opening);
     /* A plain hyphen: jsPDF's built-in fonts cannot encode an em dash
        and substitute for it without saying so. */
     out.push(repeats || !name ? `${i + 1}. ${text}` : `${i + 1}. ${name} - ${text}`);

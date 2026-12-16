@@ -222,6 +222,8 @@ render("feature-paragraphs", {
   date: "2026-12-16",
   items: [
     { id: "1", desc: "Microsoft 365 Business Standard", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Business Standard")!.text, brand: "Microsoft", sku: "CFQ7TTC0LDPB:1P1Y:Annual", hsn: "997331", qty: 25, unit: "User", rate: 10320, disc: 0, gst: 18 },
+    { id: "3", desc: "Visio Plan 1", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Visio Plan 1")!.text, brand: "Microsoft", sku: "CFQ7TTC0HD33:0001", hsn: "997331", qty: 5, unit: "User", rate: 4200, disc: 0, gst: 18 },
+    { id: "4", desc: "Adobe Acrobat Pro DC for Teams", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Acrobat Pro")!.text, brand: "Adobe", sku: "65302526BA01A12", hsn: "997331", qty: 3, unit: "User", rate: 15600, disc: 0, gst: 18 },
     { id: "2", desc: "Microsoft 365 E3", subDesc: DEFAULT_FEATURE_NOTES.find((n) => n.match === "Microsoft 365 E3")!.text, brand: "Microsoft", sku: "CFQ7TTC0LFLX:1P1Y:Annual", hsn: "997331", qty: 10, unit: "User", rate: 32000, disc: 0, gst: 18 },
   ],
 });
