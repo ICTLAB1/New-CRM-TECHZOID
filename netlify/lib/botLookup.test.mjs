@@ -107,3 +107,26 @@ describe("the quotation total the bot quotes", () => {
     expect(quoteTotal(line({ taxType: "none" }))).toBe(10000);
   });
 });
+
+describe("wider matching and the product list", () => {
+  it("finds a customer by a contact person's phone, or by an email only when verified", async () => {
+    const { matchCustomers, customersWithEmail } = await import("./botLookup.mjs");
+    const custs = [{ id: "c1", data: { email: "Accounts@Acme.in" } }, { id: "c2", data: {} }];
+    const contacts = [{ customer_id: "c2", phone: "+91 77777 12345", email: "it@other.com" }];
+    expect(matchCustomers(custs, "917777712345", contacts).map((c) => c.id)).toEqual(["c2"]);
+    expect(matchCustomers(custs, "919000000000", contacts)).toEqual([]);
+    expect(matchCustomers(custs, "919000000000", contacts, "accounts@acme.in").map((c) => c.id)).toEqual(["c1"]);
+    expect(matchCustomers(custs, "919000000000", contacts, "IT@other.com").map((c) => c.id)).toEqual(["c2"]);
+    expect(customersWithEmail(custs, contacts, "nobody@x.com")).toEqual([]);
+  });
+
+  it("the product list never carries buying prices", async () => {
+    const { publicCatalog } = await import("./botLookup.mjs");
+    const out = publicCatalog([
+      { name: "Microsoft 365 Business Premium", publisher: "Microsoft", sellPrice: 18900, costPrice: 17200, vendorPrices: [{ price: 17000 }], active: true },
+      { name: "Old thing", sellPrice: 5, active: false },
+    ], "microsoft 365 premium");
+    expect(out).toEqual([expect.objectContaining({ name: "Microsoft 365 Business Premium", priceBeforeGst: 18900 })]);
+    expect(JSON.stringify(out)).not.toMatch(/17200|17000|cost|vendor/i);
+  });
+});

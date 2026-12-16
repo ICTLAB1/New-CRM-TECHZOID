@@ -88,8 +88,71 @@ export function customerPhones(row) {
   return [d.phone, d.whatsappPhone, d.altPhone].filter(Boolean);
 }
 
-export function matchCustomers(customerRows, phone) {
-  return (customerRows ?? []).filter((r) => customerPhones(r).some((p) => samePhone(p, phone)));
+/** Lower-cased, trimmed; "" when it is not an email address at all. */
+export const cleanEmail = (v) => {
+  const e = String(v ?? "").trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : "";
+};
+
+/**
+ * The customers this WhatsApp number belongs to: by the phone fields on the
+ * customer, or by the phone of any contact person saved under it.
+ *
+ * `verifiedEmail` widens this to the customer whose email — or a contact's —
+ * is that address. It is passed ONLY after the person proved they read that
+ * mailbox (a one-time code the CRM emailed them and they typed back to the
+ * WhatsApp Sender), so it reveals no more than the email account already
+ * holds. An email typed into the chat but not verified never reaches here.
+ */
+export function matchCustomers(customerRows, phone, contactRows = [], verifiedEmail = "") {
+  const byContact = new Set(
+    (contactRows ?? []).filter((c) => samePhone(c.phone, phone) || samePhone(c?.data?.whatsapp, phone)).map((c) => c.customer_id),
+  );
+  const email = cleanEmail(verifiedEmail);
+  if (email) {
+    for (const c of contactRows ?? []) if (cleanEmail(c.email) === email) byContact.add(c.customer_id);
+  }
+  return (customerRows ?? []).filter((r) =>
+    customerPhones(r).some((p) => samePhone(p, phone))
+    || byContact.has(r.id)
+    || (email && cleanEmail(r?.data?.email) === email));
+}
+
+/** Every email address on file for a customer or its contacts, so a code is
+ *  only ever sent to an address the company already holds. */
+export function customersWithEmail(customerRows, contactRows, email) {
+  const e = cleanEmail(email);
+  if (!e) return [];
+  const ids = new Set((contactRows ?? []).filter((c) => cleanEmail(c.email) === e).map((c) => c.customer_id));
+  return (customerRows ?? []).filter((r) => ids.has(r.id) || cleanEmail(r?.data?.email) === e);
+}
+
+/**
+ * The product list as a customer may see it: what the product is and the
+ * selling price the quotations use. Never the buying cost, the distributor
+ * prices or anything from the price book — those live in other tables this
+ * code does not read, and the fields are picked one by one here regardless.
+ */
+export function publicCatalog(products, query = "", limit = 25) {
+  const words = String(query ?? "").toLowerCase().split(/[^a-z0-9+]+/).filter((w) => w.length > 2);
+  const rows = (Array.isArray(products) ? products : [])
+    .filter((p) => p && p.active !== false && p.name)
+    .map((p) => ({
+      name: text(p.name, 160),
+      publisher: text(p.publisher, 60),
+      type: text(p.licenseType, 40),
+      term: text(p.termDuration, 40),
+      billing: text(p.billingPlan, 40),
+      unit: text(p.unit, 20),
+      priceBeforeGst: num(p.sellPrice) > 0 ? money(p.sellPrice) : null,
+      details: text(p.specs, 400),
+    }));
+  if (!words.length) return rows.slice(0, limit);
+  const score = (r) => {
+    const hay = `${r.name} ${r.publisher} ${r.type} ${r.details}`.toLowerCase();
+    return words.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+  };
+  return rows.map((r) => [score(r), r]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, r]) => r);
 }
 
 function itemsOf(d) {

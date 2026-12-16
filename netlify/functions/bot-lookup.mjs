@@ -1,5 +1,7 @@
 import { adminClient } from "../lib/auth.mjs";
-import { buildSummary, matchCustomers, senderConfirms, verifyRequest } from "../lib/botLookup.mjs";
+import { buildSummary, cleanEmail, customersWithEmail, matchCustomers, publicCatalog, senderConfirms, verifyRequest } from "../lib/botLookup.mjs";
+import { sendMail } from "../lib/mailer.mjs";
+import { followupSender } from "../lib/followupSender.mjs";
 import { officeToday } from "../lib/today.mjs";
 
 /**
@@ -32,18 +34,48 @@ export async function handler(event) {
 
   try {
     const admin = adminClient();
-    const { data: allCustomers, error } = await admin.from("customers").select("id, data");
+    const settingsRows = (await admin.from("settings").select("company_id, data")).data ?? [];
+    const settings = settingsRows.map((r) => r.data ?? {}).sort((a, b) => (b.productCatalog?.length ?? 0) - (a.productCatalog?.length ?? 0))[0] ?? {};
+
+    /* The product list, for any customer — known or not. */
+    if (parsed?.catalog) return json({ products: publicCatalog(settings.productCatalog, parsed.q) });
+
+    const { data: allCustomers, error } = await admin.from("customers").select("id, owner_id, data");
     if (error) throw new Error(error.message ?? String(error));
-    const customers = matchCustomers(allCustomers, phone);
+    const contactRows = (await admin.from("contacts").select("customer_id, email, phone, data")).data ?? [];
+
+    /* Email the one-time code the Sender made up to an address ALREADY ON
+       FILE. The answer is the same whether or not the address matched, so
+       the chat cannot be used to find out who is a customer. */
+    if (parsed?.sendCode) {
+      const email = cleanEmail(parsed.sendCode.email);
+      const code = String(parsed.sendCode.code ?? "");
+      if (email && /^\d{6}$/.test(code)) {
+        const owners = customersWithEmail(allCustomers, contactRows, email);
+        if (owners.length) {
+          const sender = followupSender({ settings, ownerId: owners[0].owner_id });
+          const r = await sendMail({
+            admin, accountId: sender.accountId, userId: sender.userId, from: sender.from,
+            fallbackToMailbox: true, fallbackUserId: owners[0].owner_id,
+            to: email,
+            subject: `Your TechZoid WhatsApp verification code: ${code}`,
+            message: `Your verification code is ${code}.\n\nType it in your WhatsApp chat with TechZoid Technologies to see your quotations, orders and payments there. The code works for 15 minutes.\n\nIf you did not ask for this, ignore this email — nothing has been shared.\n\nTeam TechZoid Technologies`,
+          });
+          if (!r.ok) console.error("bot-lookup: verification email failed —", r.error);
+        }
+      }
+      return json({ sent: true });
+    }
+
+    const customers = matchCustomers(allCustomers, phone, contactRows, parsed?.verifiedEmail);
     if (!customers.length) return json({ found: false });
 
     const ids = customers.map((c) => c.id);
-    const [quotes, orders, bills, subs, settings] = await Promise.all([
+    const [quotes, orders, bills, subs] = await Promise.all([
       admin.from("quotes").select("id, customer_id, data").in("customer_id", ids),
       admin.from("orders").select("id, customer_id, data").in("customer_id", ids),
       admin.from("payment_bills").select("customer_id, invoice_no, invoice_date, due_date, amount, amount_paid, currency, status").in("customer_id", ids),
       admin.from("subscriptions").select("id, customer_id, data").in("customer_id", ids),
-      admin.from("settings").select("data").eq("id", "main").maybeSingle(),
     ]);
     const orderIds = (orders.data ?? []).map((o) => o.id);
     const challans = orderIds.length
@@ -57,7 +89,7 @@ export async function handler(event) {
       challans: challans.data,
       bills: bills.data,
       subscriptions: subs.data,
-      sellerState: settings.data?.data?.company?.state,
+      sellerState: settings?.company?.state,
       today: officeToday(),
     }));
   } catch (err) {
