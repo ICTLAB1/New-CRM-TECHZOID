@@ -145,6 +145,15 @@ alter default privileges in schema public
 alter default privileges in schema public
   grant all on sequences to anon, authenticated, service_role;
 
+/* AND USAGE ON THE auth SCHEMA, which Supabase grants and a throwaway
+ * Postgres does not. Every policy in this database is written in terms of
+ * auth.uid(); without this, a test that runs AS the authenticated role
+ * fails with "permission denied for schema auth" before any policy is
+ * consulted, and the only tests that can pass are the ones run as a
+ * superuser — which bypasses row-level security altogether and proves
+ * nothing about it. Found by the first test that tried. */
+grant usage on schema auth to anon, authenticated, service_role;
+
 /* ── the world 077 needs ─────────────────────────────────────────────
  *
  * Companies and membership, because the purchase-order approval rules
