@@ -586,11 +586,6 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
   /* ──────────────── terms (left) + summary (right) ──────────────── */
   function drawMoneyBlock(): void {
-    /* A REQUEST FOR QUOTATION TOTALS NOTHING. There are no prices on it
-       yet — that is what it is asking for — so a grand total of zero,
-       or an "Amount in Words: Zero Only", would be worse than nothing:
-       it would read as a priced document that came out wrong. */
-    if (m.isRfq) return;
     const sumW = 78;
     const sumX = M + CW - sumW;
     const leftW = CW - sumW - 7;
@@ -738,9 +733,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
   /* ─────────────────── HSN / SAC summary ─────────────────── */
   function drawHsnSummary(): void {
-    /* Same reason as the money block: there is no tax on a document that
-       states no prices. */
-    if (m.isRfq || !m.hsnSummary) return;
+    if (!m.hsnSummary) return;
     const { columns, rows, totalRow } = m.hsnSummary;
 
     need(10 + (rows.length + 1) * 6);
