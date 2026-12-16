@@ -172,17 +172,21 @@ export function ProductSuggest({ value, onChange, onPick, suggest, currency, pla
               onMouseEnter={() => setActive(i)}
               onClick={() => take(s)}
             >
-              <span className="picker-name">{s.desc}</span>
-              <span className="picker-sub">
-                {s.hint}
+              {/* THE PRICE IS NOT PART OF THE SECOND LINE. It was, and on a
+                  narrow column the ellipsis ate it — a list of five
+                  variants of one product with no price on any of them. It
+                  sits on the name's line now, pinned right, where nothing
+                  can push it off. */}
+              <span className="suggest-line">
+                <span className="picker-name">{s.desc}</span>
                 {s.rate === "" ? null : (
-                  <>
-                    {s.hint ? " · " : ""}
-                    {s.source === "priceBook" ? "lowest " : ""}
+                  <span className="suggest-price">
+                    {s.source === "priceBook" ? "from " : ""}
                     {moneyList(s.rate, s.currency || currency)}
-                  </>
+                  </span>
                 )}
               </span>
+              <span className="picker-sub">{s.hint}</span>
             </button>
           ))}
         </div>

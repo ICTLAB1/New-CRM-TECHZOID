@@ -119,6 +119,45 @@ interface BuildCtx {
   taxType: string;
 }
 
+/** How many characters of the part number fit on one line of its column.
+ *  Thirteen upper-case Helvetica characters at 5.8pt measure 17.3mm
+ *  against the 18.4mm available; see the note on the column. */
+export const SKU_LINE_CHARS = 13;
+
+/**
+ * A part number, broken at the seams it already has.
+ *
+ * Price book part numbers carry the term and the billing plan —
+ * "CFQ7TTC0LDPB:1P1Y:Annual" — and are too long for the column at any
+ * size this table can carry. Left to the renderer they broke on width,
+ * mid-token. The colons and dots are where such a number is composed, so
+ * they are where it is taken apart: the pieces keep the separator that
+ * ends them and are packed greedily, a piece too long for a line of its
+ * own going out whole rather than being cut (the renderer still wraps
+ * what will not fit, which is a worse break but never a lost character).
+ *
+ * Returns the lines joined with newlines — both renderers already draw a
+ * multi-line cell, because the description has always been one.
+ */
+export function skuLines(sku: unknown, budget = SKU_LINE_CHARS): string {
+  const text = String(sku ?? "").trim();
+  if (text.length <= budget) return text;
+
+  /* Each piece keeps the separator that ended it, so joining the lines
+     back up gives the part number exactly as it was typed. */
+  const pieces = text.match(/[^:.]*[:.]?/g)?.filter(Boolean) ?? [text];
+  const lines: string[] = [];
+  for (const piece of pieces) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.length + piece.length <= budget) {
+      lines[lines.length - 1] = last + piece;
+    } else {
+      lines.push(piece);
+    }
+  }
+  return lines.join("\n");
+}
+
 const SPECS: ColumnSpec[] = [
   { key: "num", head: "SR. NO.", w: 11, align: "center", mono: false, bold: false, fontSize: BASE_FONT_PT, pad: "default", muted: true, always: true,
     get: (_r, i) => String(i + 1) },
@@ -132,8 +171,37 @@ const SPECS: ColumnSpec[] = [
      as its name where it does not. Never a fabricated badge. */
   { key: "brand", head: "BRAND", w: 14, align: "center", mono: false, bold: false, fontSize: 6.3, pad: "tight", muted: false, always: true,
     get: (r) => r.brand || "" },
-  { key: "sku", head: "PART / SKU", w: 20, align: "center", mono: true, bold: false, fontSize: 5.4, pad: "tight", muted: false, always: true,
-    get: (r) => r.sku || "" },
+  /*
+   * PART / SKU: HELVETICA, NOT COURIER, AND BROKEN AT THE COLONS.
+   *
+   * REPORTED, with a screenshot of a printed quotation: "this font is
+   * also bad and not clear." Two things were wrong, and both arrived
+   * with the price book.
+   *
+   * THE FACE. 5.4pt Courier is a typewriter face with strokes thin by
+   * design, and a laser printer renders it grey — the same complaint the
+   * money columns answered by dropping Courier. Nothing is lost here
+   * either: a part number is not a column of figures to be lined up
+   * digit under digit, it is a string somebody copies into a
+   * distributor's portal, and it has to be readable to be copied.
+   *
+   * THE BREAK. A catalog SKU is twelve to fifteen characters; a price
+   * book one is twenty-four — "CFQ7TTC0LDPB:1P1Y:Annual" — because the
+   * term and the billing plan are part of it. That does not fit on one
+   * line at any size this table can carry, so it wraps; and left to
+   * wrap on width it broke wherever the millimetre ran out, mid-token,
+   * which is how "CFQ7TTC0LDPB:1:P / 1Y:Annual" reached a customer.
+   * skuLines() breaks it at the colons and dots instead, which are the
+   * seams the part number already has.
+   *
+   * MEASURED, NOT CHOSEN. At 5.8pt Helvetica, thirteen upper-case
+   * characters measure 17.3mm against the 18.4mm this column leaves
+   * inside tight padding, and "CFQ7TTC0LDPB:" — the longest single
+   * piece a Microsoft part number produces — measures 16.4mm. Both fit.
+   * Re-measure in a rendered PDF before changing any of it.
+   */
+  { key: "sku", head: "PART / SKU", w: 20, align: "center", mono: false, bold: false, fontSize: 5.8, pad: "tight", muted: false, always: true,
+    get: (r) => skuLines(r.sku) },
   /*
    * HSN / SAC, PER LINE.
    *
@@ -146,9 +214,11 @@ const SPECS: ColumnSpec[] = [
    * quotation against the invoice that follows it wants to see the same
    * codes in the same place on both.
    *
-   * 14mm: eight digits of Courier at 5.8pt measure 9.8mm against the
+   * 14mm: eight digits of Helvetica at 6pt measure 9.4mm against the
    * 12.4mm the column leaves inside tight padding, and the header "HSN /
-   * SAC" measures 11.1mm. Both fit with room.
+   * SAC" measures 11.1mm. Both fit with room. Courier at 5.8pt was
+   * 9.8mm and greyer — it went for the reason the part number beside it
+   * did, which is that these are read and copied, not totalled.
    *
    * WHERE THE 14mm CAME FROM. Not from Part/SKU, which was the obvious
    * place and the wrong one: a fifteen-character Adobe part number needs
@@ -158,7 +228,7 @@ const SPECS: ColumnSpec[] = [
    * a fitted logo or "Kaspersky") and Unit (11 to 10, which holds
    * "Device"). Re-measure in a rendered PDF before changing any of it.
    */
-  { key: "hsn", head: "HSN / SAC", w: 14, align: "center", mono: true, bold: false, fontSize: 5.8, pad: "tight", muted: false, always: true,
+  { key: "hsn", head: "HSN / SAC", w: 14, align: "center", mono: false, bold: false, fontSize: 6, pad: "tight", muted: false, always: true,
     get: (r) => r.hsn || "" },
   { key: "qty", head: "QTY", w: 12, align: "center", mono: false, bold: false, fontSize: BASE_FONT_PT, pad: "tight", muted: false, always: true,
     get: (r) => String(r.qty ?? "") },

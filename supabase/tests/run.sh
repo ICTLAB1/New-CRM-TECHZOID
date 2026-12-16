@@ -27,6 +27,12 @@ psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/fixture.sql"
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../075_discount_floor_net.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/discount_floor.sql"
 
+# ...and then it is taken away. Run on the same database, straight after
+# the cases above have proved the lock was really holding — see the note
+# at the top of discount_floor_removed.sql.
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../079_drop_discount_approval.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/discount_floor_removed.sql"
+
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../076_tenant_onboarding.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/tenant_onboarding.sql"
 

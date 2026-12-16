@@ -1,5 +1,4 @@
 import { round2 } from "../money";
-import type { ComputedRow } from "../tax/types";
 
 /**
  * Price book arithmetic: what a salesperson may not go below, and what the
@@ -169,108 +168,21 @@ export function marginReadings(sellingPrice: number, costPrice: number): MarginR
   };
 }
 
-/* ── the approval gate ───────────────────────────────────────────────── */
+/* ── the approval gate, removed ───────────────────────────────────────
+   A quotation with a line below its minimum selling price used to be
+   locked until an Admin approved the discount: linesNeedingApproval()
+   worked out which lines those were, isBelowMinimum() was the
+   comparison, and netUnitPrice() turned a computed row into the price
+   actually charged so that a Disc % could not slip under the floor
+   unnoticed.
 
-/** Below the floor, by more than half a paisa. */
-export function isBelowMinimum(unitPrice: number, minPrice: number): boolean {
-  return (Number(unitPrice) || 0) < (Number(minPrice) || 0) - PRICE_EPSILON;
-}
-
-export interface QuoteLineForApproval {
-  lineId: string;
-  sku?: string;
-  qty?: number;
-  /** The minimum selling price for this line's item, as the server gave it. */
-  minPrice?: number | null;
-  /**
-   * THE PRICE THE CUSTOMER IS ACTUALLY CHARGED, per unit, after this
-   * line's own Disc % and after its share of any document-wide discount.
-   *
-   * It used to be the rate typed in the Rate column, which is the price
-   * BEFORE either discount — so the floor was a floor on a number nobody
-   * pays. A line at the list rate with 25% in the Disc column sailed
-   * through the check and went out a quarter below its minimum, and a
-   * document-wide discount did the same to every line at once. Use
-   * netUnitPrice() to work it out from the computed row rather than
-   * reading `rate`.
-   */
-  unitPrice: number;
-  /** A price an Admin has already approved for this line, if any. */
-  approvedPrice?: number | null;
-}
-
-export interface ApprovalNeed {
-  lineId: string;
-  sku?: string;
-  qty?: number;
-  minPrice: number;
-  requestedPrice: number;
-  /** Set when this line already had an approval and has been cut again. */
-  previouslyApprovedAt?: number;
-}
-
-/**
- * The lines that put the quotation below its floor, which is what locks it
- * from being sent.
- *
- * A LINE WITH NO MINIMUM IS NOT A LINE BELOW ITS MINIMUM. Items typed in
- * by hand, services, and anything from before the price book existed have
- * no floor to be under, and treating a missing minimum as zero would lock
- * every such quotation for an approval nobody can grant.
- *
- * AN APPROVED PRICE IS A CEILING ON THE NEXT CUT. Once an Admin has
- * approved ₹1,080, that price stands; ₹1,070 is a fresh request, and it is
- * reported with previouslyApprovedAt so the Admin can see they are being
- * asked twice.
- */
-/**
- * What one unit of a line actually costs the customer.
- *
- * `gross` is qty x rate; `discAmt` is everything that came off the line —
- * its own Disc % plus its share of any document-wide discount — so the
- * difference is what is charged, and dividing by the quantity gives the
- * unit price the floor has to be measured against.
- *
- * THE COMPUTED ROW, NOT THE TYPED FIELDS. The document-wide discount is
- * apportioned across the lines with clamping and a remainder, and
- * re-deriving that here would be a second, quieter copy of the arithmetic
- * that prints on the document.
- */
-export function netUnitPrice(row: Pick<ComputedRow, "gross" | "discAmt" | "qty">): number {
-  const qty = Number(row.qty);
-  const units = Number.isFinite(qty) && qty > 0 ? qty : 1;
-  return round2(Math.max(0, (Number(row.gross) || 0) - (Number(row.discAmt) || 0)) / units);
-}
-
-export function linesNeedingApproval(lines: readonly QuoteLineForApproval[]): ApprovalNeed[] {
-  const out: ApprovalNeed[] = [];
-  for (const line of lines) {
-    const min = line.minPrice;
-    if (min == null || !(Number(min) > 0)) continue;
-
-    const approved = line.approvedPrice;
-    if (approved != null && Number(approved) > 0) {
-      /* Already approved. Only a cut BELOW what was approved needs asking
-         again — holding the approved price, or going back up, does not. */
-      if (isBelowMinimum(line.unitPrice, Number(approved))) {
-        out.push({
-          lineId: line.lineId, sku: line.sku, qty: line.qty,
-          minPrice: round2(Number(min)), requestedPrice: round2(line.unitPrice),
-          previouslyApprovedAt: round2(Number(approved)),
-        });
-      }
-      continue;
-    }
-
-    if (isBelowMinimum(line.unitPrice, Number(min))) {
-      out.push({
-        lineId: line.lineId, sku: line.sku, qty: line.qty,
-        minPrice: round2(Number(min)), requestedPrice: round2(line.unitPrice),
-      });
-    }
-  }
-  return out;
-}
+   Removed on instruction. The minimum is still read, still shown
+   beside a price book line and still what a line opens at — it is a
+   price to quote from now, not one nobody may go under. The trigger
+   that enforced it is dropped in
+   supabase/079_drop_discount_approval.sql; minSellingPrice() and the
+   margin rules above it are untouched, because they are what produces
+   that number in the first place. */
 
 /* ── which month's prices a quotation was built on ───────────────────── */
 

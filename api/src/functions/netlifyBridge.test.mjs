@@ -29,9 +29,9 @@ describe("the functions directory", () => {
     expect(existsSync(FUNCTIONS_DIR)).toBe(true);
   });
 
-  it("finds all fifty handlers", () => {
+  it("finds all forty-nine handlers", () => {
     const names = functionNames();
-    expect(names).toHaveLength(50);
+    expect(names).toHaveLength(49);
     /* The website link: the address the website posts events to, the one it
        asks for a customer's portal link, and the two the timer drives. */
     expect(names).toContain("webhook-receive");
@@ -64,9 +64,10 @@ describe("the functions directory", () => {
     /* The price book's monthly upload: it parses the .xlsx server-side and
        writes the rows as the signed-in Admin. */
     expect(names).toContain("price-list-upload");
-    /* Tells the Admins a discount was asked for, and the salesperson what
-       was decided. The browser names no recipients. */
-    expect(names).toContain("discount-approval-notify");
+    /* Tells the Admins a purchase order is waiting, and the person who
+       raised it what was decided. The browser names no recipients.
+       discount-approval-notify was its twin until the discount approvals
+       were removed; it is gone, and the count above came down with it. */
     expect(names).toContain("po-approval-notify");
   });
 
@@ -171,9 +172,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(50);
+    expect(names).toHaveLength(49);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(50 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(49 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */

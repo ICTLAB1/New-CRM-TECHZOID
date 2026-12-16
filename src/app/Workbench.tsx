@@ -44,8 +44,8 @@ import { ProspectsScreen } from "../features/outreach/ProspectsScreen";
 import { CampaignScreen } from "../features/outreach/CampaignScreen";
 import { PaymentTrackerScreen } from "../features/paymentTracker/PaymentTrackerScreen";
 import { PriceBookScreen } from "../features/priceBook/PriceBookScreen";
-import { ApprovalsScreen } from "../features/priceBook/ApprovalsScreen";
-import { usePendingApprovals } from "../features/priceBook/usePendingApprovals";
+import { ApprovalsScreen } from "../features/purchasing/ApprovalsScreen";
+import { usePendingPoApprovals } from "../features/purchasing/usePendingPoApprovals";
 import { addAccount, readAccounts, type BankAccount } from "../domain/banking/accounts";
 import { integrations } from "../integrations";
 import { DOC_IMAGES } from "./demoData";
@@ -327,7 +327,7 @@ export function Workbench({
   /* Asked again on every navigation. The count is a select the database
      refuses for a salesperson, so it is zero for them without this file
      knowing anything about roles. */
-  const waitingApprovals = usePendingApprovals(activeCompanyId, view);
+  const waitingApprovals = usePendingPoApprovals(activeCompanyId, view);
   const badges: Record<string, number> = {
     "discount-approvals": waitingApprovals,
     tasks: customers.filter((c) => mine(c) && c.nextFollowUp && c.nextFollowUp <= todayIso).length,

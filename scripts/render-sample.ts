@@ -214,6 +214,21 @@ render("ms-price-not-microsoft", {
   items: [{ id: "1", desc: "HP EliteBook 840 G11", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 112500, disc: 10, gst: 18 }],
 });
 
+/* THE LONG PART NUMBERS the price book produces. Reported off a printed
+   page as "this font is also bad and not clear": the Part / SKU column
+   was thin Courier, and a twenty-four character part number broke
+   wherever the millimetre ran out. */
+render("long-part-numbers", {
+  date: "2026-12-16",
+  items: [
+    { id: "1", desc: "Microsoft 365 Business Standard", subDesc: "Annual, billed monthly", brand: "Microsoft", sku: "CFQ7TTC0LDPB:1P1M:Monthly", hsn: "997331", qty: 25, unit: "User", rate: 1032, disc: 0, gst: 18 },
+    { id: "2", desc: "Microsoft 365 Business Standard", subDesc: "Annual", brand: "Microsoft", sku: "CFQ7TTC0LDPB:1P1Y:Annual", hsn: "997331", qty: 25, unit: "User", rate: 10320, disc: 5, gst: 18 },
+    { id: "3", desc: "Microsoft 365 Business Standard (Non-Profit Pricing)", brand: "Microsoft", sku: "CFQ7TTC0LDPB:000M:P1Y:Annual", hsn: "997331", qty: 10, unit: "User", rate: 2580, disc: 0, gst: 18 },
+    { id: "4", desc: "Adobe Acrobat Pro DC for Teams", brand: "Adobe", sku: "65302526BA01A12", hsn: "997331", qty: 5, unit: "User", rate: 15600, disc: 0, gst: 18 },
+    { id: "5", desc: "HP EliteBook 840 G11", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 2, unit: "Nos.", rate: 112500, disc: 8, gst: 18 },
+  ],
+});
+
 /* THE SHORT QUOTATION, which is the one with a hole in it. Four lines of
    three words each leave 90mm between the grand total and the partner
    row pinned at the foot of page one — reported as "in quotation too

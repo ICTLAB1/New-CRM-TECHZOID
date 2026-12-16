@@ -42,7 +42,6 @@ import { exportPosture } from "../../domain/tax/exportTax";
 import { STATE_NAMES } from "../../domain/geo/states";
 import type { CatalogProduct } from "../../domain/catalog/types";
 import { readActiveCompany } from "../../data/companies";
-import { ApprovalStrip } from "../priceBook/ApprovalStrip";
 import { PriceBookPicker } from "../priceBook/PriceBookPicker";
 import { searchPriceBook, type PriceBookHit } from "../../data/priceBook";
 import {
@@ -301,10 +300,9 @@ export function DocumentEditor({
 
   /* The price book's own picker. Separate from the catalog on purpose:
      the catalog is this company's own product list with its costs on it,
-     and the price book is the OEM's monthly list with a floor and no cost
-     at all. A line from here carries the id of the price book row, which
-     is what makes the floor apply to it — and what the database's
-     send-lock reads. */
+     and the price book is the OEM's monthly list with a minimum and no
+     cost at all. A line from here carries the id of the price book row,
+     which records where its price came from. */
   const addFromPriceBook = (hit: PriceBookHit) => {
     setDoc((d) => ({
       ...d,
@@ -798,25 +796,12 @@ export function DocumentEditor({
                 </div>
               ) : tab === "items" ? (
                 <div className="stack">
-                  {priceBookCompany && (docType === "quotation" || docType === "proforma") ? (
-                    <ApprovalStrip
-                      company={priceBookCompany}
-                      docId={doc.id}
-                      docNumber={doc.number}
-                      pricedFrom={doc.priceListPeriod}
-                      items={doc.items}
-                      rows={totals.rows}
-                      onApplyApproved={(byLine) =>
-                        setDoc((d) => ({
-                          ...d,
-                          items: d.items.map((it) =>
-                            byLine[it.id] === undefined || it.approvedPrice === byLine[it.id]
-                              ? it
-                              : { ...it, approvedPrice: byLine[it.id] }),
-                        }))
-                      }
-                    />
-                  ) : null}
+                  {/* THE DISCOUNT APPROVAL STRIP WAS HERE. A line priced
+                      below the price book's minimum locked the quotation
+                      until an Admin approved the discount. Removed on
+                      instruction: the minimum is a price to quote from
+                      now, not one nobody may go under. See
+                      features/purchasing/ApprovalsScreen. */}
                   <LineItemsEditor
                     items={doc.items}
                     rows={totals.rows}

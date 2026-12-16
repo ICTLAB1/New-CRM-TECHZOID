@@ -4,17 +4,16 @@ import {
   COMPANY_DEFAULT_OEM,
   ORDINARY_DISTRIBUTOR_DISCOUNT_MAX,
   buyingPrice,
-  isBelowMinimum,
   isQuoteExpired,
   isUnusualDistributorDiscount,
-  linesNeedingApproval,
   marginReadings,
   minSellingPrice,
   periodEnd,
   periodOf,
   quoteExpiry,
   resolveMinMarginPct,
-  type MarginRule, netUnitPrice,} from "./pricing";
+  type MarginRule,
+} from "./pricing";
 
 /* The rules the test database is loaded with in
    supabase/proofs/056_price_book_proof.sql. Kept identical on purpose: the
@@ -123,56 +122,6 @@ describe("margin, said both ways", () => {
   });
 });
 
-describe("which lines lock the quotation", () => {
-  it("catches a line typed below its floor", () => {
-    const need = linesNeedingApproval([{ lineId: "l1", sku: "M365-E3", qty: 10, minPrice: 1150, unitPrice: 1050 }]);
-    expect(need).toEqual([
-      { lineId: "l1", sku: "M365-E3", qty: 10, minPrice: 1150, requestedPrice: 1050 },
-    ]);
-  });
-
-  it("leaves a line AT its floor alone", () => {
-    expect(linesNeedingApproval([{ lineId: "l1", minPrice: 1150, unitPrice: 1150 }])).toEqual([]);
-    // And a paisa over is over.
-    expect(linesNeedingApproval([{ lineId: "l1", minPrice: 1150, unitPrice: 1150.01 }])).toEqual([]);
-  });
-
-  it("does not invent a floor for a line that has none", () => {
-    // A hand-typed line, a service, or anything quoted before the price
-    // book existed. Treating a missing minimum as zero would lock every
-    // such quotation for an approval nobody could grant.
-    expect(linesNeedingApproval([{ lineId: "l1", unitPrice: 1 }])).toEqual([]);
-    expect(linesNeedingApproval([{ lineId: "l1", minPrice: null, unitPrice: 1 }])).toEqual([]);
-    expect(linesNeedingApproval([{ lineId: "l1", minPrice: 0, unitPrice: 1 }])).toEqual([]);
-  });
-
-  it("treats an approved price as the new floor, not the old one", () => {
-    const line = { lineId: "l1", minPrice: 1150, approvedPrice: 1080, unitPrice: 1080 };
-    // Holding the approved price is not a fresh request.
-    expect(linesNeedingApproval([line])).toEqual([]);
-    // Nor is going back up.
-    expect(linesNeedingApproval([{ ...line, unitPrice: 1200 }])).toEqual([]);
-    // Cutting below it is, and the Admin is told they are being asked twice.
-    expect(linesNeedingApproval([{ ...line, unitPrice: 1070 }])).toEqual([
-      { lineId: "l1", sku: undefined, qty: undefined, minPrice: 1150, requestedPrice: 1070, previouslyApprovedAt: 1080 },
-    ]);
-  });
-
-  it("reports every offending line, not just the first", () => {
-    const need = linesNeedingApproval([
-      { lineId: "a", minPrice: 100, unitPrice: 90 },
-      { lineId: "b", minPrice: 200, unitPrice: 250 },
-      { lineId: "c", minPrice: 300, unitPrice: 299 },
-    ]);
-    expect(need.map((n) => n.lineId)).toEqual(["a", "c"]);
-  });
-
-  it("does not treat a half-paisa of float noise as a discount", () => {
-    expect(isBelowMinimum(1150 - 0.004, 1150)).toBe(false);
-    expect(isBelowMinimum(1149.98, 1150)).toBe(true);
-  });
-});
-
 describe("how long a quotation's prices stay quotable", () => {
   it("expires at the end of the month of the list it was built on", () => {
     expect(periodOf(2026, 11)).toBe("2026-11");
@@ -242,66 +191,5 @@ describe("the SQL this file mirrors", () => {
     expect(signature).not.toContain("reseller_price");
     expect(signature).not.toContain("buying_price");
     expect(signature).not.toContain("margin");
-  });
-});
-
-describe("the price the floor is measured against", () => {
-  /**
-   * THE RULE USED TO READ THE WRONG COLUMN.
-   *
-   * `rate` is what goes in the Rate column, and two things come off it
-   * afterwards: the line's own Disc %, and its share of any document-wide
-   * discount. Checking `rate` meant the approval lock applied to a number
-   * nobody pays — list price in the Rate column, 30 in the Disc column,
-   * and a quotation went out below its floor with nothing asked of anyone.
-   *
-   * The same hole was open in the database trigger; supabase/075 closes
-   * it there and supabase/tests/discount_floor.sql runs the cases against
-   * a real Postgres, because the trigger is where the rule actually lives.
-   */
-  const row = (gross: number, discAmt: number, qty: number) =>
-    ({ gross, discAmt, qty }) as Parameters<typeof netUnitPrice>[0];
-
-  it("IS NET OF EVERY DISCOUNT ON THE LINE", () => {
-    /* 1 x 1500 with 30% off: the customer pays 1050, not 1500. */
-    expect(netUnitPrice(row(1500, 450, 1))).toBe(1050);
-  });
-
-  it("divides by the quantity", () => {
-    expect(netUnitPrice(row(3000, 600, 2))).toBe(1200);
-  });
-
-  it("treats a missing or nonsense quantity as one, not as a division by zero", () => {
-    expect(netUnitPrice(row(1000, 0, 0))).toBe(1000);
-    expect(netUnitPrice(row(1000, 0, Number.NaN))).toBe(1000);
-  });
-
-  it("never goes below zero, however much came off", () => {
-    expect(netUnitPrice(row(1000, 1200, 1))).toBe(0);
-  });
-
-  it("BLOCKS A LINE THE DISC COLUMN PUT UNDER ITS FLOOR", () => {
-    const need = linesNeedingApproval([{
-      lineId: "l1", minPrice: 1100, unitPrice: netUnitPrice(row(1500, 450, 1)),
-    }]);
-    expect(need).toHaveLength(1);
-    expect(need[0]!.requestedPrice).toBe(1050);
-  });
-
-  it("lets through a discount that keeps the line above its floor", () => {
-    expect(linesNeedingApproval([{
-      lineId: "l1", minPrice: 1100, unitPrice: netUnitPrice(row(1500, 375, 1)),
-    }])).toHaveLength(0);
-  });
-
-  it("ASKS FOR THE PRICE ACTUALLY WANTED, which is what the Admin approves", () => {
-    /* The request carries requestedPrice straight through to the approval
-       screen and to approval_lines(). Sending the pre-discount rate asked
-       an Admin to approve a price the customer was never going to be
-       charged. */
-    const need = linesNeedingApproval([{
-      lineId: "l1", minPrice: 1100, unitPrice: netUnitPrice(row(2200, 1200, 1)),
-    }]);
-    expect(need[0]!.requestedPrice).toBe(1000);
   });
 });

@@ -60,13 +60,6 @@ export const CALLABLE = {
      only a reason and a name — never the other owner's records. */
   find_duplicate_customer: [{ args: ["p_company", "p_phone", "p_gstin"], returns: "rows" }],
 
-  /* A salesperson's own discount approval requests, with the columns they
-     are entitled to. NOT a select on discount_approvals: that table's
-     policy admits only Admin and Manager, because the row carries the
-     distributor discount and `/rest` lets a caller pick its own columns.
-     The function picks them instead. */
-  my_discount_approvals: [{ args: ["p_company"], returns: "rows" }],
-
   /* The caller's own referral code. */
   my_lead_code: [{ args: [], returns: "scalar" }],
 
@@ -98,7 +91,6 @@ export const CALLABLE = {
   /* The minimum selling price of named price-book items, which is what a
      quotation checks a typed price against. Returns the minimum and no
      cost, for every role. */
-  price_book_minimums: [{ args: ["p_company", "p_item_ids"], returns: "rows" }],
 
   /* Quotations still priced from a month that has ended, so they can be
      repriced before they are sent again. Members: it names documents and
@@ -118,7 +110,6 @@ export const CALLABLE = {
 
   /* The salesperson takes their request back, or an Admin clears a stale
      one. */
-  withdraw_discount_approval: [{ args: ["p_approval"], returns: "scalar" }],
 
   /* ── authorising a purchase order ──
      A purchase order is the company promising to pay somebody, so none of
@@ -185,17 +176,6 @@ export const CALLABLE = {
      it: reseller price, buying price at whatever distributor discount they
      have negotiated, and the margin both ways. Raises for anyone but Admin
      and Manager — including the salesperson who raised the request. */
-  approval_lines: [{ args: ["p_approval", "p_distributor_pct"], returns: "rows" }],
-
-  /* An Admin approves, counters or rejects. Writes the audit log in the
-     same transaction, which is why it is a function and not an update: a
-     client that could update discount_approvals could record an approval
-     that never happened. */
-  decide_discount_approval: [{
-    args: ["p_approval", "p_decision", "p_lines", "p_distributor_pct", "p_note"],
-    returns: "scalar",
-  }],
-
   /* Make one uploaded month THE list for its OEM, archiving the one it
      replaces. Admin-checked inside, and the unique index on (company, oem)
      where status = 'active' means one active list per OEM whatever any
@@ -207,15 +187,6 @@ export const CALLABLE = {
      Microsoft list is the one in force is how they know what they are
      quoting from. */
   price_list_history: [{ args: ["p_company", "p_oem"], returns: "rows" }],
-
-  /* A salesperson asks to go below the floor. THE FLOOR IS NOT AN
-     ARGUMENT: the function reads it from the price book itself and ignores
-     anything the caller claims it is, so a request cannot be dressed up as
-     a smaller discount than it really is. */
-  request_discount_approval: [{
-    args: ["p_company", "p_quote_id", "p_quote_number", "p_reason", "p_note", "p_lines"],
-    returns: "scalar",
-  }],
 
   /* Rotates a webhook's signing secret and returns the new one.
      THE ONLY TIME THE SECRET IS EVER READABLE: it is stored hashed, so a

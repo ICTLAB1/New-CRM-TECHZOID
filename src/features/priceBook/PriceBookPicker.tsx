@@ -9,10 +9,10 @@ import { PRICE_BOOK_OEMS } from "./PriceBookScreen";
  * Adding a line from the price book.
  *
  * THE PRICE IT PUTS ON THE LINE IS THE MINIMUM SELLING PRICE, because that
- * is the only price this person has. It is a floor, not a target — the
- * salesperson raises it, and the editor says so. Defaulting to the floor
- * is the honest default: the alternative is defaulting to nothing and
- * having every quotation start from a blank rate.
+ * is the only price this person has. It is where the line opens, not a
+ * limit: nothing refuses a line for being under it since the discount
+ * approvals were removed. Opening at the list minimum is still the honest
+ * default — the alternative is a blank rate on every quotation.
  *
  * NOTHING ABOUT COST COMES THROUGH HERE. price_book_search has no cost
  * column in its result type at all, so there is none to leave out.
@@ -54,7 +54,7 @@ export function PriceBookPicker({
     <Modal
       open
       title="Add from the price book"
-      description="The price shown is the lowest you may quote. Raise it on the line afterwards."
+      description="The price shown is the lowest on this month's list. It is where the line opens — raise or cut it afterwards."
       onClose={onClose}
       footer={<Button tone="quiet" onClick={onClose}>Close</Button>}
     >
@@ -92,7 +92,7 @@ export function PriceBookPicker({
                 <tr>
                   <th>Product</th>
                   <th>SKU</th>
-                  <th className="num">Lowest you may quote</th>
+                  <th className="num">Lowest on the list</th>
                   <th />
                 </tr>
               </thead>
@@ -106,7 +106,7 @@ export function PriceBookPicker({
                       </div>
                     </td>
                     <td data-label="SKU" className="mono">{h.sku}</td>
-                    <td data-label="Lowest you may quote" className="num strong">
+                    <td data-label="Lowest on the list" className="num strong">
                       {h.currency === currency || h.currency === "INR"
                         ? inr(h.minPrice)
                         : `${h.currency} ${h.minPrice.toFixed(2)}`}

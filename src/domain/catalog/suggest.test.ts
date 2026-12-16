@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HSN, catalogSuggestions, lineFromSuggestion, matchScore,
-  mergeSuggestions, priceBookSuggestions, type ProductSuggestion,
+  mergeSuggestions, priceBookSuggestions, suggestionHint, type ProductSuggestion,
 } from "./suggest";
 import type { CatalogProduct } from "./types";
 import type { PriceBookHit } from "../../data/priceBook";
@@ -202,5 +202,42 @@ describe("what taking a suggestion puts on the line", () => {
   it("does not wipe a typed rate with a blank one", () => {
     const noPrice: ProductSuggestion = { ...picked, rate: "" };
     expect(lineFromSuggestion({ ...line, rate: 4200 }, noPrice).rate).toBe(4200);
+  });
+});
+
+describe("what the second line says", () => {
+  /* REPORTED, with a screenshot: five rows all reading "Microsoft 365
+     Business Standard", differing only in term and billing plan — and
+     those were last in the line, behind the brand and a twenty-four
+     character part number, so they were the first thing the ellipsis
+     ate. */
+
+  it("PUTS THE TERM AND THE BILLING PLAN FIRST, ahead of the part number", () => {
+    const [s] = priceBookSuggestions([hit({
+      productName: "Microsoft 365 Business Standard", oem: "Microsoft",
+      sku: "CFQ7TTC0LDPB:1P1M:Monthly", licenceType: "P1M", billingPlan: "Monthly",
+    })]);
+    expect(s?.hint).toBe("P1M · Monthly · CFQ7TTC0LDPB:1P1M:Monthly");
+  });
+
+  it("does not spend the width saying Microsoft twice", () => {
+    expect(suggestionHint("Microsoft 365 E3", "Microsoft", ["Annual"])).toBe("Annual");
+  });
+
+  it("keeps the brand when the name does not already carry it", () => {
+    expect(suggestionHint("Acrobat Pro DC", "Adobe", ["65302526BA01A12"]))
+      .toBe("Adobe · 65302526BA01A12");
+  });
+
+  it("drops the pieces a list did not fill in", () => {
+    expect(suggestionHint("Managed service", "", [null, undefined, "", "SVC-01"])).toBe("SVC-01");
+  });
+
+  it("tells two rows of the same product apart", () => {
+    const hints = priceBookSuggestions([
+      hit({ productName: "Microsoft 365 Business Standard", sku: "A:1P1M", licenceType: "P1M", billingPlan: "Monthly" }),
+      hit({ productName: "Microsoft 365 Business Standard", sku: "A:1P1Y", licenceType: "P1Y", billingPlan: "Annual" }),
+    ]).map((s) => s.hint);
+    expect(new Set(hints).size).toBe(2);
   });
 });

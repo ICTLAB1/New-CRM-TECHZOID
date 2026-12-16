@@ -27,9 +27,9 @@ import { effectiveCost } from "./vendors";
  * The catalog is this company's own product list, with cost on it. The
  * price book is the OEM's monthly list, with a minimum selling price and
  * no cost at all. A product can be on both. When it is, the suggestion
- * carries BOTH sides: the price book's floor (which is what the database's
- * send-lock reads) and the catalog's cost (which is what the margin is
- * worked out from). Dropping either half would quietly break one of them.
+ * carries BOTH sides: the price book's minimum, which is the price the
+ * line opens at, and the catalog's cost, which is what the margin is
+ * worked out from. Dropping either half would quietly break one of them.
  */
 
 export interface ProductSuggestion {
@@ -95,6 +95,23 @@ export function matchScore(name: string, sku: string, extra: string, query: stri
   return 4;
 }
 
+/**
+ * The second line of a suggestion: what tells two near-identical products
+ * apart, in the order that matters.
+ *
+ * REPORTED, with a screenshot of five rows all reading "Microsoft 365
+ * Business Standard": the term and the billing plan are the only
+ * difference between them, and they were last in the line, behind the
+ * brand and a twenty-four character part number — so they were the first
+ * thing the ellipsis ate. They go first now. The brand is dropped when
+ * the product name already begins with it, because "Microsoft ·
+ * Microsoft 365 Business Standard" spends the width twice.
+ */
+export function suggestionHint(desc: string, brand: string, parts: ReadonlyArray<string | null | undefined>): string {
+  const lead = brand && !desc.toLowerCase().startsWith(brand.toLowerCase()) ? [brand] : [];
+  return [...lead, ...parts].map((p) => (p ?? "").trim()).filter(Boolean).join(" · ");
+}
+
 interface Scored { score: number; suggestion: ProductSuggestion }
 
 const byScoreThenName = (a: Scored, b: Scored): number =>
@@ -137,8 +154,9 @@ export function catalogSuggestions(
         unit: clean(p.unit) || "License",
         rate: Number(p.sellPrice) > 0 ? Number(p.sellPrice) : "",
         cost,
-        hint: [clean(p.publisher), sku, clean(p.licenseType) || clean(p.termDuration)]
-          .filter(Boolean).join(" · "),
+        hint: suggestionHint(name, clean(p.publisher), [
+          clean(p.termDuration), clean(p.licenseType), sku,
+        ]),
       },
     });
   }
@@ -169,8 +187,11 @@ export function priceBookSuggestions(hits: readonly PriceBookHit[]): ProductSugg
     minPrice: h.minPrice,
     period: h.period,
     currency: h.currency,
-    hint: [clean(h.oem), clean(h.sku), clean(h.licenceType), clean(h.billingPlan)]
-      .filter(Boolean).join(" · "),
+    /* Term and billing plan first: on the price book they are the whole
+       difference between five rows of the same product name. */
+    hint: suggestionHint(clean(h.productName), clean(h.oem), [
+      clean(h.licenceType), clean(h.billingPlan), clean(h.sku),
+    ]),
   }));
 }
 
@@ -178,13 +199,13 @@ export function priceBookSuggestions(hits: readonly PriceBookHit[]): ProductSugg
  * One list out of the two.
  *
  * A product on both lists appears ONCE, as its price book entry — that is
- * the entry that carries the floor, and a line quoted under the floor
- * without one is a line the send-lock never sees. What the catalog knew
- * and the price book does not — the cost, the real HSN/SAC — is carried
- * across rather than lost.
+ * the entry priced from the month's list in force, which is the number
+ * somebody quoting today should open at. What the catalog knew and the
+ * price book does not — the cost, the real HSN/SAC — is carried across
+ * rather than lost.
  *
- * Price book rows lead, because a floor that applies is worth more than a
- * list price that does not.
+ * Price book rows lead, because this month's list beats a list price
+ * typed into the catalog at some point in the past.
  */
 export function mergeSuggestions(
   fromCatalog: readonly ProductSuggestion[],
@@ -220,11 +241,10 @@ export function mergeSuggestions(
  *
  * WHAT IT CLEARS MATTERS AS MUCH AS WHAT IT SETS. Changing the product on
  * a line that already came from somewhere leaves three numbers behind that
- * belong to the old product: its floor, its cost, and any price an Admin
- * approved for it. Left in place, the floor would be enforced against a
- * product it was never quoted for, the margin report would state a profit
- * taken from the wrong cost, and an approval granted for one product would
- * silently licence a discount on another.
+ * belong to the old product: its minimum, its cost, and any price approved
+ * for it long ago. Left in place, the line would show a minimum from a
+ * product it was never quoted for, and the margin report would state a
+ * profit taken from the wrong cost.
  *
  * Quantity, discount and tax rate are the salesperson's, not the product's,
  * and are left exactly as typed.

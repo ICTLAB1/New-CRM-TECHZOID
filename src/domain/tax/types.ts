@@ -33,18 +33,20 @@ export interface LineItem {
   /** Per-item tax rate percentage. Named `gst` for database compatibility —
    *  it carries the rate for every regime, not only GST. */
   gst?: number | string;
-  /** The price book row this line came from, when it came from one.
-   *  WHAT MAKES THE FLOOR APPLY: a line without it was typed by hand, or
-   *  quoted before the price book existed, and has no minimum to be under.
-   *  The database's send-lock reads this exact field — see
-   *  enforce_discount_approval() in supabase/056_price_book.sql. */
+  /** The price book row this line came from, when it came from one. It
+   *  says WHERE THE PRICE CAME FROM and nothing more: it used to be what
+   *  made the floor apply, and the database's send-lock read this exact
+   *  field, until the discount approvals were removed — see
+   *  supabase/079_drop_discount_approval.sql. */
   priceBookItemId?: string;
-  /** The minimum selling price when this line was added, for showing.
-   *  NEVER the thing that decides: every check recomputes the floor from
-   *  the price book, because this number travels in the browser. */
+  /** The minimum selling price when this line was added, for showing. A
+   *  reference figure, never a rule: nothing anywhere refuses a line for
+   *  being under it, and this number travelled in a browser besides. */
   minPrice?: number;
-  /** A price an Admin has approved for this line, which becomes its floor
-   *  from then on. Written by the approvals screen, not by the editor. */
+  /** A price an Admin approved for this line, back when a discount below
+   *  the minimum had to be approved. Nothing writes it any more; it is
+   *  read nowhere and kept only so that documents filed with one on them
+   *  still load unchanged. */
   approvedPrice?: number;
 }
 

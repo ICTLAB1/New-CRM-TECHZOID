@@ -19,7 +19,6 @@ const BULK = ["profile-send.mjs"];
    objected to. */
 const NOT_BULK = [
   "email-send.mjs",
-  "discount-approval-notify.mjs",
   /* One purchase order, to the company's own Admins or to the colleague
      who raised it. Internal, no attachment, a handful a week. */
   "po-approval-notify.mjs",

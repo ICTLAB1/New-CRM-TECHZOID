@@ -455,16 +455,10 @@ describe("the whitelist itself", () => {
        into the database, and it should take a deliberate edit to this list
        and a reader noticing it in review. */
     expect(Object.keys(CALLABLE).sort()).toEqual([
-      /* The price book's approvals. Each checks its own authority — a
-         salesperson may ask, only an Admin may decide, and the cost
-         picture raises for anybody else — so a door on them is safe;
-         supabase/proofs/056_price_book_proof.sql is what says so. */
-      "approval_lines",
       "create_company",
-      "decide_discount_approval",
       /* ── AUTHORISING A PURCHASE ORDER ──
-         Doors on these are safe for the reason the discount ones are:
-         each checks its own authority rather than trusting the caller.
+         A door on these is safe because each checks its own authority
+         rather than trusting the caller.
          `decide_po_approval` raises for anybody but an Admin of that
          company and for an order that changed since it was read;
          `request_po_approval` raises for an order that is not yours.
@@ -481,12 +475,6 @@ describe("the whitelist itself", () => {
          which is what stops this being a bulk approve button. */
       "grandfather_po_approvals",
       "legacy_po_count",
-      /* Added for the price book. A salesperson's own approval requests
-         CANNOT be a select on discount_approvals: that row carries the
-         distributor discount, and /rest lets a caller pick its own
-         columns, so the table's policy admits Admin and Manager only and
-         this function picks the columns a requester may see. */
-      "my_discount_approvals",
       "my_lead_code",
       /* Added for Entra: the browser cannot work out which CRM user a B2B
          guest is, because the object id it can see is the one from the
@@ -508,7 +496,6 @@ describe("the whitelist itself", () => {
          to forget to redact; the costed one raises unless the caller is
          Admin or Manager in that company, which is why it is safe to have
          a door on at all. 056_price_book_proof.sql holds both to it. */
-      "price_book_minimums",
       "price_book_search",
       "price_book_search_costed",
       /* Activating a month and listing the months on file. Loading one is
@@ -521,9 +508,7 @@ describe("the whitelist itself", () => {
       "report_margin_by_oem",
       "report_quotes_by_seller",
       "report_thinnest_deals",
-      "request_discount_approval",
       "request_po_approval",
-      "withdraw_discount_approval",
       "withdraw_po_approval",
       /* LIVE SYNC, added when the phone app arrived and forty-five second
          polling stopped being good enough for two people on one deal. It

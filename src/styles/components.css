@@ -1775,7 +1775,7 @@ button.path-hit { cursor: pointer; }
 .suggest-pop {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 70;
   display: flex; flex-direction: column; gap: 2px;
-  max-height: 232px;
+  max-height: 288px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px;
@@ -1784,9 +1784,28 @@ button.path-hit { cursor: pointer; }
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-2);
 }
-/* The rows are picker rows, with the name kept to one line: a product
-   name runs to eighty characters and three of them wrapped turn the list
-   into a wall. */
+/* REPORTED, with a screenshot: every row's second line was sliced in
+   half. A column flex container with a capped height SHRINKS its
+   children to fit, so six rows were squeezed into the 288px rather than
+   scrolling, and the line that tells two variants of the same product
+   apart was the half that went. Rows keep their own height; the list
+   scrolls. */
+.suggest-row { flex: 0 0 auto; }
+
+/* The name and the price share the first line, the price pinned to the
+   right so that it is never the thing an ellipsis eats. */
+.suggest-line {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+}
+.suggest-price {
+  flex: 0 0 auto;
+  font-size: var(--t-small); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Each line kept to one: a product name runs to eighty characters, and
+   three of them wrapped turn the list into a wall. */
+.suggest-row .picker-name { flex: 1 1 auto; min-width: 0; }
 .suggest-row .picker-name,
 .suggest-row .picker-sub {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

@@ -89,6 +89,20 @@ describe("no decoration", () => {
   });
 });
 
+describe("nothing is squashed", () => {
+  it("lets the suggestion rows keep their own height", () => {
+    /* MEASURED IN A BROWSER, not guessed: a column flex container with a
+       capped height shrinks its children, so six product suggestions were
+       squeezed into the list's 288px and each row's second line — the one
+       that tells two variants of the same product apart — was sliced in
+       half. Rows keep their height and the list scrolls. Reported with a
+       screenshot. */
+    const comp = code(css["components.css"] ?? "");
+    const rule = comp.slice(comp.indexOf(".suggest-row {"));
+    expect(rule.slice(0, 60)).toMatch(/flex:\s*0 0 auto/);
+  });
+});
+
 describe("nothing scrolls sideways", () => {
   it("does not freeze the page head's title block when there are no actions", () => {
     // A page head with one child matches :first-child AND :last-child. The

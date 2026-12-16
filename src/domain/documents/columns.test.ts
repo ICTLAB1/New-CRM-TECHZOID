@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  BASE_FONT_PT, buildItemColumns, CONTENT_WIDTH_MM, MEASURED_TABLE_WIDTH_MM, naturalWidth, splitDescription,
+  BASE_FONT_PT, buildItemColumns, CONTENT_WIDTH_MM, MEASURED_TABLE_WIDTH_MM, naturalWidth,
+  SKU_LINE_CHARS, skuLines, splitDescription,
 } from "./columns";
 import { computeDocument } from "../tax/compute";
 import type { ComputedRow } from "../tax/types";
@@ -61,10 +62,15 @@ describe("measured metrics (golden)", () => {
     brand:   { w: 14, fontSize: 6.3, pad: "tight",   mono: false },
     /* STAYS AT 20. Narrowing this was the first attempt and it split a
        fifteen-character Adobe part number across two lines, which is
-       worse than not having the column. */
-    sku:     { w: 20, fontSize: 5.4, pad: "tight",   mono: true },
-    /* Eight digits of Courier at 5.8pt measure 9.8mm against 12.4mm. */
-    hsn:     { w: 14, fontSize: 5.8, pad: "tight",   mono: true },
+       worse than not having the column.
+       NOT COURIER ANY MORE, and a size larger: reported as "bad and not
+       clear" off a printed page, which is what thin Courier strokes look
+       like under a laser printer. Thirteen caps of 5.8pt Helvetica
+       measure 17.3mm against 18.4mm. */
+    sku:     { w: 20, fontSize: 5.8, pad: "tight",   mono: false },
+    /* Eight digits of Helvetica at 6pt measure 9.4mm against 12.4mm —
+       and read as digits rather than as grey. */
+    hsn:     { w: 14, fontSize: 6,   pad: "tight",   mono: false },
     qty:     { w: 12, fontSize: 6.6, pad: "tight",   mono: false },
     /* 10, not 11: it holds "Device", "License", "Project", "Nos.". */
     unit:    { w: 10, fontSize: 6.2, pad: "tight",   mono: false },
@@ -204,5 +210,65 @@ describe("splitting a description", () => {
   it("survives an empty description", () => {
     expect(splitDescription("")).toEqual({ title: "", rest: "" });
     expect(splitDescription(null)).toEqual({ title: "", rest: "" });
+  });
+});
+
+describe("breaking a part number", () => {
+  /* REPORTED, off a printed quotation: a price book part number came out
+     split mid-token, "CFQ7TTC0LDPB:1:P / 1Y:Annual". It is too long for
+     the column at any size this table carries, so the question is only
+     WHERE it breaks — and the colons are where the number is composed. */
+
+  it("leaves a part number that fits on one line alone", () => {
+    expect(skuLines("CFQ7TTC0LH1Y")).toBe("CFQ7TTC0LH1Y");
+    expect(skuLines("9G0K8PT")).toBe("9G0K8PT");
+  });
+
+  it("BREAKS A MICROSOFT PART NUMBER AT ITS COLONS", () => {
+    expect(skuLines("CFQ7TTC0LDPB:1P1Y:Annual")).toBe("CFQ7TTC0LDPB:\n1P1Y:Annual");
+  });
+
+  it("packs the pieces rather than putting each on its own line", () => {
+    /* "000M:" and "P1Y:" fit together; "Annual" does not follow them. */
+    expect(skuLines("CFQ7TTC0LDPB:000M:P1Y:Annual"))
+      .toBe("CFQ7TTC0LDPB:\n000M:P1Y:\nAnnual");
+  });
+
+  it("breaks at a dot too, which is how the hardware SKUs are written", () => {
+    expect(skuLines("DT.VT8SI.001.LONGERSTILL", 10)).toBe("DT.VT8SI.\n001.\nLONGERSTILL");
+  });
+
+  it("LOSES NOT ONE CHARACTER, whatever it does with the line breaks", () => {
+    for (const sku of [
+      "CFQ7TTC0LDPB:1P1Y:Annual", "CFQ7TTC0LDPB:000M:P1Y:Annual",
+      "65302526BA01A12", "DT.VT8SI.001", "CFQ7TTC0LH18:0001",
+    ]) {
+      expect(skuLines(sku).split("\n").join("")).toBe(sku);
+    }
+  });
+
+  it("keeps every line inside the budget where the seams allow it", () => {
+    for (const line of skuLines("CFQ7TTC0LDPB:1P1Y:Annual").split("\n")) {
+      expect(line.length).toBeLessThanOrEqual(SKU_LINE_CHARS);
+    }
+  });
+
+  it("sends a long unbroken number out whole rather than cutting it", () => {
+    /* No seam to break at. The renderer wraps it on width — a worse
+       break, but never a lost character, which is the thing that
+       matters when somebody copies this into a distributor portal. */
+    expect(skuLines("ABCDEFGHIJKLMNOPQRSTUVWXYZ")).toBe("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  });
+
+  it("survives an absent part number", () => {
+    expect(skuLines(undefined)).toBe("");
+    expect(skuLines(null)).toBe("");
+    expect(skuLines("  ")).toBe("");
+  });
+
+  it("is what the column prints", () => {
+    const col = build().find((c) => c.key === "sku")!;
+    const row = { sku: "CFQ7TTC0LDPB:1P1Y:Annual" } as ComputedRow;
+    expect(col.get(row, 0)).toBe("CFQ7TTC0LDPB:\n1P1Y:Annual");
   });
 });
