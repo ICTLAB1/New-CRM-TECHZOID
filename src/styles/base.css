@@ -74,7 +74,24 @@ a:hover { text-decoration: underline; }
 
 ::selection { background: var(--accent-weak); }
 
-/* ── scrollbars: present but quiet ─────────────────────────────────── */
+/* ── a region that scrolls, with a quiet scrollbar ─────────────────────
+   REPORTED, with a screenshot of the review-request mailer: the list of
+   43 recipients was drawn straight through the Cc field below it, two
+   lines of text on top of each other.
+
+   THE CLASS ONLY EVER STYLED THE SCROLLBAR. It said nothing about
+   overflow, so a box given .scroll and a max-height did not scroll — it
+   overflowed, visibly, over whatever came next. The one caller set
+   maxHeight and reasonably assumed the rest; the class is named for the
+   behaviour it did not have.
+
+   overflow-y, not overflow: a name or an address wider than the box
+   should wrap, and a sideways scrollbar under a list of names is a
+   worse answer than a second line. */
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 8px; }
 .scroll::-webkit-scrollbar-track { background: transparent; }

@@ -90,6 +90,17 @@ describe("no decoration", () => {
 });
 
 describe("nothing is squashed", () => {
+  it("makes a region named .scroll actually scroll", () => {
+    /* REPORTED, with a screenshot of the review-request mailer: a list of
+       43 recipients drawn straight through the Cc field below it. The
+       class styled the scrollbar and said nothing about overflow, so a
+       box given .scroll and a max-height overflowed instead of
+       scrolling. A class is a promise about behaviour. */
+    const base = code(css["base.css"] ?? "");
+    const rule = base.slice(base.indexOf(".scroll {"));
+    expect(rule.slice(0, 80)).toMatch(/overflow(-y)?:\s*(auto|scroll)/);
+  });
+
   it("lets the suggestion rows keep their own height", () => {
     /* MEASURED IN A BROWSER, not guessed: a column flex container with a
        capped height shrinks its children, so six product suggestions were
