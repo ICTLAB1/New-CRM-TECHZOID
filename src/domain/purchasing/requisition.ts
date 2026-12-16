@@ -28,9 +28,9 @@ import { round2 } from "../money";
  * are a judgement and not an arithmetic.
  */
 
-export type RfqState = "draft" | "sent" | "closed" | "awarded" | "cancelled";
+export type RequisitionState = "draft" | "sent" | "closed" | "awarded" | "cancelled";
 
-export interface RfqLine {
+export interface RequisitionLine {
   id: string;
   desc: string;
   /** What the buyer knows: a part number, or nothing at all. */
@@ -46,11 +46,11 @@ export interface RfqLine {
   productId?: string;
 }
 
-export interface Rfq {
+export interface Requisition {
   id: string;
   ownerId: string;
   number?: string;
-  state?: RfqState;
+  state?: RequisitionState;
   date?: string;
   /** The last day an answer is useful. Printed on the request. */
   closesAt?: string;
@@ -58,11 +58,11 @@ export interface Rfq {
   customerId?: string | null;
   customerName?: string;
   /** Shown to the vendor: "for a government tender", "urgent". Never the
-   *  customer's name — see rfqForVendor. */
+   *  customer's name — see requisitionForVendor. */
   notes?: string;
   /** Internal, never sent: what the buyer wants to remember. */
   privateNotes?: string;
-  lines: RfqLine[];
+  lines: RequisitionLine[];
   currency?: string;
   deliverTo?: string;
   createdAt?: number;
@@ -115,8 +115,8 @@ export interface VendorQuote {
  * customer's name, the customer id and the buyer's private notes do not
  * travel, and the vendor is not told who else was asked.
  */
-export function rfqForVendor(rfq: Rfq): Omit<Rfq, "customerId" | "customerName" | "privateNotes"> {
-  const { customerId: _c, customerName: _n, privateNotes: _p, ...rest } = rfq;
+export function requisitionForVendor(req: Requisition): Omit<Requisition, "customerId" | "customerName" | "privateNotes"> {
+  const { customerId: _c, customerName: _n, privateNotes: _p, ...rest } = req;
   return rest;
 }
 
@@ -217,24 +217,24 @@ export interface LineComparison {
  * do not reduce to a number.
  */
 export function compareQuotes(
-  rfq: Rfq,
+  req: Requisition,
   quotes: readonly VendorQuote[],
   rateFor: (currency: string) => number = () => 1,
 ): LineComparison[] {
   const qtyOf = (lineId: string): number => {
-    const line = rfq.lines.find((l) => l.id === lineId);
+    const line = req.lines.find((l) => l.id === lineId);
     return Number(line?.qty) > 0 ? Number(line?.qty) : 1;
   };
   const shares = new Map(quotes.map((q) => [q.vendorId, sharesOfQuote(q, qtyOf)]));
 
-  return rfq.lines.map((line) => {
+  return req.lines.map((line) => {
     const qty = qtyOf(line.id);
     const candidates: Candidate[] = [];
 
     for (const quote of quotes) {
       const ql = (quote.lines ?? []).find((l) => l.lineId === line.id);
       if (!ql) continue;
-      const currency = quote.currency || rfq.currency || "INR";
+      const currency = quote.currency || req.currency || "INR";
       const landed = landedUnitCost({
         line: ql,
         qty,
@@ -279,8 +279,8 @@ export const isAComparison = (rows: readonly LineComparison[]): boolean =>
 /* ── the state of a requirement ────────────────────────────────────── */
 
 /** Past its reply-by date. Closed to answers unless somebody reopens it. */
-export function hasClosed(rfq: Pick<Rfq, "closesAt">, today: string): boolean {
-  const by = String(rfq.closesAt ?? "").slice(0, 10);
+export function hasClosed(req: Pick<Requisition, "closesAt">, today: string): boolean {
+  const by = String(req.closesAt ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(by)) return false;
   return today.slice(0, 10) > by;
 }
@@ -294,6 +294,6 @@ export function hasClosed(rfq: Pick<Rfq, "closesAt">, today: string): boolean {
  * is taken and marked late; the buyer decides whether that is fair to
  * the vendors who were on time.
  */
-export function mayStillAnswer(rfq: Pick<Rfq, "state">): boolean {
-  return rfq.state === "sent" || rfq.state === "closed";
+export function mayStillAnswer(req: Pick<Requisition, "state">): boolean {
+  return req.state === "sent" || req.state === "closed";
 }

@@ -76,16 +76,16 @@ insert into public.vendors (id, owner_id, company_id, data) values
   ('v-reding', '11111111-0000-0000-0000-00000000000b', 'aaaaaaaa-0000-0000-0000-000000000001',
    '{"name":"Redington India"}');
 
-insert into public.rfqs (id, owner_id, company_id, state, data) values
-  ('rfq-1', '11111111-0000-0000-0000-00000000000b', 'aaaaaaaa-0000-0000-0000-000000000001',
+insert into public.requisitions (id, owner_id, company_id, state, data) values
+  ('req-1', '11111111-0000-0000-0000-00000000000b', 'aaaaaaaa-0000-0000-0000-000000000001',
    'sent', '{"number":"TZ/RFQ/2627/0001"}');
 
-insert into public.rfq_invites (rfq_id, vendor_id, company_id, token_hash, sent_to) values
-  ('rfq-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('a', 64), 'sales@ingram.example'),
-  ('rfq-1', 'v-reding', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('b', 64), 'sales@redington.example');
+insert into public.requisition_vendors (requisition_id, vendor_id, company_id, token_hash, sent_to) values
+  ('req-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('a', 64), 'sales@ingram.example'),
+  ('req-1', 'v-reding', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('b', 64), 'sales@redington.example');
 
-insert into public.rfq_quotes (rfq_id, vendor_id, company_id, data) values
-  ('rfq-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', '{"lines":[{"id":"l1","price":41000}]}');
+insert into public.requisition_quotes (requisition_id, vendor_id, company_id, data) values
+  ('req-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', '{"lines":[{"id":"l1","price":41000}]}');
 
 /* ── the cases ────────────────────────────────────────────────────── */
 do $$
@@ -93,39 +93,39 @@ declare v_ok boolean := true;
 begin
   /* ── THE ONE THAT MATTERS: a buying price is Admin and Manager only ── */
   perform pg_temp.be('11111111-0000-0000-0000-00000000000a');
-  v_ok := pg_temp.check_case('an Admin reads the quotes', pg_temp.visible('rfq_quotes')::text, '1') and v_ok;
+  v_ok := pg_temp.check_case('an Admin reads the quotes', pg_temp.visible('requisition_quotes')::text, '1') and v_ok;
 
   perform pg_temp.be('11111111-0000-0000-0000-00000000000b');
   v_ok := pg_temp.check_case(
     'THE SALESPERSON WHO RAISED IT CANNOT READ THE PRICES',
-    pg_temp.visible('rfq_quotes')::text, '0') and v_ok;
+    pg_temp.visible('requisition_quotes')::text, '0') and v_ok;
 
   perform pg_temp.be('11111111-0000-0000-0000-00000000000c');
-  v_ok := pg_temp.check_case('nor can anybody else', pg_temp.visible('rfq_quotes')::text, '0') and v_ok;
+  v_ok := pg_temp.check_case('nor can anybody else', pg_temp.visible('requisition_quotes')::text, '0') and v_ok;
 
   /* ...but they CAN see that the vendors were asked, and who answered.
      A count is not a price; without this the person chasing the quotes
      cannot tell whether there is anything to chase. */
   perform pg_temp.be('11111111-0000-0000-0000-00000000000b');
   v_ok := pg_temp.check_case(
-    'the salesperson sees who was asked', pg_temp.visible('rfq_invites')::text, '2') and v_ok;
+    'the salesperson sees who was asked', pg_temp.visible('requisition_vendors')::text, '2') and v_ok;
   v_ok := pg_temp.check_case(
     'and how many answered, without the figures',
-    (select answered::text from public.rfq_response_counts('rfq-1')), '1') and v_ok;
+    (select answered::text from public.requisition_response_counts('req-1')), '1') and v_ok;
   v_ok := pg_temp.check_case(
     'and how many were asked',
-    (select asked::text from public.rfq_response_counts('rfq-1')), '2') and v_ok;
+    (select asked::text from public.requisition_response_counts('req-1')), '2') and v_ok;
 
   /* ── a requirement belongs to whoever is working it ── */
   perform pg_temp.be('11111111-0000-0000-0000-00000000000c');
   v_ok := pg_temp.check_case(
-    'another salesperson does not see the requirement', pg_temp.visible('rfqs')::text, '0') and v_ok;
+    'another salesperson does not see the requirement', pg_temp.visible('requisitions')::text, '0') and v_ok;
   v_ok := pg_temp.check_case(
-    'nor who was asked for it', pg_temp.visible('rfq_invites')::text, '0') and v_ok;
+    'nor who was asked for it', pg_temp.visible('requisition_vendors')::text, '0') and v_ok;
 
   perform pg_temp.be('11111111-0000-0000-0000-00000000000a');
   v_ok := pg_temp.check_case(
-    'an Admin sees every requirement', pg_temp.visible('rfqs')::text, '1') and v_ok;
+    'an Admin sees every requirement', pg_temp.visible('requisitions')::text, '1') and v_ok;
 
   /* ── THE SUPPLIER LIST IS SHARED, which a customer list is not ── */
   perform pg_temp.be('11111111-0000-0000-0000-00000000000c');
@@ -149,8 +149,8 @@ do $$
 declare v_ok boolean := true;
 begin
   begin
-    insert into public.rfq_invites (rfq_id, vendor_id, company_id, token_hash)
-    values ('rfq-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('c', 64));
+    insert into public.requisition_vendors (requisition_id, vendor_id, company_id, token_hash)
+    values ('req-1', 'v-ingram', 'aaaaaaaa-0000-0000-0000-000000000001', repeat('c', 64));
     v_ok := pg_temp.check_case('a second link for the same vendor', 'ALLOWED', 'REFUSED') and v_ok;
   exception when unique_violation then
     v_ok := pg_temp.check_case('a second link for the same vendor', 'REFUSED', 'REFUSED') and v_ok;

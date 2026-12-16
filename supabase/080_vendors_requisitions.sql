@@ -14,16 +14,16 @@
 --      GSTIN, contacts, which brands they carry. The one thing it is NOT
 --      is a price list; a vendor's prices live on the quotes they give.
 --
---   2. rfqs — one requirement. Lines, quantities, a reply-by date, and the
+--   2. requisitions — one requirement. Lines, quantities, a reply-by date, and the
 --      customer enquiry behind it when there is one.
 --
---   3. rfq_invites — ONE ROW PER VENDOR ASKED, carrying that vendor's own
+--   3. requisition_vendors — ONE ROW PER VENDOR ASKED, carrying that vendor's own
 --      link. This is the table that does the security work in this file,
---      and the reason it exists rather than a list inside the rfq: a token
+--      and the reason it exists rather than a list inside the requisition: a token
 --      has to point at one vendor and one requirement, so that a link sent
 --      to Ingram cannot be used to read what Redington quoted.
 --
---   4. rfq_quotes — what a vendor answered, line by line. Costs. Admin and
+--   4. requisition_quotes — what a vendor answered, line by line. Costs. Admin and
 --      Manager only, like every other cost in this database.
 --
 -- ON WHO MAY SEE A PRICE, because it is the risk in this file.
@@ -31,7 +31,7 @@
 -- A vendor quote is this company's buying price. The rule everywhere else
 -- in this schema is that cost is for Admin and Manager — price_book_search
 -- has no cost column at all, and the costed one raises for anybody else.
--- rfq_quotes follows that rule: the select policy admits privileged members
+-- requisition_quotes follows that rule: the select policy admits privileged members
 -- only. A salesperson raises the requirement, sends it, sees who has
 -- answered and when — and does not see the prices.
 --
@@ -48,7 +48,7 @@
 create extension if not exists pgcrypto;
 
 -- ── what a portal link may open ───────────────────────────────────────
--- 'rfq' joins 'documents' and 'onboarding'. The purpose is pinned when the
+-- 'requisition' joins 'documents' and 'onboarding'. The purpose is pinned when the
 -- link is issued and cannot be changed afterwards — the trigger from 076
 -- already enforces that and is not touched here.
 do $$
@@ -58,7 +58,7 @@ begin
   end if;
   alter table public.portal_tokens
     add constraint portal_tokens_purpose_check
-    check (purpose in ('documents', 'onboarding', 'rfq'));
+    check (purpose in ('documents', 'onboarding', 'requisition'));
 end $$;
 
 -- ── 1. the supplier master ────────────────────────────────────────────
@@ -103,7 +103,7 @@ create policy "vendors_delete" on public.vendors for delete
   to authenticated using (public.is_privileged_in(company_id));
 
 -- ── 2. the requirement ────────────────────────────────────────────────
-create table if not exists public.rfqs (
+create table if not exists public.requisitions (
   id text primary key,
   owner_id uuid not null references public.profiles (id) on delete cascade,
   company_id uuid not null default public.default_company_id()
@@ -129,30 +129,30 @@ create table if not exists public.rfqs (
   updated_at timestamptz not null default now()
 );
 
-create index if not exists rfqs_company_idx on public.rfqs (company_id, state, created_at desc);
-create index if not exists rfqs_customer_idx on public.rfqs (customer_id);
+create index if not exists requisitions_company_idx on public.requisitions (company_id, state, created_at desc);
+create index if not exists requisitions_customer_idx on public.requisitions (customer_id);
 
-alter table public.rfqs enable row level security;
+alter table public.requisitions enable row level security;
 
 -- The ordinary rule for a record somebody is working: yours, or you are
 -- privileged. A requirement is one person's job until it is awarded.
-drop policy if exists "rfqs_select" on public.rfqs;
-create policy "rfqs_select" on public.rfqs for select
+drop policy if exists "requisitions_select" on public.requisitions;
+create policy "requisitions_select" on public.requisitions for select
   to authenticated
   using (public.is_member(company_id) and (owner_id = auth.uid() or public.is_privileged_in(company_id)));
 
-drop policy if exists "rfqs_insert" on public.rfqs;
-create policy "rfqs_insert" on public.rfqs for insert
+drop policy if exists "requisitions_insert" on public.requisitions;
+create policy "requisitions_insert" on public.requisitions for insert
   to authenticated with check (public.is_member(company_id) and owner_id = auth.uid());
 
-drop policy if exists "rfqs_update" on public.rfqs;
-create policy "rfqs_update" on public.rfqs for update
+drop policy if exists "requisitions_update" on public.requisitions;
+create policy "requisitions_update" on public.requisitions for update
   to authenticated
   using (public.is_member(company_id) and (owner_id = auth.uid() or public.is_privileged_in(company_id)))
   with check (public.is_member(company_id));
 
-drop policy if exists "rfqs_delete" on public.rfqs;
-create policy "rfqs_delete" on public.rfqs for delete
+drop policy if exists "requisitions_delete" on public.requisitions;
+create policy "requisitions_delete" on public.requisitions for delete
   to authenticated using (public.is_privileged_in(company_id));
 
 -- ── 3. one vendor, asked ──────────────────────────────────────────────
@@ -160,9 +160,9 @@ create policy "rfqs_delete" on public.rfqs for delete
 -- requirement, each with its own token. The API resolves a link to exactly
 -- one of these rows and never widens from there, so a vendor's link reaches
 -- that vendor's form and nothing else.
-create table if not exists public.rfq_invites (
+create table if not exists public.requisition_vendors (
   id uuid primary key default gen_random_uuid(),
-  rfq_id text not null references public.rfqs (id) on delete cascade,
+  requisition_id text not null references public.requisitions (id) on delete cascade,
   vendor_id text not null references public.vendors (id) on delete cascade,
   company_id uuid not null default public.default_company_id()
     references public.companies (id) on delete cascade,
@@ -182,47 +182,47 @@ create table if not exists public.rfq_invites (
   expires_at timestamptz,
   created_at timestamptz not null default now(),
 
-  unique (rfq_id, vendor_id)
+  unique (requisition_id, vendor_id)
 );
 
-create index if not exists rfq_invites_token_idx on public.rfq_invites (token_hash);
-create index if not exists rfq_invites_rfq_idx on public.rfq_invites (rfq_id);
+create index if not exists requisition_vendors_token_idx on public.requisition_vendors (token_hash);
+create index if not exists requisition_vendors_requisition_idx on public.requisition_vendors (requisition_id);
 
-alter table public.rfq_invites enable row level security;
+alter table public.requisition_vendors enable row level security;
 
 -- Who was asked and whether they answered is not a cost, so the person who
 -- raised the requirement may see it. The prices are in the next table.
-drop policy if exists "rfq_invites_select" on public.rfq_invites;
-create policy "rfq_invites_select" on public.rfq_invites for select
+drop policy if exists "requisition_vendors_select" on public.requisition_vendors;
+create policy "requisition_vendors_select" on public.requisition_vendors for select
   to authenticated
   using (exists (
-    select 1 from public.rfqs r
-     where r.id = rfq_invites.rfq_id
+    select 1 from public.requisitions r
+     where r.id = requisition_vendors.requisition_id
        and public.is_member(r.company_id)
        and (r.owner_id = auth.uid() or public.is_privileged_in(r.company_id))));
 
-drop policy if exists "rfq_invites_write" on public.rfq_invites;
-create policy "rfq_invites_write" on public.rfq_invites for all
+drop policy if exists "requisition_vendors_write" on public.requisition_vendors;
+create policy "requisition_vendors_write" on public.requisition_vendors for all
   to authenticated
   using (exists (
-    select 1 from public.rfqs r
-     where r.id = rfq_invites.rfq_id
+    select 1 from public.requisitions r
+     where r.id = requisition_vendors.requisition_id
        and public.is_member(r.company_id)
        and (r.owner_id = auth.uid() or public.is_privileged_in(r.company_id))))
   with check (exists (
-    select 1 from public.rfqs r
-     where r.id = rfq_invites.rfq_id
+    select 1 from public.requisitions r
+     where r.id = requisition_vendors.requisition_id
        and public.is_member(r.company_id)
        and (r.owner_id = auth.uid() or public.is_privileged_in(r.company_id))));
 
 -- ── 4. what a vendor quoted ───────────────────────────────────────────
 -- THESE ARE COSTS. Admin and Manager only, the same rule as the price
 -- book's costed search and the margin reports.
-create table if not exists public.rfq_quotes (
+create table if not exists public.requisition_quotes (
   id uuid primary key default gen_random_uuid(),
-  rfq_id text not null references public.rfqs (id) on delete cascade,
+  requisition_id text not null references public.requisitions (id) on delete cascade,
   vendor_id text not null references public.vendors (id) on delete cascade,
-  invite_id uuid references public.rfq_invites (id) on delete set null,
+  invite_id uuid references public.requisition_vendors (id) on delete set null,
   company_id uuid not null default public.default_company_id()
     references public.companies (id) on delete cascade,
 
@@ -244,60 +244,60 @@ create table if not exists public.rfq_quotes (
   submitted_at timestamptz not null default now(),
   submitted_ip inet,
 
-  unique (rfq_id, vendor_id, revision)
+  unique (requisition_id, vendor_id, revision)
 );
 
-create index if not exists rfq_quotes_rfq_idx on public.rfq_quotes (rfq_id, submitted_at desc);
+create index if not exists requisition_quotes_requisition_idx on public.requisition_quotes (requisition_id, submitted_at desc);
 
-alter table public.rfq_quotes enable row level security;
+alter table public.requisition_quotes enable row level security;
 
-drop policy if exists "rfq_quotes_select" on public.rfq_quotes;
-create policy "rfq_quotes_select" on public.rfq_quotes for select
+drop policy if exists "requisition_quotes_select" on public.requisition_quotes;
+create policy "requisition_quotes_select" on public.requisition_quotes for select
   to authenticated using (public.is_privileged_in(company_id));
 
 -- Writing one is the API's job through the vendor's link, which runs with
 -- the service key and is not governed by these policies. An Admin may still
 -- type a quote in by hand — vendors answer by phone — and award one.
-drop policy if exists "rfq_quotes_write" on public.rfq_quotes;
-create policy "rfq_quotes_write" on public.rfq_quotes for all
+drop policy if exists "requisition_quotes_write" on public.requisition_quotes;
+create policy "requisition_quotes_write" on public.requisition_quotes for all
   to authenticated
   using (public.is_privileged_in(company_id))
   with check (public.is_privileged_in(company_id));
 
 -- ── nothing for a signed-out caller, anywhere ─────────────────────────
 revoke all on public.vendors from anon;
-revoke all on public.rfqs from anon;
-revoke all on public.rfq_invites from anon;
-revoke all on public.rfq_quotes from anon;
+revoke all on public.requisitions from anon;
+revoke all on public.requisition_vendors from anon;
+revoke all on public.requisition_quotes from anon;
 
 -- ── how many vendors have answered ────────────────────────────────────
 -- A COUNT IS NOT A PRICE. The person who raised the requirement may know
 -- that four of six have replied without being shown what they said, so this
--- reads rfq_quotes with the definer's rights and returns nothing but
+-- reads requisition_quotes with the definer's rights and returns nothing but
 -- numbers. It checks membership and ownership itself.
-create or replace function public.rfq_response_counts(p_rfq text)
+create or replace function public.requisition_response_counts(p_requisition text)
 returns table (asked integer, answered integer, awarded integer)
 language plpgsql stable security definer set search_path = public as $$
 declare
-  v_rfq public.rfqs%rowtype;
+  v_requisition public.requisitions%rowtype;
 begin
-  select * into v_rfq from public.rfqs where id = p_rfq;
+  select * into v_requisition from public.requisitions where id = p_requisition;
   if not found then
     raise exception 'That requirement does not exist.' using errcode = 'no_data_found';
   end if;
-  if not public.is_member(v_rfq.company_id)
-     or (v_rfq.owner_id <> auth.uid() and not public.is_privileged_in(v_rfq.company_id)) then
+  if not public.is_member(v_requisition.company_id)
+     or (v_requisition.owner_id <> auth.uid() and not public.is_privileged_in(v_requisition.company_id)) then
     raise exception 'That requirement is not yours.' using errcode = 'insufficient_privilege';
   end if;
 
   return query
     select
-      (select count(*)::integer from public.rfq_invites i
-        where i.rfq_id = p_rfq and i.revoked_at is null),
-      (select count(distinct q.vendor_id)::integer from public.rfq_quotes q where q.rfq_id = p_rfq),
-      (select count(*)::integer from public.rfq_quotes q
-        where q.rfq_id = p_rfq and q.awarded_at is not null);
+      (select count(*)::integer from public.requisition_vendors i
+        where i.requisition_id = p_requisition and i.revoked_at is null),
+      (select count(distinct q.vendor_id)::integer from public.requisition_quotes q where q.requisition_id = p_requisition),
+      (select count(*)::integer from public.requisition_quotes q
+        where q.requisition_id = p_requisition and q.awarded_at is not null);
 end $$;
 
-grant execute on function public.rfq_response_counts(text) to authenticated;
-revoke execute on function public.rfq_response_counts(text) from anon;
+grant execute on function public.requisition_response_counts(text) to authenticated;
+revoke execute on function public.requisition_response_counts(text) from anon;
