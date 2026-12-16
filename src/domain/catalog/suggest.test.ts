@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_HSN, catalogSuggestions, lineFromSuggestion, matchScore,
-  mergeSuggestions, priceBookSuggestions, suggestionHint, type ProductSuggestion,
+  mergeSuggestions, priceBookSuggestions, specLines, suggestionHint,
+  type ProductSuggestion,
 } from "./suggest";
 import type { CatalogProduct } from "./types";
 import type { PriceBookHit } from "../../data/priceBook";
@@ -158,7 +159,7 @@ describe("what taking a suggestion puts on the line", () => {
     priceBookItemId: "old-row", minPrice: 9000, cost: 8000, approvedPrice: 8500,
   };
   const picked: ProductSuggestion = {
-    key: "k", source: "priceBook", desc: "Microsoft 365 E3", brand: "Microsoft",
+    key: "k", source: "priceBook", desc: "Microsoft 365 E3", specs: "Annual · P1Y", brand: "Microsoft",
     sku: "CFQ7TTC0LFLX:0001", hsn: "998313", unit: "License", rate: 29800,
     priceBookItemId: "pb1", minPrice: 29800, period: "2026-12", hint: "",
   };
@@ -239,5 +240,88 @@ describe("what the second line says", () => {
       hit({ productName: "Microsoft 365 Business Standard", sku: "A:1P1Y", licenceType: "P1Y", billingPlan: "Annual" }),
     ]).map((s) => s.hint);
     expect(new Set(hints).size).toBe(2);
+  });
+});
+
+describe("the specification that comes with the product", () => {
+  /* REPORTED: "when i add any product, its description with features
+     automatically updated in the big box." */
+
+  it("takes what somebody wrote in the catalog, exactly", () => {
+    const written = "Annual Subscription\nIncludes 1 TB OneDrive storage";
+    const [s] = catalogSuggestions(
+      [product({ id: "w", name: "Microsoft 365 Business Standard", specs: written, termDuration: "1 Year" })],
+      "business standard", TODAY,
+    );
+    expect(s?.specs).toBe(written);
+  });
+
+  it("composes one from the term and the plan where nobody wrote anything", () => {
+    const [s] = catalogSuggestions(
+      [product({ id: "c", name: "AutoCAD LT", termDuration: "1 Year", billingPlan: "Annual", licenseType: "Subscription" })],
+      "autocad", TODAY,
+    );
+    expect(s?.specs).toBe("1 Year · Annual · Subscription");
+  });
+
+  it("says a repeated word once", () => {
+    expect(specLines("", ["Annual", "Annual", "Subscription"])).toBe("Annual · Subscription");
+    expect(specLines("", ["P1Y", "p1y"])).toBe("P1Y");
+  });
+
+  it("is empty when neither list says anything worth printing", () => {
+    const [s] = catalogSuggestions([product({ id: "b", name: "Bare product" })], "bare", TODAY);
+    expect(s?.specs).toBe("");
+  });
+
+  it("prefers the catalog's written features to the price book's licence shape", () => {
+    const written = catalogSuggestions(
+      [product({ id: "c2", name: "Microsoft 365 E3", skuId: "CFQ7TTC0LFLX:0001", specs: "Includes Intune" })],
+      "E3", TODAY,
+    );
+    const book = priceBookSuggestions([hit({
+      productName: "Microsoft 365 E3", sku: "CFQ7TTC0LFLX:0001", licenceType: "P1Y", billingPlan: "Annual",
+    })]);
+    expect(mergeSuggestions(written, book)[0]?.specs).toBe("Includes Intune");
+  });
+});
+
+describe("filling the specification box", () => {
+  const line: LineItem = { id: "l1", desc: "", qty: 1, unit: "Nos", rate: "", disc: 0, gst: 18 };
+  const chosen: ProductSuggestion = {
+    key: "k", source: "catalog", desc: "AutoCAD LT license", specs: "Annual Subscription",
+    brand: "Autodesk", sku: "ACLT-1Y", hsn: "997331", unit: "User", rate: 42000, hint: "",
+  };
+
+  it("FILLS AN EMPTY BOX with the product's features", () => {
+    const next = lineFromSuggestion(line, chosen);
+    expect(next.subDesc).toBe("Annual Subscription");
+    expect(next.specsAuto).toBe(true);
+  });
+
+  it("REPLACES WHAT AN EARLIER CHOICE PUT THERE, so the features match the name above them", () => {
+    const filled = lineFromSuggestion(line, chosen);
+    const next = lineFromSuggestion(filled, { ...chosen, desc: "Revit", specs: "3 Year Subscription" });
+    expect(next.subDesc).toBe("3 Year Subscription");
+  });
+
+  it("NEVER OVERWRITES WHAT SOMEBODY TYPED", () => {
+    /* They wrote it for a reason, and the wording of a quotation is
+       theirs. The flag comes off the moment that box is edited. */
+    const typed: LineItem = { ...line, subDesc: "As agreed on the call, 25 seats", specsAuto: undefined };
+    expect(lineFromSuggestion(typed, chosen).subDesc).toBe("As agreed on the call, 25 seats");
+  });
+
+  it("leaves a typed box alone even when it was once filled automatically", () => {
+    const edited: LineItem = { ...lineFromSuggestion(line, chosen), subDesc: "Annual Subscription, 25 seats", specsAuto: undefined };
+    expect(lineFromSuggestion(edited, { ...chosen, specs: "Something else" }).subDesc)
+      .toBe("Annual Subscription, 25 seats");
+  });
+
+  it("clears the box when the new product has nothing to say, rather than leaving the old product's", () => {
+    const filled = lineFromSuggestion(line, chosen);
+    const next = lineFromSuggestion(filled, { ...chosen, desc: "Bare product", specs: "" });
+    expect(next.subDesc).toBe("");
+    expect(next.specsAuto).toBeUndefined();
   });
 });

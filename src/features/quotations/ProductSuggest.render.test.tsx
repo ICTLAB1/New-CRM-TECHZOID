@@ -18,13 +18,13 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
  */
 
 const E3: ProductSuggestion = {
-  key: "price-book:pb1", source: "priceBook", desc: "Microsoft 365 E3",
+  key: "price-book:pb1", source: "priceBook", desc: "Microsoft 365 E3", specs: "P1Y · Annual",
   brand: "Microsoft", sku: "CFQ7TTC0LFLX:0001", hsn: "997331", unit: "License",
   rate: 29800, priceBookItemId: "pb1", minPrice: 29800, period: "2026-12",
   hint: "Microsoft · CFQ7TTC0LFLX:0001 · Annual",
 };
 const BUSINESS: ProductSuggestion = {
-  key: "catalog:c1", source: "catalog", desc: "Microsoft 365 Business Standard",
+  key: "catalog:c1", source: "catalog", desc: "Microsoft 365 Business Standard", specs: "Annual Subscription",
   brand: "Microsoft", sku: "CFQ7TTC0LDPB:0001", hsn: "998313", unit: "License",
   rate: 10500, cost: 8900, hint: "Microsoft · CFQ7TTC0LDPB:0001",
 };

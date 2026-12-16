@@ -14,6 +14,15 @@ export interface CatalogProduct {
    *  above is the effective one, kept level with the cheapest live entry —
    *  see vendors.ts. Absent on a catalog imported before this existed. */
   vendorPrices?: import("./vendors").VendorPrice[];
+  /** WHAT PRINTS BENEATH THE NAME on a quotation: the specification, the
+   *  term, the seat count — one feature per line. Taken onto a line's
+   *  specification box when the product is chosen, so that the thing
+   *  somebody wrote once is the thing every quotation says.
+   *
+   *  Absent on a catalog imported before this existed, and on products
+   *  nobody has described; the suggestion then composes a line from the
+   *  term, billing plan and licence type instead — see catalog/suggest. */
+  specs?: string;
   hsn: string;
   unit: string;
   /** Products with no price stay ACTIVE. Marking them inactive hid them from

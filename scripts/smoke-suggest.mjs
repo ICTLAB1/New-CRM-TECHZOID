@@ -73,6 +73,10 @@ await step("a document's existing lines open no lists of their own", async () =>
 });
 
 await step("typing offers matching products", async () => {
+  /* The box is emptied first. A line that already carries a typed
+     specification keeps it — that is the rule — so leaving the demo
+     document's own text there would prove nothing about the filling. */
+  await row.locator("textarea").first().fill("");
   await desc.click();
   await desc.fill("");
   await desc.type("acrob", { delay: 60 });
@@ -81,10 +85,15 @@ await step("typing offers matching products", async () => {
 
 await page.screenshot({ path: "tmp/smoke-suggest-open.png" });
 
-await step("taking one fills in the part number and the rest of the line", async () => {
+await step("taking one fills in the part number, the features and the rest of the line", async () => {
   await row.locator(".suggest-pop [role=option]").first().click();
   await page.waitForTimeout(500);
   const value = async (label) => row.locator(`label:has-text("${label}") input`).first().inputValue();
+  const specs = await row.locator("textarea").first().inputValue();
+  console.log(`     specs=${JSON.stringify(specs)}`);
+  if (specs !== "1 Year · Annual · Subscription") {
+    throw new Error(`the specification box was not filled from the product: ${JSON.stringify(specs)}`);
+  }
   const sku = await value("Part / SKU");
   const brand = await value("Brand");
   const hsn = await value("HSN / SAC");

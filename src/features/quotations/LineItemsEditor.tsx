@@ -47,6 +47,12 @@ export function LineItemsEditor({
   const set = (id: string, key: keyof LineItem, value: string) =>
     onChange(items.map((it) => (it.id === id ? { ...it, [key]: value } : it)));
 
+  /* Typing in the specification box makes it yours: the flag that let a
+     chosen product fill it comes off, so the next product chosen on this
+     line adds its features BELOW nothing and replaces nothing. */
+  const setSpecs = (id: string, value: string) =>
+    onChange(items.map((it) => (it.id === id ? { ...it, subDesc: value, specsAuto: undefined } : it)));
+
   const remove = (id: string) => onChange(items.filter((it) => it.id !== id));
 
   const move = (index: number, delta: number) => {
@@ -116,7 +122,7 @@ export function LineItemsEditor({
               <Textarea
                 rows={2}
                 value={String(item.subDesc ?? "")}
-                onChange={(e) => set(item.id, "subDesc", e.target.value)}
+                onChange={(e) => setSpecs(item.id, e.target.value)}
                 placeholder="Specification, term, seat count — one per line, printed beneath the description"
               />
 

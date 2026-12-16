@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { PageHead } from "../../app/AppShell";
-import { Button, Card, Chip, Empty, Field, Input, Select, Tabs } from "../../components/primitives";
+import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { Confirm, Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import {
@@ -250,6 +250,22 @@ function ProductSheet({
       <div className="stack">
         <Field label="Name" hint="Printed on the quotation exactly as written here.">
           <Input value={p.name} onChange={set("name")} />
+        </Field>
+
+        {/* WRITTEN ONCE HERE, PRINTED ON EVERY QUOTATION. Choosing this
+            product on a line fills its specification box with this text,
+            so the features come with the product instead of being typed
+            again — and corrected in one place when they change. */}
+        <Field
+          label="Specification / features"
+          hint="Printed beneath the name on documents, one feature per line. Taken onto a line when this product is chosen."
+        >
+          <Textarea
+            rows={3}
+            value={p.specs ?? ""}
+            onChange={set("specs")}
+            placeholder={"Annual Subscription\nIncludes 1 TB OneDrive storage\nPer user, per year"}
+          />
         </Field>
 
         <div className="grid grid-2">

@@ -17,6 +17,13 @@ export interface LineItem {
   id: string;
   desc?: string;
   subDesc?: string;
+  /** True while the specification above is the one the chosen product
+   *  brought with it and nobody has touched. It is what lets a second
+   *  choice on the same line replace the first product's features
+   *  instead of leaving them under a different product's name — and
+   *  what stops anything ever overwriting a line somebody typed. Cleared
+   *  the moment that box is edited. */
+  specsAuto?: boolean;
   brand?: string;
   sku?: string;
   hsn?: string;

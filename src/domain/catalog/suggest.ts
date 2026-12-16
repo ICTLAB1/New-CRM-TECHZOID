@@ -37,6 +37,11 @@ export interface ProductSuggestion {
   key: string;
   source: "catalog" | "priceBook";
   desc: string;
+  /** WHAT GOES IN THE SPECIFICATION BOX beneath the description: the
+   *  product's own features where somebody has written them, and a line
+   *  composed from the term, billing plan and licence type where nobody
+   *  has. Empty when neither list says anything worth printing. */
+  specs: string;
   brand: string;
   sku: string;
   hsn: string;
@@ -96,6 +101,58 @@ export function matchScore(name: string, sku: string, extra: string, query: stri
 }
 
 /**
+ * The specification lines a product arrives with.
+ *
+ * REPORTED: "when i add any product, its description with features
+ * automatically updated in the big box." The box beneath the description
+ * prints on the document, and it was being typed out by hand for every
+ * quotation — the same three lines about the same product, slightly
+ * different each time, because they were being remembered rather than
+ * looked up.
+ *
+ * A PRODUCT'S OWN TEXT WINS. `specs` on a catalog product is what
+ * somebody wrote in the catalog, and nothing composed can improve on it.
+ * Only when there is none is a line put together out of the fields the
+ * list does carry — the term, how it is billed, what kind of licence it
+ * is — which is thin, but it is true, and it beats an empty box.
+ *
+ * Duplicates are dropped: a Microsoft row whose licence type and billing
+ * plan are both "Annual" should say it once.
+ */
+export function specLines(own: string, parts: ReadonlyArray<string | null | undefined>): string {
+  const written = (own ?? "").trim();
+  if (written) return written;
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const part of parts) {
+    const t = (part ?? "").trim();
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    kept.push(t);
+  }
+  return kept.join(" · ");
+}
+
+/** The specification a catalog product carries. ONE DEFINITION, used by
+ *  the suggestions and by the catalog picker, because two field lists
+ *  that are meant to agree will not stay that way. */
+export function catalogSpecs(
+  p: Pick<CatalogProduct, "specs" | "termDuration" | "billingPlan" | "licenseType">,
+): string {
+  return specLines(clean(p.specs), [
+    clean(p.termDuration), clean(p.billingPlan), clean(p.licenseType),
+  ]);
+}
+
+/** The same for a price book row, which carries no written description —
+ *  only the shape of the licence, which is still worth printing. */
+export function priceBookSpecs(
+  h: Pick<PriceBookHit, "licenceType" | "billingPlan" | "category">,
+): string {
+  return specLines("", [clean(h.licenceType), clean(h.billingPlan), clean(h.category)]);
+}
+
+/**
  * The second line of a suggestion: what tells two near-identical products
  * apart, in the order that matters.
  *
@@ -148,6 +205,7 @@ export function catalogSuggestions(
         key: `catalog:${p.id}`,
         source: "catalog",
         desc: name,
+        specs: catalogSpecs(p),
         brand: clean(p.publisher),
         sku,
         hsn: clean(p.hsn) || DEFAULT_HSN,
@@ -177,6 +235,7 @@ export function priceBookSuggestions(hits: readonly PriceBookHit[]): ProductSugg
     key: `price-book:${h.itemId}`,
     source: "priceBook" as const,
     desc: clean(h.productName),
+    specs: priceBookSpecs(h),
     brand: clean(h.oem),
     /* The price book carries no HSN/SAC of its own. */
     hsn: DEFAULT_HSN,
@@ -223,6 +282,10 @@ export function mergeSuggestions(
     return {
       ...p,
       cost: twin.cost,
+      /* The catalog is where somebody WROTE the features; the price book
+         only knows the shape of the licence. Keep the better of the two
+         for the same reason the cost is kept. */
+      specs: twin.specs || p.specs,
       hsn: twin.hsn !== DEFAULT_HSN ? twin.hsn : p.hsn,
       hint: p.hint,
     };
@@ -250,9 +313,19 @@ export function mergeSuggestions(
  * and are left exactly as typed.
  */
 export function lineFromSuggestion(line: LineItem, s: ProductSuggestion): LineItem {
+  /* THE SPECIFICATION BOX IS THE SALESPERSON'S THE MOMENT THEY TYPE IN
+     IT. A product's features fill it while it is empty, and replace what
+     an earlier choice on this same line put there — but text somebody
+     wrote is never overwritten by a product, because they wrote it for a
+     reason and a quotation is theirs to word. */
+  const ownText = (line.subDesc ?? "").trim() !== "" && !line.specsAuto;
+  const specs = ownText ? (line.subDesc ?? "") : s.specs;
+
   return {
     ...line,
     desc: s.desc,
+    subDesc: specs,
+    specsAuto: ownText ? line.specsAuto : specs !== "" || undefined,
     brand: s.brand || line.brand,
     sku: s.sku || line.sku,
     hsn: s.hsn || line.hsn || DEFAULT_HSN,

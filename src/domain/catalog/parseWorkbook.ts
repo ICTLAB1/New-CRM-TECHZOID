@@ -102,6 +102,14 @@ export function parseProductCatalogWorkbook(
           String(get("TermDuration", "Term") || "").trim(),
         billingPlan: String(get("BillingPlan", "Billing Plan") || "").trim(),
         segment: String(get("Segment") || "Commercial").trim(),
+        /* The sheet's own description of the product, if it carries one.
+           It prints beneath the name on a quotation, so a distributor's
+           "Includes 1 TB OneDrive storage" arrives with the price rather
+           than being typed again by hand. */
+        specs: String(
+          get("Specification", "Specifications", "Description", "Features",
+              "Product Description", "Details") || "",
+        ).trim(),
         costPrice,
         sellPrice,
         hsn: String(get("HSN", "HSN/SAC", "HSN Code", "SAC") || "997331").trim(),

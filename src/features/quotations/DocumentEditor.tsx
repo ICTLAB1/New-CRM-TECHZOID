@@ -45,8 +45,8 @@ import { readActiveCompany } from "../../data/companies";
 import { PriceBookPicker } from "../priceBook/PriceBookPicker";
 import { searchPriceBook, type PriceBookHit } from "../../data/priceBook";
 import {
-  catalogSuggestions, lineFromSuggestion, mergeSuggestions, priceBookSuggestions,
-  type ProductSuggestion,
+  catalogSpecs, catalogSuggestions, lineFromSuggestion, mergeSuggestions,
+  priceBookSpecs, priceBookSuggestions, type ProductSuggestion,
 } from "../../domain/catalog/suggest";
 import { moneyList } from "../../domain/currency/format";
 import { localISO } from "../../domain/dates";
@@ -315,7 +315,12 @@ export function DocumentEditor({
         : hit.period,
       items: [...d.items, {
         id: Math.random().toString(36).slice(2, 10),
-        desc: hit.productName, subDesc: "", brand: hit.oem || "",
+        desc: hit.productName,
+        /* The licence's shape, in the box that prints beneath the name.
+           Flagged as the product's rather than the salesperson's, so
+           choosing a different product on this line replaces it. */
+        subDesc: priceBookSpecs(hit), specsAuto: true,
+        brand: hit.oem || "",
         sku: hit.sku || "", hsn: "997331",
         qty: 1, unit: hit.unit || "License",
         /* THE MINIMUM, as the opening price. It is a floor and not a
@@ -370,7 +375,9 @@ export function DocumentEditor({
       ...d,
       items: [...d.items, {
         id: Math.random().toString(36).slice(2, 10),
-        desc: product.name, subDesc: "", brand: product.publisher || "",
+        desc: product.name,
+        subDesc: catalogSpecs(product), specsAuto: true,
+        brand: product.publisher || "",
         sku: product.skuId || "", hsn: product.hsn || "997331",
         qty: 1, unit: product.unit || "License", rate: product.sellPrice || "",
         disc: 0, gst: (settings["defaultGst"] as number) ?? 18,
