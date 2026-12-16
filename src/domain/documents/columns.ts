@@ -275,6 +275,13 @@ export interface BuildColumnsOptions {
   currency: string;
   taxType: string;
   columns: ColumnToggles;
+  /**
+   * A REQUEST FOR QUOTATION CARRIES NO PRICES. It is asking for them.
+   * The three money columns come out and two empty ones go in, so a
+   * vendor who prints the request and writes on it has somewhere to
+   * write — and so that nobody can mistake the document for an order.
+   */
+  unpriced?: boolean;
   /** Width the table must fill. Defaults to the classic content width.
    *  Pass null to skip fitting and get the measured widths untouched. */
   tableWidthMm?: number | null;
@@ -292,6 +299,7 @@ export interface BuildColumnsOptions {
  */
 export function buildItemColumns(opts: BuildColumnsOptions): ItemColumn[] {
   const ctx: BuildCtx = { currency: opts.currency || "INR", taxType: opts.taxType || "gst" };
+  if (opts.unpriced) return unpricedColumns(ctx, opts.tableWidthMm);
 
   const cols: ItemColumn[] = SPECS.filter((spec) => {
     if (spec.always) return true;
@@ -365,4 +373,51 @@ export interface DescriptionParts {
 export function splitDescription(value: string | null | undefined): DescriptionParts {
   const [title = "", ...rest] = String(value ?? "").split("\n");
   return { title, rest: rest.join("\n") };
+}
+
+/* ── the request for quotation's own columns ──────────────────────────
+   Same first seven as every other document, so a vendor reading it sees
+   the familiar table — then two ruled, empty columns instead of the
+   three money ones. They are wide because somebody may write in them by
+   hand, and because "YOUR UNIT PRICE" is a wide heading.
+
+   WIDTHS: 11 + 52 + 16 + 24 + 14 + 12 + 11 = 140, leaving 44 for the two
+   blanks at 26 and 18. The description gets the width the money columns
+   gave up, which is where a vendor needs it: a requirement is described
+   in words, not in part numbers, when the buyer does not know the part
+   number — which is why they are asking. */
+function unpricedColumns(ctx: BuildCtx, tableWidthMm?: number | null): ItemColumn[] {
+  const spec = SPECS.filter((c) => !["rate", "disc", "taxable"].includes(c.key));
+  const widths: Partial<Record<ColumnKey, number>> = {
+    num: 11, desc: 52, brand: 16, sku: 24, hsn: 14, qty: 12, unit: 11,
+  };
+  const cols: ItemColumn[] = spec.map((c) => ({
+    key: c.key,
+    head: typeof c.head === "function" ? c.head(ctx) : c.head,
+    w: widths[c.key] ?? c.w,
+    align: c.align,
+    mono: c.mono,
+    bold: c.bold,
+    fontSize: c.fontSize,
+    pad: c.pad,
+    muted: c.muted,
+    get: c.get,
+  }));
+  /* Left blank on purpose: the vendor fills these in, on the link or by
+     hand. An empty cell with a heading over it is an invitation; a zero
+     would be a price this company had made up on their behalf. */
+  cols.push({
+    key: "rate", head: "YOUR UNIT PRICE\n(" + ctx.currency + ")", w: 26, align: "center",
+    mono: false, bold: false, fontSize: BASE_FONT_PT, pad: "default", muted: false, get: () => "",
+  });
+  cols.push({
+    key: "disc", head: "LEAD TIME", w: 18, align: "center",
+    mono: false, bold: false, fontSize: BASE_FONT_PT, pad: "default", muted: false, get: () => "",
+  });
+  const target = tableWidthMm === null ? null : (tableWidthMm ?? CONTENT_WIDTH_MM);
+  if (target === null) return cols;
+  const total = cols.reduce((n, c) => n + c.w, 0);
+  const desc = cols.find((c) => c.key === "desc");
+  if (desc && total !== target) desc.w = Math.max(MIN_TEXT_COL_MM, desc.w + (target - total));
+  return cols;
 }

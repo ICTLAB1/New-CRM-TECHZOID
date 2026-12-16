@@ -52,6 +52,10 @@ export const ALLOWED_TYPES: Readonly<Record<string, string>> = {
 export type AttachableType =
   | "customer" | "order"
   | "quotation" | "proforma" | "purchase_order" | "invoice"
+  /* A request for quotation: the supplier's own formal quote arrives as
+     a PDF often enough that it needs somewhere to live beside the
+     figures typed into the comparison. */
+  | "rfq"
   | "payment_bill";
 
 export interface Attachment {

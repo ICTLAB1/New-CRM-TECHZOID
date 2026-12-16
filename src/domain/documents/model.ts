@@ -16,7 +16,15 @@ import { approvalStamp, approvalWatermark, type ApprovalFacts } from "../purchas
 import { microsoftPriceClause, microsoftPriceNotice } from "./priceNotice";
 import { PRODUCT_DETAILS_HEADING, productDetailLines } from "./productDetails";
 
-export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice";
+/**
+ * "rfq" is a REQUEST FOR QUOTATION: the buy side's first document, sent
+ * to several suppliers at once to ask what they would charge. It is laid
+ * out as a purchase order — the supplier is the party, the addresses sit
+ * at the foot — and it carries no prices and no totals, because asking
+ * for a price and stating one are opposite acts. Nobody should be able
+ * to mistake one for an order.
+ */
+export type DocType = "quotation" | "proforma" | "purchase_order" | "invoice" | "rfq";
 
 /** A label/value pair, as printed with a colon between. */
 export type Pair = readonly [label: string, value: string];
@@ -72,6 +80,8 @@ export interface DocumentModel {
    *  heading that exists to be read by a person. */
   isPurchaseOrder: boolean;
   isInvoice: boolean;
+  /** A request for quotation: priced by the vendor, not by us. */
+  isRfq: boolean;
 
   /**
    * WHETHER THIS PURCHASE ORDER HAS BEEN AUTHORISED, and by whom.
@@ -406,7 +416,13 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const isProforma = docType === "proforma";
   /* A purchase order faces the other way: the company is the buyer, the
      counterparty is a supplier, and the Bill To box is the company's own. */
-  const isPurchaseOrder = docType === "purchase_order";
+  const isRfq = docType === "rfq";
+  /* THE BUY SIDE. A request for quotation is laid out as a purchase
+     order: one party box for the supplier, the delivery and billing
+     addresses at the foot, no bank details, nobody's acceptance to
+     sign. Everything below that reads "purchase order" for LAYOUT says
+     buy-side; the places where the two genuinely differ name the RFQ. */
+  const isPurchaseOrder = docType === "purchase_order" || isRfq;
   /* A tax invoice asks for money: its second date is a payment due date,
      not a validity window, and the bank details are the point of it. */
   const isInvoice = docType === "invoice";
@@ -444,7 +460,16 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
         }
       : null;
 
-  const details: Pair[] = isPurchaseOrder
+  const details: Pair[] = isRfq
+    ? [
+        ["RFQ No.", doc.number],
+        ["Date", fmtDate(doc.date)],
+        /* NOT a validity date, and not a delivery date: it is the day
+           after which an answer is no use to anybody. */
+        ["Reply By", fmtDate(doc.validUntil)],
+        ["Buyer", doc.preparedBy || "—"],
+      ]
+    : isPurchaseOrder
     ? [
         ["PO No.", doc.number],
         ["PO Date", fmtDate(doc.date)],
@@ -515,7 +540,8 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       }
     : null;
 
-  const detailsHeading = isPurchaseOrder ? "PURCHASE ORDER DETAILS"
+  const detailsHeading = isRfq ? "REQUEST DETAILS"
+    : isPurchaseOrder ? "PURCHASE ORDER DETAILS"
     : isInvoice ? "TAX INVOICE DETAILS"
     : isProforma ? "PROFORMA INVOICE DETAILS"
     : "QUOTATION DETAILS";
@@ -849,8 +875,10 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const issued = fmtDate(doc.date);
   const buyer = (doc.billName || "").trim();
   const splitTerms = partitionClauses(allTerms);
-  const annexureTo = isPurchaseOrder ? "Purchase Order" : "Quotation";
-  const termsPage: DocumentModel["termsPage"] = (isQuotation || isPurchaseOrder) && allTerms.length
+  const annexureTo = isRfq ? "Request for Quotation"
+    : isPurchaseOrder ? "Purchase Order"
+    : "Quotation";
+  const termsPage: DocumentModel["termsPage"] = (isQuotation || isPurchaseOrder || isRfq) && allTerms.length
     ? {
         title: (L.termsHeading || "Terms & Conditions").toUpperCase(),
         issuer: c.name || "",
@@ -969,7 +997,11 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     stamp: c.stamp && c.stampW && c.stampH
       ? { src: String(c.stamp), w: Number(c.stampW), h: Number(c.stampH) }
       : COMPANY_STAMP,
-    acceptance: showAcceptance
+    /* NOTHING TO SIGN ON A REQUEST FOR QUOTATION. A supplier
+       acknowledgement box invites the reader to accept something, and
+       there is nothing here to accept: the answer to this document is a
+       price, not a signature. */
+    acceptance: isRfq ? null : showAcceptance
       ? isPurchaseOrder
         ? {
             heading: "Supplier Acknowledgement",
@@ -1030,7 +1062,12 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   };
 
   const footer = {
-    closing: isPurchaseOrder
+    /* THE ONE LINE THAT MUST NOT SAY "ORDER". A request for prices that
+       signs off "this purchase order is subject to..." is a document a
+       supplier can reasonably read as an instruction to ship. */
+    closing: isRfq
+      ? doc.footer || "This is a request for prices only. It is not an order and places no obligation on either party."
+      : isPurchaseOrder
       /* A quotation thanks the reader for the opportunity. A purchase order
          is issued TO a supplier, so that line thanked them for the chance to
          quote us — on a document telling them what to deliver. */
@@ -1051,10 +1088,14 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       stamp: approvalStamp(doc as ApprovalFacts),
     },
     isInvoice,
+    /* The renderer draws no money block and no tax summary for one of
+       these: there is nothing to total until the answers come back. */
+    isRfq,
     currency,
     taxType,
     number: doc.number,
-    title: isPurchaseOrder ? "PURCHASE ORDER"
+    title: isRfq ? "REQUEST FOR QUOTATION"
+      : isPurchaseOrder ? "PURCHASE ORDER"
       : isInvoice ? "TAX INVOICE"
       : isProforma ? "PROFORMA INVOICE"
       : finalOffer ? FINAL_TITLE
@@ -1103,7 +1144,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       subject: doc.subject || null,
     },
     items: {
-      columns: buildItemColumns({ currency, taxType, columns: dt.columns }),
+      columns: buildItemColumns({ currency, taxType, columns: dt.columns, unpriced: isRfq }),
       rowCount: t.rows.length,
     },
     money: {

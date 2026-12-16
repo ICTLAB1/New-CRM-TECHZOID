@@ -58,9 +58,10 @@ const CATALOG = [
 const items = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: String(i + 1), gst: 18, ...CATALOG[i % CATALOG.length]! }));
 
-function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" | "purchase_order" = "quotation", tmpl: Record<string, unknown> = {}) {
+function render(name: string, overrides: Record<string, unknown> = {}, docType: "quotation" | "proforma" | "purchase_order" | "rfq" = "quotation", tmpl: Record<string, unknown> = {}) {
   const doc = {
     number: docType === "proforma" ? "TZ/PI/2627/0042"
+      : docType === "rfq" ? "TZ/RFQ/2627/0001"
       : docType === "purchase_order" ? "TZ/PO/2627/0002"
       : "TZ/QT/2627/0001",
     /* A purchase order is addressed to a supplier and the party boxes read
@@ -214,6 +215,27 @@ render("ms-price-not-microsoft", {
   date: "2026-12-16",
   items: [{ id: "1", desc: "HP EliteBook 840 G11", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 112500, disc: 10, gst: 18 }],
 });
+
+/* THE REQUEST FOR QUOTATION, as a supplier receives it: the company's
+   own letterhead, the lines it needs priced, a reply-by date, and two
+   ruled columns with nothing in them. No totals, no tax summary, no
+   bank details — it states no prices, it asks for them. */
+render("rfq", {
+  date: "2026-12-16", validUntil: "2026-12-22",
+  referenceNo: "—",
+  terms: [
+    "Prices quoted must be unit prices in INR, exclusive of GST, with the GST rate stated separately.",
+    "Please state the lead time in working days from the date of our purchase order, and the warranty offered.",
+    "Quote freight and any other charges separately; a price stated as delivered is taken to include them.",
+    "Please confirm how long these prices are held. A quotation with no validity is taken as valid for seven days.",
+    "This document is a request for prices. It is not an order and places no obligation on either party.",
+  ],
+  items: [
+    { id: "1", desc: "HP EliteBook 840 G11", subDesc: "14\" WUXGA, Core Ultra 7, 16GB, 512GB SSD", brand: "HP", sku: "9G0K8PT", hsn: "84713010", qty: 10, unit: "Nos.", rate: 0, disc: 0, gst: 18 },
+    { id: "2", desc: "Microsoft 365 Business Standard", subDesc: "Annual commitment, billed annually", brand: "Microsoft", sku: "CFQ7TTC0LDPB:1P1Y:Annual", hsn: "997331", qty: 25, unit: "User", rate: 0, disc: 0, gst: 18 },
+    { id: "3", desc: "Managed installation and user migration", subDesc: "On site, Noida. Please quote per day.", brand: "", sku: "", hsn: "998313", qty: 1, unit: "Project", rate: 0, disc: 0, gst: 18 },
+  ],
+}, "rfq");
 
 /* THE FEATURE PARAGRAPHS, on the page. Each of these is the shipped
    description for the edition, which is what a line carries once the

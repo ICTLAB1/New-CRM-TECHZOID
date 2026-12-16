@@ -518,7 +518,9 @@ export function DocumentActions({
       <Button tone="quiet" onClick={() => (issue.ok ? setWhatsAppOpen(true) : refuse())}>Open in WhatsApp</Button>
       {/* "Send for invoicing" asks accounts to raise a tax invoice against a
           sale. A purchase order is a purchase — there is nothing to invoice. */}
-      {docType === "purchase_order" || docType === "invoice" ? null : (
+      {/* A purchase order is a purchase and there is nothing to invoice;
+          a request for quotation is not a sale at all. */}
+      {docType === "purchase_order" || docType === "invoice" || docType === "rfq" ? null : (
         <SendForInvoicing
           api={api}
           doc={doc}
