@@ -42,6 +42,9 @@ const NOT_BULK = [
      they had just typed in — at most a few a week, and each one wanted by
      the person waiting for their sign-in details. */
   "tenant-welcome-send.mjs",
+  /* NOT BULK: one verification code, emailed only when a WhatsApp chat asks
+     for it, to an address already on that customer's record. */
+  "bot-lookup.mjs",
 ];
 
 describe("the pause on automated email", () => {
