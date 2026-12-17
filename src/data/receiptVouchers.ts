@@ -1,0 +1,157 @@
+import { getDb, hasBackend } from "./backend";
+import { blankVoucher, type ReceiptVoucher, type SupplyKind, type VoucherState } from "../domain/receipts/voucher";
+
+/**
+ * Receipt vouchers, stored.
+ *
+ * THE SERIAL IS THE DATABASE'S TO REFUSE. There is a unique index on
+ * (company_id, number) — see supabase/081 — so two people recording an
+ * advance in the same minute cannot both take the same number. The
+ * browser suggests the next one; the database is what makes it true, and
+ * a duplicate comes back as an error rather than a second voucher.
+ *
+ * NOTHING IS DELETED FROM HERE. A voucher raised in error is cancelled,
+ * which keeps its serial spent — a gap in a consecutive series is the
+ * thing an auditor asks about.
+ */
+
+const str = (v: unknown): string => String(v ?? "");
+const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+interface Row {
+  id: string;
+  owner_id: string;
+  company_id: string | null;
+  customer_id: string | null;
+  customer_name: string;
+  number: string;
+  received_on: string;
+  amount: number;
+  currency: string;
+  state: string;
+  adjusted: number;
+  data: Record<string, unknown> | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
+  const row = r as unknown as Row;
+  const d = (row.data ?? {}) as Record<string, unknown>;
+  return {
+    id: str(row.id),
+    ownerId: str(row.owner_id),
+    companyId: row.company_id ?? null,
+    customerId: row.customer_id ?? null,
+    customerName: str(row.customer_name),
+    number: str(row.number),
+    receivedOn: str(row.received_on).slice(0, 10),
+    amount: num(row.amount),
+    currency: str(row.currency) || "INR",
+    state: (str(row.state) || "issued") as VoucherState,
+    adjusted: num(row.adjusted),
+    method: str(d.method),
+    reference: str(d.reference),
+    description: str(d.description),
+    supply: (str(d.supply) || "unknown") as SupplyKind,
+    /* null means "not determinable", which is a real answer and not the
+       same as nought. Number(null) is 0, so the absent case is ruled out
+       before the value is looked at. */
+    taxRate: d.taxRate === null || d.taxRate === undefined ? null : num(d.taxRate),
+    placeOfSupply: str(d.placeOfSupply),
+    sellerState: str(d.sellerState),
+    reverseCharge: d.reverseCharge === true,
+    amountIsInclusive: d.amountIsInclusive !== false,
+    notes: str(d.notes),
+    createdAt: Date.parse(str(row.created_at)) || Date.now(),
+    updatedAt: Date.parse(str(row.updated_at)) || Date.now(),
+  };
+}
+
+function toRow(v: ReceiptVoucher): Record<string, unknown> {
+  return {
+    id: v.id,
+    owner_id: v.ownerId,
+    company_id: v.companyId,
+    customer_id: v.customerId,
+    customer_name: v.customerName,
+    number: v.number,
+    received_on: v.receivedOn,
+    amount: v.amount,
+    currency: v.currency,
+    state: v.state,
+    adjusted: v.adjusted,
+    data: {
+      method: v.method,
+      reference: v.reference,
+      description: v.description,
+      supply: v.supply,
+      taxRate: v.taxRate,
+      placeOfSupply: v.placeOfSupply,
+      sellerState: v.sellerState,
+      reverseCharge: v.reverseCharge,
+      amountIsInclusive: v.amountIsInclusive,
+      notes: v.notes,
+    },
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** The demo workspace's own, so a preview can show the feature working. */
+let demo: ReceiptVoucher[] | null = null;
+
+export function vouchersAvailable(): boolean {
+  return hasBackend();
+}
+
+export async function listVouchers(customerId: string): Promise<ReceiptVoucher[]> {
+  if (!customerId) return [];
+  if (!hasBackend()) return (demo ?? []).filter((v) => v.customerId === customerId).map((v) => ({ ...v }));
+  const { data, error } = await getDb()
+    .from("receipt_vouchers").select("*")
+    .eq("customer_id", customerId)
+    .order("received_on", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map(toVoucher);
+}
+
+/**
+ * The serials already spent this financial year, so the next one can be
+ * suggested.
+ *
+ * SUGGESTED, NOT ALLOCATED. The number is only really taken when the row
+ * lands, and the unique index is what decides that. Reading the highest
+ * and adding one is a convenience for whoever is typing; it is not a
+ * counter and it does not pretend to be.
+ */
+export async function spentSerials(companyId: string | null, prefix: string): Promise<string[]> {
+  if (!hasBackend()) return (demo ?? []).map((v) => v.number);
+  let q = getDb().from("receipt_vouchers").select("number").ilike("number", `${prefix}%`).limit(2000);
+  if (companyId) q = q.eq("company_id", companyId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => str(r.number));
+}
+
+export async function saveVoucher(v: ReceiptVoucher): Promise<ReceiptVoucher> {
+  const next = { ...v, updatedAt: Date.now() };
+  if (!hasBackend()) {
+    demo ??= [];
+    const i = demo.findIndex((x) => x.id === next.id);
+    if (i >= 0) demo[i] = next; else demo.push(next);
+    return next;
+  }
+  const { data, error } = await getDb().from("receipt_vouchers").upsert(toRow(next)).select("*");
+  if (error) {
+    /* The one error worth translating: the unique index did its job. */
+    if (/duplicate key|unique/i.test(error.message)) {
+      throw new Error(`Receipt voucher ${next.number} already exists. Use the next number in the series.`);
+    }
+    throw new Error(error.message);
+  }
+  const row = (data as Record<string, unknown>[] | null)?.[0];
+  return row ? toVoucher(row) : next;
+}
+
+export { blankVoucher };

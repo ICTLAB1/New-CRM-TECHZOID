@@ -122,6 +122,32 @@ await step("the upload dialog closes again", async () => {
   if (!sheetGone) throw new Error("closing the upload dialog closed the account too");
 });
 
+await step("an advance can be recorded, with its receipt voucher", async () => {
+  const button = page.getByRole("button", { name: /record an advance/i }).first();
+  await button.waitFor({ timeout: 8000 });
+  await button.click();
+  await page.waitForTimeout(800);
+  await page.getByText(/What the advance is against/i).first().waitFor({ timeout: 8000 });
+  /* The serial is suggested, and it has to be one the rules allow. */
+  const serial = await page.getByLabel(/^Voucher number/).inputValue();
+  console.log(`     suggested serial: ${serial}`);
+  if (!/^[A-Za-z0-9/-]{1,16}$/.test(serial)) throw new Error(`bad serial: ${serial}`);
+  await page.getByLabel(/^Amount received/).fill("118000");
+  await page.getByLabel(/What the advance is against/).fill("Advance against Microsoft 365 E3");
+  await page.waitForTimeout(500);
+  const preview = await page.locator(".account-form .plain-list").first().textContent();
+  console.log(`     ${String(preview).replace(/\s+/g, " ").trim()}`);
+});
+
+await page.screenshot({ path: "tmp/smoke-advance.png", fullPage: false });
+
+await step("the advance dialog closes again", async () => {
+  await page.locator(".modal").last().getByRole("button", { name: /^cancel$/i }).click();
+  await page.waitForTimeout(600);
+  const sheet = await page.locator(".modal.wide .acct-name").count();
+  if (!sheet) throw new Error("closing the advance dialog closed the account too");
+});
+
 await step("the paperwork tab lists the documents, and a row opens one", async () => {
   await page.locator(".acct-tab", { hasText: "Quotes & invoices" }).first().click();
   await page.waitForTimeout(500);

@@ -106,7 +106,7 @@ export function CustomersScreen({
      them globally would fetch every one of them on every screen to serve a
      panel that opens for one customer at a time. */
   const [extra, setExtra] = useState<Customer360>({
-    contacts: [], activities: [], deals: [], bills: [], unavailable: [],
+    contacts: [], activities: [], deals: [], bills: [], advances: [], unavailable: [],
   });
   /* Bumped when something inside the sheet adds to the account — an
      uploaded invoice, most obviously. Without it the statement would show
@@ -118,7 +118,7 @@ export function CustomersScreen({
     const id = editing?.id;
     if (!id) return;
     let live = true;
-    setExtra({ contacts: [], activities: [], deals: [], bills: [], unavailable: [] });
+    setExtra({ contacts: [], activities: [], deals: [], bills: [], advances: [], unavailable: [] });
     void loadCustomer360(id).then((got) => { if (live) setExtra(got); });
     return () => { live = false; };
   }, [editing?.id, reloads]);
@@ -685,6 +685,7 @@ export function CustomersScreen({
             activities: extra.activities,
             deals: extra.deals,
             bills: extra.bills,
+            advances: extra.advances,
             sellerState: String((settings?.["company"] as { state?: string } | undefined)?.state ?? "Delhi"),
           })}
           unavailable={extra.unavailable}

@@ -46,3 +46,8 @@ psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/po_grandfather.
 # rather than as postgres, because a superuser bypasses RLS.
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../080_vendors_requisitions.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/vendors_requisition.sql"
+
+# Advances: the serial cannot be spent twice, and who may read or delete
+# a voucher. Run as the authenticated role, not as postgres.
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../081_receipt_vouchers.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/receipt_vouchers.sql"

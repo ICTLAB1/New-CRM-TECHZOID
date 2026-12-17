@@ -1,5 +1,5 @@
 import { documentsForCustomer, type DocumentRow } from "./documents";
-import { buildStatement, ledgerBills, type Statement } from "./ledger";
+import { buildStatement, ledgerBills, type LedgerAdvance, type Statement } from "./ledger";
 import type { SalesDocument } from "../documents/create";
 import type { Customer, CustomerNote } from "./customer";
 import type { Subscription } from "../subscriptions/expiry";
@@ -45,6 +45,11 @@ export interface ProfileDeal {
   value?: number | string;
   currency?: string;
   expectedClose?: string;
+}
+
+/** Money received against no invoice, with the receipt voucher's serial. */
+export interface ProfileAdvance extends LedgerAdvance {
+  number: string;
 }
 
 export interface ProfileBill {
@@ -98,6 +103,7 @@ export interface ProfileSources {
   activities?: ProfileActivity[];
   subscriptions?: Subscription[];
   bills?: ProfileBill[];
+  advances?: ProfileAdvance[];
   deals?: ProfileDeal[];
   sellerState?: string;
 }
@@ -201,7 +207,7 @@ export function buildCustomerProfile(
         status: b.status,
         payments: b.payments ?? [],
       })),
-    })),
+    }), sources.advances ?? []),
     deals: [...(sources.deals ?? [])].sort((a, b) =>
       String(a.expectedClose ?? "").localeCompare(String(b.expectedClose ?? ""))),
     lost: customer.stage === "lost"

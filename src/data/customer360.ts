@@ -1,5 +1,5 @@
 import { getDb, hasBackend } from "./backend";
-import type { ProfileActivity, ProfileBill, ProfileContact, ProfileDeal } from "../domain/customers/profile";
+import type { ProfileActivity, ProfileAdvance, ProfileBill, ProfileContact, ProfileDeal } from "../domain/customers/profile";
 
 /**
  * The parts of a customer's record that live outside the workspace.
@@ -24,12 +24,14 @@ export interface Customer360 {
   activities: ProfileActivity[];
   deals: ProfileDeal[];
   bills: ProfileBill[];
+  /** Money received against no invoice — see domain/receipts. */
+  advances: ProfileAdvance[];
   /** Which sections could not be read, so the panel can say so rather than
    *  showing an empty one that looks like "nothing here". */
   unavailable: string[];
 }
 
-const EMPTY: Customer360 = { contacts: [], activities: [], deals: [], bills: [], unavailable: [] };
+const EMPTY: Customer360 = { contacts: [], activities: [], deals: [], bills: [], advances: [], unavailable: [] };
 
 async function safely<T>(label: string, run: () => Promise<T>, fallback: T, failed: string[]): Promise<T> {
   try {
@@ -45,7 +47,7 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
   const db = getDb();
   const unavailable: string[] = [];
 
-  const [contacts, activities, deals, bills] = await Promise.all([
+  const [contacts, activities, deals, bills, advances] = await Promise.all([
     safely("contacts", async () => {
       const { data } = await db.from("contacts").select("id, name, email, phone, is_primary, data")
         .eq("customer_id", customerId);
@@ -123,7 +125,27 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
         };
       });
     }, [] as ProfileBill[], unavailable),
+
+    safely("advances", async () => {
+      const { data } = await db.from("receipt_vouchers")
+        .select("id, number, received_on, amount, currency, state, adjusted, data")
+        .eq("customer_id", customerId);
+      return rows(data).map((r): ProfileAdvance => {
+        const blob = (r.data ?? {}) as { method?: unknown; reference?: unknown };
+        return {
+          id: str(r.id),
+          number: str(r.number),
+          receivedOn: str(r.received_on).slice(0, 10),
+          amount: num(r.amount),
+          currency: str(r.currency) || "INR",
+          state: str(r.state) || "issued",
+          adjusted: num(r.adjusted),
+          method: str(blob.method),
+          reference: str(blob.reference),
+        };
+      });
+    }, [] as ProfileAdvance[], unavailable),
   ]);
 
-  return { contacts, activities, deals, bills, unavailable };
+  return { contacts, activities, deals, bills, advances, unavailable };
 }

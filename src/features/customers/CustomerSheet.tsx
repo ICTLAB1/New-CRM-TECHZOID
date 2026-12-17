@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp } from "lucide-react";
+import { FileUp, IndianRupee } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
@@ -13,6 +13,7 @@ import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import { AccountHeader } from "./AccountHeader";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
+import { RecordAdvanceDialog } from "./RecordAdvanceDialog";
 import { sendInvoiceToCustomer } from "../../data/invoiceSend";
 import { autoSendDecision, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
 import { useToast } from "../../components/Toast";
@@ -182,6 +183,7 @@ export function CustomerSheet({
   });
 
   const [uploading, setUploading] = useState(false);
+  const [takingAdvance, setTakingAdvance] = useState(false);
   const [sendingInvoice, setSendingInvoice] =
     useState<{ bill: PaymentBill; file: File; reason?: string } | null>(null);
 
@@ -675,9 +677,17 @@ export function CustomerSheet({
             contact={profile.contacts[0]}
             summary={accountSummary(profile)}
             actions={currentUser && customer.id ? (
-              <Button tone="quiet" onClick={() => setUploading(true)}>
-                <FileUp size={15} /> Upload an invoice
-              </Button>
+              <>
+                <Button tone="quiet" onClick={() => setUploading(true)}>
+                  <FileUp size={15} /> Upload an invoice
+                </Button>
+                {/* Money in before anything is billed. A registered person
+                    who takes an advance has to issue a receipt voucher,
+                    and there was nowhere in the CRM to record one. */}
+                <Button tone="quiet" onClick={() => setTakingAdvance(true)}>
+                  <IndianRupee size={15} /> Record an advance
+                </Button>
+              </>
             ) : null}
           />
         ) : null}
@@ -846,6 +856,19 @@ export function CustomerSheet({
                cannot happen or did not work. */
             void autoSend(bill, file);
           }}
+        />
+      ) : null}
+
+      {takingAdvance && currentUser ? (
+        <RecordAdvanceDialog
+          open
+          customer={f}
+          currentUser={currentUser}
+          settings={settings}
+          companyId={companyId ?? null}
+          api={api}
+          onClose={() => setTakingAdvance(false)}
+          onIssued={() => onBillAdded?.()}
         />
       ) : null}
 
