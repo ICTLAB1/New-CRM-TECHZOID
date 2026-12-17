@@ -1,4 +1,4 @@
-import { REVIEW_URL } from "../feedback/template";
+import { REVIEW_URL } from "../integrations/reviewInvite";
 
 /**
  * The invoice that sends itself.

@@ -56,7 +56,10 @@ export function Customer360Panel({ profile, unavailable = [] }: {
               <li key={c.id}>
                 <strong>{c.name}</strong>
                 {c.role ? <span className="muted"> — {c.role}</span> : null}
-                {c.isPrimary ? <span className="chip accent"> primary</span> : null}
+                {/* A SPACE INSIDE A CHIP IS NOT A GAP BETWEEN ELEMENTS:
+                    the leading space was being swallowed and the chip read
+                    "IT Headprimary". Seen in a screenshot. */}
+                {c.isPrimary ? <> <span className="chip accent">primary</span></> : null}
                 {c.email || c.phone
                   ? <div className="muted">{[c.email, c.phone].filter(Boolean).join(" · ")}</div>
                   : null}

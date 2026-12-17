@@ -531,6 +531,29 @@ button.tile:active { transform: none; }
    own background: the page shows through in a band. `min-height` below
    already fills the screen when a sheet is short, without capping a long
    one. */
+/* ── a record read as much as edited ──────────────────────────────────
+   REPORTED of the customer panel: "this is very small... it must be in
+   center of the page, with customer complete accounts and transactions
+   made." A 660px rail can show the edit form or the account history and
+   never both, so the history was always below the fold under a form
+   nobody was editing.
+
+   Wide enough for two columns at 1180px, and it gives the width back on
+   a laptop rather than overflowing: min() keeps it inside the viewport
+   whatever the screen. */
+.modal.wide { max-width: min(1180px, calc(100vw - 48px)); }
+.account-grid { display: grid; gap: var(--gap-wide); align-items: start; }
+@media (min-width: 1000px) {
+  /* The account first, the fields beside it. 380px holds a label and a
+     field without the inputs becoming letterboxes. */
+  .account-grid { grid-template-columns: minmax(0, 1fr) 380px; }
+  .account-main { order: 1; }
+  .account-form { order: 2; }
+}
+/* Narrower than that it is one column, and the FIELDS come first: on a
+   phone the panel is usually open because somebody is editing. */
+.account-main, .account-form { min-width: 0; }
+
 .scrim-side { padding: 0; align-items: stretch; justify-content: flex-end; }
 /* Exactly the screen, never more: the body scrolls within it (see .modal).
    `stretch` is safe again now that the panel caps its own height — it was

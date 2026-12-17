@@ -136,7 +136,14 @@ export function CustomerSheet({
   return (
     <Modal
       open={open}
-      side
+      /* CENTRED AND WIDE, not a rail down the right. REPORTED: "this is
+         very small customer account panel... it must be in center of the
+         page, with customer complete accounts and transactions made."
+         A 660px rail could show the edit form or the account history,
+         never both, so the history — which is what somebody opens a
+         customer to look at — was below the fold under a form they were
+         not editing. */
+      wide
       title={customerLabel(f)}
       description={customer.company ? "Editing an existing account." : "New account."}
       unsavedChanges={unsaved}
@@ -153,7 +160,11 @@ export function CustomerSheet({
       }
     >
       {save.dialog}
-      <div className="stack-wide">
+      <div className="account-grid">
+        {/* THE FORM IS THE SECOND COLUMN, and on a wide screen it is drawn
+            on the right: the account is what the customer rang about, and
+            the fields are what somebody occasionally corrects. */}
+        <div className="account-form stack-wide">
         <div className="stack">
           {/* Allocated by the database when the record is first saved, and
               never edited: it prints on every document raised for this
@@ -478,6 +489,9 @@ export function CustomerSheet({
           </div>
         ) : null}
 
+        </div>
+
+        <div className="account-main stack-wide">
         {/* What this company has been sent, and what came of it. Above the
             notes because it is the thing most often being looked for. */}
         {profile ? <Customer360Panel profile={profile} unavailable={unavailable} /> : null}
@@ -559,6 +573,7 @@ export function CustomerSheet({
             <span className="field-hint">{f.lostReason}{f.lostCompetitor ? ` — ${f.lostCompetitor}` : ""}</span>
           </div>
         ) : null}
+        </div>
       </div>
     </Modal>
   );

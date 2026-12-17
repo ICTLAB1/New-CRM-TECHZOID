@@ -35,6 +35,9 @@ export interface ModalProps {
    *  much is left, and a customer form is thirty fields. Still becomes a
    *  bottom sheet on a phone. */
   side?: boolean;
+  /** Centred, and wide enough for two columns — a record somebody READS
+   *  as well as edits. See .modal.wide. */
+  wide?: boolean;
   /**
    * There are edits in here that closing would throw away.
    *
@@ -49,7 +52,7 @@ export interface ModalProps {
   children: ReactNode;
 }
 
-export function Modal({ open, title, description, onClose, footer, side, unsavedChanges, onSubmit, canSubmit = true, children }: ModalProps) {
+export function Modal({ open, title, description, onClose, footer, side, wide, unsavedChanges, onSubmit, canSubmit = true, children }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   /* Held in the tree through its own exit, so closing fades rather than
@@ -149,7 +152,7 @@ export function Modal({ open, title, description, onClose, footer, side, unsaved
       className={"scrim" + (side ? " scrim-side" : "") + leaving}
       onMouseDown={(e) => { if (e.target === e.currentTarget) attemptClose(); }}
     >
-      <div className={"modal" + (side ? " side" : "") + leaving} role="dialog" aria-modal="true" tabIndex={-1} ref={panel}>
+      <div className={"modal" + (side ? " side" : "") + (wide ? " wide" : "") + leaving} role="dialog" aria-modal="true" tabIndex={-1} ref={panel}>
         <header className="modal-head">
           <div>
             <div className="card-title">{title}</div>
