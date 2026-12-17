@@ -1,7 +1,19 @@
 import { EMAIL_RE } from "./validate.mjs";
 
 /**
- * Who else is copied on a customer's renewal reminder.
+ * Who else is copied on anything this customer is sent.
+ *
+ * ── IT IS NOT ONLY RENEWALS ──────────────────────────────────────────
+ *
+ * It began as the renewal reminder's Cc, and the field on the form said
+ * so. REPORTED: "this must be sent always cc to and for renewals too."
+ * The people on it — a purchase manager, whoever approves the spend —
+ * want the invoice and the payment reminder every bit as much as the
+ * renewal notice, and a list that is honoured by one email in four is a
+ * list nobody can rely on. So this is now the customer's standing Cc, and
+ * every customer-facing send reads it: renewals, invoices, payment
+ * reminders and acknowledgements alike. The file keeps its name because
+ * renaming it would move a tested module for no behaviour.
  *
  * ── WHY THIS IS PER CUSTOMER ─────────────────────────────────────────
  *
@@ -84,4 +96,54 @@ export function ccEmailsFor(customer, to = "") {
     if (out.length >= MAX_CC) break;
   }
   return out;
+}
+
+/**
+ * The same list, for a job that holds a customer ID rather than the row.
+ *
+ * THE PAYMENT TRACKER WORKS FROM BILLS, not customers: a reminder knows
+ * `customer_id` and nothing else about them. Rather than teach every
+ * sender to fetch and unwrap a customer row, they ask here.
+ *
+ * NEVER THROWS, AND NEVER BLOCKS A SEND. A customer row that cannot be
+ * read is a shorter Cc list, not a reminder that does not go out: the
+ * person who is actually owed the money is in the To line, and losing
+ * their colleague off the copy is not a reason to lose the letter.
+ *
+ * @param admin      a service-role client
+ * @param customerId the customer, or null for a bill not matched to one
+ * @param to         the address it is going to, so nobody is both To and Cc
+ * @param extra      addresses from the record itself, merged and deduped
+ */
+export async function customerCcFor(admin, customerId, to = "", extra = []) {
+  const merge = (addresses) => {
+    const seen = new Set();
+    const skip = String(to ?? "").trim().toLowerCase();
+    if (skip) seen.add(skip);
+    const out = [];
+    for (const address of addresses) {
+      const key = String(address ?? "").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(String(address).trim());
+      if (out.length >= MAX_CC) break;
+    }
+    return out;
+  };
+
+  /* The record's own Cc comes first: somebody typed it against this
+     particular bill, and if the cap bites it is the list that should
+     survive. */
+  const own = ccEmailsFor({ data: { ccEmails: Array.isArray(extra) ? extra.join(",") : extra } }, to);
+
+  if (!customerId) return merge(own);
+
+  try {
+    const { data } = await admin
+      .from("customers").select("data").eq("id", customerId).maybeSingle();
+    return merge([...own, ...ccEmailsFor(data ?? null, to)]);
+  } catch (err) {
+    console.error("standing cc: could not read customer", customerId, "—", err?.message ?? err);
+    return merge(own);
+  }
 }

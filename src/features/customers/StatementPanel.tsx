@@ -16,7 +16,7 @@ import type { Statement } from "../../domain/customers/ledger";
  * not to print a column of blanks but to say why it is missing.
  */
 export function StatementPanel({ statement }: { statement: Statement }) {
-  const { rows, currency, invoiced, received, outstanding, writtenOff } = statement;
+  const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
 
   if (rows.length === 0) {
     return (
@@ -51,6 +51,13 @@ export function StatementPanel({ statement }: { statement: Statement }) {
           <strong className={outstanding > 0 ? "bad" : "good"}>
             {outstanding > 0 ? `${moneyList(outstanding, currency)} outstanding` : "nothing outstanding"}
           </strong>
+          {/* SAID SEPARATELY FROM THE BALANCE, never folded into it. Money
+              held against no invoice does not settle one, and an invoice
+              that looks paid because a deposit is sitting on the account
+              is an invoice nobody chases. */}
+          {advanceHeld > 0 ? (
+            <> · <strong className="accent">{moneyList(advanceHeld, currency)} held in advance</strong></>
+          ) : null}
         </p>
       )}
 

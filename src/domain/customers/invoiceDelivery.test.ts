@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   autoSendDecision, ccList, cleanPhone, deliveryReport, invoiceWhatsApp, MAX_CC, planInvoiceDelivery,
+  standingCc,
   type InvoiceDeliveryFacts,
 } from "./invoiceDelivery";
 
@@ -241,5 +242,50 @@ describe("whether an uploaded invoice goes out on its own", () => {
       on: true, canSend: true,
       plan: plan({ channels: ["email"], blocked: ["This customer has no mobile number, so nothing went by WhatsApp."] }),
     }).action).toBe("send");
+  });
+});
+
+describe("the standing Cc on anything sent to a customer", () => {
+  it("merges our own copy address with the customer's own people", () => {
+    expect(standingCc({
+      ours: "sales@techzoid.example",
+      customer: "purchase@acme.example, finance@acme.example",
+      to: "rajesh@acme.example",
+    })).toEqual(["purchase@acme.example", "finance@acme.example", "sales@techzoid.example"]);
+  });
+
+  it("puts what somebody typed for this send ahead of the stored lists", () => {
+    /* If the cap bites, the deliberate choice is the one to survive. */
+    expect(standingCc({
+      typed: "ceo@acme.example",
+      ours: "sales@techzoid.example",
+      customer: "purchase@acme.example",
+    })[0]).toBe("ceo@acme.example");
+  });
+
+  it("still copies our own address when the customer has nobody", () => {
+    expect(standingCc({ ours: "sales@techzoid.example" })).toEqual(["sales@techzoid.example"]);
+  });
+
+  it("copies the customer's people when we have no address of our own", () => {
+    expect(standingCc({ customer: "purchase@acme.example" })).toEqual(["purchase@acme.example"]);
+  });
+
+  it("never copies the addressee, wherever their address came from", () => {
+    expect(standingCc({
+      customer: "rajesh@acme.example, purchase@acme.example",
+      to: "RAJESH@acme.example",
+    })).toEqual(["purchase@acme.example"]);
+  });
+
+  it("lists nobody twice when the same person is on both lists", () => {
+    expect(standingCc({
+      ours: "purchase@acme.example",
+      customer: "purchase@acme.example",
+    })).toEqual(["purchase@acme.example"]);
+  });
+
+  it("is empty when nothing is configured anywhere", () => {
+    expect(standingCc({})).toEqual([]);
   });
 });

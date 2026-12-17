@@ -88,7 +88,7 @@ process.stdout.write(`<!doctype html>
   <div class="card">
     <h2>Email &mdash; the invoice PDF is attached</h2>
     <div class="hdr">
-      <div><b>From</b><span>${escape(composed.sender.name)} &lt;${escape(composed.sender.email)}&gt;</span></div>
+      <div><b>From</b><span>${escape(composed.sender.name ?? "")} &lt;${escape(composed.sender.email ?? "")}&gt;</span></div>
       <div><b>To</b><span>${escape(composed.to)}</span></div>
       <div><b>Cc</b><span>${copies.length ? escape(copies.join(", ")) : "&mdash;"}</span></div>
       <div><b>Subject</b><span><strong>${escape(composed.subject)}</strong></span></div>

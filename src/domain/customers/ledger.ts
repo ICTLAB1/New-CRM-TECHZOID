@@ -24,6 +24,15 @@
  * knows it; hiding it makes the statement disagree with the copy they hold.
  * It is marked written off and it stops counting towards the balance, which
  * is exactly what writing it off means.
+ *
+ * AN ADVANCE IS A CREDIT WITH NO INVOICE BEHIND IT. Money can arrive
+ * before anything has been billed — a deposit against an order, half up
+ * front on a project — and until now the CRM had nowhere to put it: a
+ * payment could only be recorded against an invoice. On the statement it
+ * is an ordinary credit, dated when the money arrived, and it takes the
+ * balance below zero when they are in front of us. A balance in the
+ * customer's favour is a real state of affairs and the statement says so
+ * rather than clamping it at nil.
  */
 
 export interface LedgerBill {
@@ -103,7 +112,28 @@ export function ledgerBills(opts: {
   return [...bills, ...raised];
 }
 
-export type LedgerKind = "invoice" | "payment";
+/**
+ * Money received against no invoice: an advance, a deposit, a payment on
+ * account. It carries its own receipt number, which is the number the
+ * customer will quote back.
+ */
+export interface LedgerAdvance {
+  id: string;
+  /** The receipt voucher's serial. */
+  number: string;
+  /** The day the money arrived. */
+  receivedOn: string;
+  amount: number;
+  currency?: string;
+  method?: string;
+  reference?: string;
+  /** issued | adjusted | refunded | cancelled */
+  state?: string;
+  /** How much of it has since been set against invoices. */
+  adjusted?: number;
+}
+
+export type LedgerKind = "invoice" | "payment" | "advance";
 
 export interface LedgerRow {
   id: string;
@@ -132,6 +162,15 @@ export interface Statement {
   writtenOff: number;
   /** "INR", or "" when the bills name more than one and nothing may be added. */
   currency: string;
+  /**
+   * Money received that no invoice has yet been set against.
+   *
+   * KEPT APART FROM `received`, which is what came in against invoices.
+   * They answer different questions: "have they paid their bills" and "are
+   * we holding money of theirs". Adding the two would let an advance make
+   * a set of unpaid invoices look settled.
+   */
+  advanceHeld: number;
 }
 
 const money = (v: unknown): number => {
@@ -155,8 +194,37 @@ export function paymentLabel(p: { method?: string; reference?: string }): string
   return parts.length ? `Payment — ${parts.join(" ")}` : "Payment";
 }
 
-export function buildStatement(bills: readonly LedgerBill[]): Statement {
-  const currencies = new Set(bills.map((b) => String(b.currency || "INR")));
+/**
+ * An advance's one-line description.
+ *
+ * It names the receipt, because that is the number the customer will quote
+ * back when they ring about it, and then how the money came — the same
+ * rule a payment follows.
+ */
+export function advanceLabel(a: { number?: string; method?: string; reference?: string }): string {
+  const how = [String(a.method ?? "").trim(), String(a.reference ?? "").trim()].filter(Boolean).join(" ");
+  const head = String(a.number ?? "").trim()
+    ? `Advance received — receipt ${String(a.number).trim()}`
+    : "Advance received";
+  return how ? `${head} · ${how}` : head;
+}
+
+export function buildStatement(
+  bills: readonly LedgerBill[],
+  advances: readonly LedgerAdvance[] = [],
+): Statement {
+  const live = advances.filter((a) => {
+    const state = String(a.state ?? "issued").toLowerCase();
+    /* A cancelled receipt is not money, and a refunded one went back. Both
+       stay out of the running balance; a refund that is itself a
+       transaction gets its own row when that is built. */
+    return state !== "cancelled" && state !== "refunded";
+  });
+
+  const currencies = new Set([
+    ...bills.map((b) => String(b.currency || "INR")),
+    ...live.map((a) => String(a.currency || "INR")),
+  ]);
   const single = currencies.size <= 1;
   const currency = single ? ([...currencies][0] ?? "") : "";
 
@@ -164,6 +232,7 @@ export function buildStatement(bills: readonly LedgerBill[]): Statement {
   let invoiced = 0;
   let received = 0;
   let writtenOffTotal = 0;
+  let advanceHeld = 0;
 
   for (const bill of bills) {
     const cur = String(bill.currency || "INR");
@@ -212,6 +281,30 @@ export function buildStatement(bills: readonly LedgerBill[]): Statement {
     if (writtenOff) writtenOffTotal = round(writtenOffTotal + Math.max(0, amount - paidOnThisBill));
   }
 
+  for (const advance of live) {
+    const amount = money(advance.amount);
+    /* HELD IS WHAT IS LEFT OF IT. An advance partly set against an invoice
+       is no longer money we are sitting on, and counting the whole receipt
+       would show a credit the customer has already had the benefit of. */
+    advanceHeld = round(advanceHeld + Math.max(0, amount - money(advance.adjusted)));
+
+    rows.push({
+      id: `advance:${advance.id}`,
+      kind: "advance",
+      on: day(advance.receivedOn),
+      label: advanceLabel(advance),
+      /* A RECEIPT NUMBER IS NOT AN INVOICE NUMBER, and this field is
+         matched against invoices elsewhere — see paidAgainst. Putting the
+         receipt's serial here would attach an advance to an invoice that
+         happened to share it. */
+      invoiceNo: "",
+      change: -amount,
+      currency: String(advance.currency || "INR"),
+      balance: null,
+      writtenOff: false,
+    });
+  }
+
   /* Oldest first: a statement is read downwards, and a running balance only
      means anything in the order the money actually moved. Within one day the
      invoice comes before the payment against it. */
@@ -235,8 +328,15 @@ export function buildStatement(bills: readonly LedgerBill[]): Statement {
     rows,
     invoiced,
     received,
+    /* ADVANCES DO NOT REDUCE WHAT IS OUTSTANDING. They are not payment of
+       any particular invoice until somebody sets them against one, and an
+       unpaid invoice that looks settled because a deposit is sitting on
+       the account is an invoice nobody chases. The running balance down
+       the page does take them in — that is the account as a whole — but
+       "outstanding" stays the question the Payment Tracker answers. */
     outstanding: round(invoiced - received - writtenOffTotal),
     writtenOff: writtenOffTotal,
+    advanceHeld,
     currency,
   };
 }

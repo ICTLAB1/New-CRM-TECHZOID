@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildStatement, ledgerBills, paymentLabel, type LedgerBill } from "./ledger";
+import {
+  buildStatement, ledgerBills, paymentLabel,
+  type LedgerAdvance, type LedgerBill,
+} from "./ledger";
 
 const bill = (over: Partial<LedgerBill> = {}): LedgerBill => ({
   id: "b1",
@@ -218,5 +221,100 @@ describe("the invoices a statement is built from", () => {
       bills: [{ id: "b1", invoiceNo: "TALLY/0091", invoiceDate: "2026-07-01", amount: 50000, payments: [] }],
     });
     expect(list.map((b) => b.invoiceNo).sort()).toEqual(["TALLY/0091", "TZ/INV/2026-27/0030"]);
+  });
+});
+
+describe("an advance, received before anything was billed", () => {
+  const advance = (over: Partial<LedgerAdvance> = {}): LedgerAdvance => ({
+    id: "a1",
+    number: "TZ/RV/2627/0001",
+    receivedOn: "2026-01-05",
+    amount: 50000,
+    currency: "INR",
+    method: "NEFT",
+    reference: "N7781",
+    state: "issued",
+    adjusted: 0,
+    ...over,
+  });
+
+  it("is a credit on the statement, with its receipt number on it", () => {
+    const s = buildStatement([], [advance()]);
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0]).toMatchObject({ kind: "advance", change: -50000, on: "2026-01-05" });
+    expect(s.rows[0]!.label).toBe("Advance received — receipt TZ/RV/2627/0001 · NEFT N7781");
+  });
+
+  it("takes the balance below nil when we are holding their money", () => {
+    /* A credit balance is a real state of affairs, not an error to clamp. */
+    const s = buildStatement([], [advance()]);
+    expect(s.rows[0]!.balance).toBe(-50000);
+    expect(s.advanceHeld).toBe(50000);
+  });
+
+  it("sits in date order among the invoices", () => {
+    const s = buildStatement(
+      [bill({ id: "b1", invoiceNo: "INV-1", invoiceDate: "2026-03-01", amount: 80000 })],
+      [advance()],
+    );
+    expect(s.rows.map((r) => [r.on, r.kind, r.balance])).toEqual([
+      ["2026-01-05", "advance", -50000],
+      ["2026-03-01", "invoice", 30000],
+    ]);
+  });
+
+  it("does not make an unpaid invoice look settled", () => {
+    /* Outstanding is what the Payment Tracker chases. An advance is not
+       payment of any particular invoice until somebody sets it against
+       one, and an invoice that looks paid because a deposit is sitting on
+       the account is an invoice nobody chases. */
+    const s = buildStatement(
+      [bill({ id: "b1", invoiceNo: "INV-1", invoiceDate: "2026-03-01", amount: 80000 })],
+      [advance()],
+    );
+    expect(s.outstanding).toBe(80000);
+    expect(s.advanceHeld).toBe(50000);
+    /* And the two are never added: received is money against invoices. */
+    expect(s.received).toBe(0);
+  });
+
+  it("holds only what is left of one already part-adjusted", () => {
+    const s = buildStatement([], [advance({ adjusted: 20000 })]);
+    expect(s.advanceHeld).toBe(30000);
+    /* The receipt itself is still the full credit on the statement: the
+       set-off shows as its own entry against the invoice it went to. */
+    expect(s.rows[0]!.change).toBe(-50000);
+  });
+
+  it("leaves a cancelled receipt out of the account entirely", () => {
+    const s = buildStatement([], [advance({ state: "cancelled" })]);
+    expect(s.rows).toEqual([]);
+    expect(s.advanceHeld).toBe(0);
+  });
+
+  it("leaves a refunded advance out: the money went back", () => {
+    const s = buildStatement([], [advance({ state: "refunded" })]);
+    expect(s.rows).toEqual([]);
+    expect(s.advanceHeld).toBe(0);
+  });
+
+  it("names the receipt even when we know nothing about how it came", () => {
+    expect(buildStatement([], [advance({ method: "", reference: "" })]).rows[0]!.label)
+      .toBe("Advance received — receipt TZ/RV/2627/0001");
+  });
+
+  it("never lets a receipt number be read as an invoice number", () => {
+    /* paidAgainst matches invoice rows by number; a receipt serial in
+       that field would attach an advance to an invoice sharing it. */
+    expect(buildStatement([], [advance()]).rows[0]!.invoiceNo).toBe("");
+  });
+
+  it("withholds the balance when an advance is in another currency", () => {
+    const s = buildStatement(
+      [bill({ id: "b1", currency: "INR" })],
+      [advance({ currency: "USD" })],
+    );
+    expect(s.currency).toBe("");
+    expect(s.rows.every((r) => r.balance === null)).toBe(true);
   });
 });

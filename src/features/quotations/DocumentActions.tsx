@@ -20,6 +20,7 @@ import type { DocType, DocumentModel } from "../../domain/documents/model";
 import type { ComputedRow, DocumentTotals } from "../../domain/tax/types";
 import type { SalesDocument } from "../../domain/documents/create";
 import type { Customer } from "../../domain/customers/customer";
+import { standingCc } from "../../domain/customers/invoiceDelivery";
 import { IntegrationError, type IntegrationsApi } from "../../integrations/api";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
 import {
@@ -220,8 +221,11 @@ export function DocumentActions({
   /* Everyone who sends a quotation copies the same address, so it is filled
      in rather than remembered — but left editable, because "always" is not
      the same as "without exception". Configurable so this does not need a
-     code change the day it moves. */
-  const autoCc = String(settings["quoteCcEmail"] ?? "");
+     code change the day it moves.
+     THE CUSTOMER'S OWN PEOPLE GO IN TOO. REPORTED: "this must be sent
+     always cc to and for renewals too." Their purchase manager wants the
+     quotation and the invoice as much as the renewal notice, and a list
+     honoured by one email in four is a list nobody can rely on. */
 
   /* ONE COMPANY BLOCK, shared with every other screen that sends mail —
      see domain/integrations/emailIdentity.ts. The address and the
@@ -252,6 +256,16 @@ export function DocumentActions({
      fields are the vendor's rather than the bill-to party's. */
   const isPo = docType === "purchase_order";
   const toAddress = isPo ? doc.vendorEmail : doc.billEmail;
+
+  /* A PURCHASE ORDER GOES TO A VENDOR, and the customer's people have no
+     business on it: copying a customer's purchase manager on what we pay
+     our distributor shows them our buying side. Their list applies only
+     to what is sent to them. */
+  const autoCc = standingCc({
+    ours: String(settings["quoteCcEmail"] ?? ""),
+    customer: isPo ? "" : customer?.ccEmails,
+    to: toAddress || "",
+  }).join(", ");
   const toPhone = isPo ? doc.vendorPhone : doc.billPhone;
   const counterparty = isPo ? doc.vendorName : doc.billName;
 

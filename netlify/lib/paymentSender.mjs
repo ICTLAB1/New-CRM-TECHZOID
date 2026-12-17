@@ -4,6 +4,7 @@ import { sendMessage } from "./whatsappSender.mjs";
 import { TEMPLATES } from "./whatsappTemplates.mjs";
 import { renderReminderEmail, renderThanksEmail, whatsappFor } from "./paymentMessages.mjs";
 import { companyBrand } from "./letterhead.mjs";
+import { customerCcFor } from "./renewalCc.mjs";
 
 /**
  * Send one reminder for one bill on one channel — exactly once.
@@ -88,7 +89,15 @@ export async function sendReminder({ admin, row, step, tone, channel, today, set
     }
   } else {
     const mail = renderReminderEmail(row, tone, today, settings, await companyBrand(admin, row.company_id));
-    const cc = [...splitList(settings.ccEmails), ...splitList(row.cc)];
+    /* THREE LISTS, AND THEY ARE NOT THE SAME LIST. `settings.ccEmails` is
+       ours — it exists so somebody here sees the chasing. `row.cc` is what
+       was typed against this one bill. The customer's own standing Cc is
+       their people, and REPORTED: "this must be sent always cc to." All
+       three, deduped, with whoever is in the To line dropped. */
+    const cc = [
+      ...splitList(settings.ccEmails),
+      ...await customerCcFor(admin, row.customer_id ?? null, sendTo, splitList(row.cc)),
+    ];
     result = await sendMail({
       admin,
       /* A shared mailbox wins when one is configured, and then the owner is
@@ -183,10 +192,13 @@ export async function sendThanks({ admin, receipt, settings, today }) {
   if (!claimed || claimed.length === 0) return { state: "already" };
 
   const mail = renderThanksEmail(receipt, settings, await companyBrand(admin, receipt.company_id));
-  /* The customer's own further contacts, and not the company's ccEmails
-     list: that exists so somebody sees the chasing, and copying it on
-     every acknowledgement turns an accounts inbox into a feed. */
-  const cc = [...new Set(splitList(receipt.cc).map((c) => c.toLowerCase()))];
+  /* The customer's own people — the ones on this payment and the standing
+     list on their record — and deliberately NOT the company's own
+     ccEmails: that exists so somebody here sees the chasing, and copying
+     it on every acknowledgement turns an accounts inbox into a feed. */
+  const cc = await customerCcFor(
+    admin, receipt.customer_id ?? null, sendTo, splitList(receipt.cc),
+  );
   const result = await sendMail({
     admin,
     accountId: String(settings.sendFromAccountId ?? "").trim() || null,

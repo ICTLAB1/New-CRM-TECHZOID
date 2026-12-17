@@ -118,6 +118,41 @@ export function ccList(raw: string | null | undefined, to = ""): string[] {
   return out;
 }
 
+/**
+ * Everyone copied on something sent to a customer.
+ *
+ * TWO LISTS THAT ARE NOT THE SAME LIST, merged here so every screen
+ * merges them the same way:
+ *
+ *   OURS — one configured address that copies somebody here on what goes
+ *   out. It is the same for every customer.
+ *
+ *   THEIRS — the standing list on the customer's own record: a purchase
+ *   manager, whoever approves the spend. REPORTED: "this must be sent
+ *   always cc to and for renewals too." It began as the renewal
+ *   reminder's Cc and was honoured by nothing else, which made it a list
+ *   nobody could rely on.
+ *
+ * Plus whatever somebody typed for this one send, which goes first: if
+ * the cap bites, the deliberate choice is the one that should survive.
+ */
+export function standingCc(opts: {
+  /** Typed for this send. Kept ahead of the stored lists. */
+  typed?: string | null;
+  /** The customer's own standing list, as the record holds it. */
+  customer?: string | null;
+  /** Our own configured copy address. */
+  ours?: string | null;
+  /** The addressee, who is never also copied. */
+  to?: string;
+}): string[] {
+  const all = [opts.typed, opts.customer, opts.ours]
+    .map((part) => String(part ?? "").trim())
+    .filter(Boolean)
+    .join(", ");
+  return ccList(all, opts.to ?? "");
+}
+
 export interface DeliveryPlan {
   /** Channels that can be tried, in the order they are sent. */
   channels: ("email" | "whatsapp")[];

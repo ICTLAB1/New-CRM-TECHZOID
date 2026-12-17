@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ccEmailsFor, MAX_CC } from "./renewalCc.mjs";
+import { ccEmailsFor, customerCcFor, MAX_CC } from "./renewalCc.mjs";
 
 /**
  * This decides who receives a customer-facing email, so the cases that
@@ -105,5 +105,64 @@ describe("who is deliberately NOT copied", () => {
       expect(() => ccEmailsFor(customer(raw)), JSON.stringify(raw)).not.toThrow();
       expect(ccEmailsFor(customer(raw))).toEqual([]);
     }
+  });
+});
+
+describe("the standing Cc, fetched for a job that holds only an id", () => {
+  const client = (row, { throws = false } = {}) => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            if (throws) throw new Error("connection reset");
+            return { data: row };
+          },
+        }),
+      }),
+    }),
+  });
+
+  it("copies the customer's own standing list", async () => {
+    const admin = client({ data: { ccEmails: "purchase@acme.example, finance@acme.example" } });
+    expect(await customerCcFor(admin, "c1", "rajesh@acme.example"))
+      .toEqual(["purchase@acme.example", "finance@acme.example"]);
+  });
+
+  it("merges the record's own Cc with the customer's, and puts it first", async () => {
+    const admin = client({ data: { ccEmails: "purchase@acme.example" } });
+    expect(await customerCcFor(admin, "c1", "", ["onthisbill@acme.example"]))
+      .toEqual(["onthisbill@acme.example", "purchase@acme.example"]);
+  });
+
+  it("never copies the person it is addressed to", async () => {
+    const admin = client({ data: { ccEmails: "rajesh@acme.example, purchase@acme.example" } });
+    expect(await customerCcFor(admin, "c1", "RAJESH@acme.example"))
+      .toEqual(["purchase@acme.example"]);
+  });
+
+  it("lists nobody twice when both lists name them", async () => {
+    const admin = client({ data: { ccEmails: "purchase@acme.example" } });
+    expect(await customerCcFor(admin, "c1", "", ["purchase@acme.example"]))
+      .toEqual(["purchase@acme.example"]);
+  });
+
+  it("falls back to the record's own Cc for a bill matched to no customer", async () => {
+    const admin = client(null);
+    expect(await customerCcFor(admin, null, "", ["onthisbill@acme.example"]))
+      .toEqual(["onthisbill@acme.example"]);
+  });
+
+  it("never lets a customer that cannot be read stop the letter going", async () => {
+    /* A shorter Cc list, not a reminder that does not go out: the person
+       who owes the money is in the To line either way. */
+    const admin = client(null, { throws: true });
+    await expect(customerCcFor(admin, "c1", "", ["onthisbill@acme.example"]))
+      .resolves.toEqual(["onthisbill@acme.example"]);
+  });
+
+  it("refuses to turn the two lists into a mailing list", async () => {
+    const many = Array.from({ length: 20 }, (_, i) => `p${i}@acme.example`).join(", ");
+    const admin = client({ data: { ccEmails: many } });
+    expect(await customerCcFor(admin, "c1", "")).toHaveLength(MAX_CC);
   });
 });

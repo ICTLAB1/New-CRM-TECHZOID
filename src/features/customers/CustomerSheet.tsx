@@ -168,7 +168,7 @@ export function CustomerSheet({
   /**
    * The invoice's Cc, falling back to the customer's own list.
    *
-   * THE PEOPLE ARE ALREADY ON THE RECORD. "Copy on renewal reminders"
+   * THE PEOPLE ARE ALREADY ON THE RECORD. The customer's standing Cc
    * holds their purchase manager and whoever approves the spend — the
    * same people who want the invoice — and typing them a second time into
    * every bill is how one of the two lists goes stale.
@@ -379,8 +379,8 @@ export function CustomerSheet({
                 the browser would be a second copy of it, and the two would
                 disagree the first time either changed. */}
             <Field
-              label="Copy on renewal reminders"
-              hint="Their colleagues who should also receive this customer's renewal notices — a purchase manager, whoever approves the spend. Separate them with commas. Anything that is not an email address is skipped, and the customer can see who was copied."
+              label="Always copy these people"
+              hint="Their colleagues who should receive everything we send this customer — quotations, invoices, payment reminders, renewal notices. A purchase manager, whoever approves the spend. Separate them with commas. Anything that is not an email address is skipped, and the customer can see who was copied."
             >
               <Input
                 value={f.ccEmails ?? ""}
