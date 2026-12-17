@@ -3,6 +3,7 @@ import { FilePlus, FileUp, IndianRupee } from "lucide-react";
 import { Confirm, Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
+import { SendInvoiceWhatsAppDialog } from "./SendInvoiceWhatsAppDialog";
 import type { PaymentBill } from "../../data/paymentTracker";
 import type { IntegrationsApi } from "../../integrations/api";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
@@ -379,6 +380,10 @@ export function CustomerSheet({
    * time.
    */
   const [sendingFiled, setSendingFiled] = useState("");
+  /* The invoice being sent on WhatsApp, through the Meta-approved
+     template. Only ever opened by somebody pressing the button. */
+  const [whatsAppInvoice, setWhatsAppInvoice] =
+    useState<{ billId: string; invoiceNo: string } | null>(null);
 
   const sendInvoiceAgain = async (row: LedgerRow) => {
     const billId = row.id.slice("invoice:".length);
@@ -983,6 +988,13 @@ export function CustomerSheet({
                shows what is going before it goes. */
             onSendInvoice={currentUser ? (row) => void sendInvoiceAgain(row) : undefined}
             sendingInvoiceId={sendingFiled}
+            /* ALWAYS A PERSON PRESSING IT. Nothing sends the approved
+               template by itself: a tax invoice on somebody's phone is a
+               document, and the number it goes to is a decision. */
+            onWhatsAppInvoice={currentUser ? (row) => setWhatsAppInvoice({
+              billId: row.id.slice("invoice:".length),
+              invoiceNo: row.invoiceNo,
+            }) : undefined}
             sendingAdvanceId={sendingAdvance}
           />
         ) : null}
@@ -1158,6 +1170,16 @@ export function CustomerSheet({
         }}
         onCancel={() => setRetracting(null)}
       />
+
+      {whatsAppInvoice ? (
+        <SendInvoiceWhatsAppDialog
+          open
+          billId={whatsAppInvoice.billId}
+          invoiceNo={whatsAppInvoice.invoiceNo}
+          onClose={() => setWhatsAppInvoice(null)}
+          onSent={() => onBillAdded?.()}
+        />
+      ) : null}
 
       {takingAdvance && currentUser ? (
         <RecordAdvanceDialog

@@ -16,7 +16,7 @@ import { retraction } from "../../domain/customers/statementEntry";
  * dollars, and the honest way to show a number that cannot be computed is
  * not to print a column of blanks but to say why it is missing.
  */
-export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, sendingId }: {
+export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, sendingId, onWhatsAppInvoice }: {
   statement: Statement;
   /**
    * Take this line off the account.
@@ -50,6 +50,14 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
    */
   onSendInvoice?: (row: LedgerRow) => void;
   sendingId?: string;
+  /**
+   * Send the invoice on WhatsApp, through the Meta-approved template.
+   *
+   * Beside Email, on the same lines and for the same reason: the invoice
+   * is a document the customer needs, and the phone is where an accounts
+   * department in this trade actually reads things.
+   */
+  onWhatsAppInvoice?: (row: LedgerRow) => void;
 }) {
   const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
 
@@ -105,7 +113,7 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
               <th className="num">Charged</th>
               <th className="num">Received</th>
               {mixed ? null : <th className="num">Balance</th>}
-              {onSendInvoice || onRetract ? <th aria-label="Actions" /> : null}
+              {onSendInvoice || onRetract || onWhatsAppInvoice ? <th aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -127,7 +135,7 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
                     {r.balance === null ? "" : moneyList(r.balance, currency)}
                   </td>
                 )}
-                {onSendInvoice || onRetract ? (
+                {onSendInvoice || onRetract || onWhatsAppInvoice ? (
                   <td data-label="" className="row-tight">
                     {/* THE FILED PDF, SENT AGAIN. Offered only where there
                         is a bill behind the line to have filed one: a CRM
@@ -142,6 +150,18 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
                         onClick={() => onSendInvoice(r)}
                       >
                         {sendingId === r.id ? "Opening…" : "Email"}
+                      </button>
+                    ) : null}
+                    {/* The same rule as Email: only a line with a bill
+                        behind it has an uploaded PDF for Meta to fetch. */}
+                    {onWhatsAppInvoice && r.kind === "invoice" && r.id.startsWith("invoice:") && !r.id.startsWith("invoice:doc:") ? (
+                      <button
+                        type="button"
+                        className="row-open"
+                        title={`Send ${r.label} on WhatsApp, with the invoice attached`}
+                        onClick={() => onWhatsAppInvoice(r)}
+                      >
+                        WhatsApp
                       </button>
                     ) : null}
                     {onRetract ? (() => {
