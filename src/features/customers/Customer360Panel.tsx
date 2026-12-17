@@ -29,12 +29,17 @@ export type AccountSection =
 
 export function Customer360Panel({
   profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance,
+  onDownloadAdvance, onSendAdvance, sendingAdvanceId,
 }: {
   profile: CustomerProfile;
   unavailable?: string[];
   section?: AccountSection;
   onOpenDocument?: (source: DocSource, id: string) => void;
   onRefundAdvance?: (advanceId: string) => void;
+  onDownloadAdvance?: (advanceId: string) => void;
+  onSendAdvance?: (advanceId: string) => void;
+  /** The advance currently being sent, so its button can say so. */
+  sendingAdvanceId?: string;
 }) {
   const {
     contacts, documents, activities, licences, renewals, outstanding, statement,
@@ -88,6 +93,9 @@ export function Customer360Panel({
         <AdvancesPanel
           advances={advances}
           onRefund={onRefundAdvance ? (a) => onRefundAdvance(a.id) : undefined}
+          onDownload={onDownloadAdvance ? (a) => onDownloadAdvance(a.id) : undefined}
+          onSend={onSendAdvance ? (a) => onSendAdvance(a.id) : undefined}
+          busyId={sendingAdvanceId}
         />
       ) : null}
 

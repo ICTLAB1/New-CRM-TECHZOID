@@ -15,6 +15,9 @@ import { AccountHeader } from "./AccountHeader";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
 import { RecordAdvanceDialog } from "./RecordAdvanceDialog";
 import { RefundAdvanceDialog } from "./RefundAdvanceDialog";
+import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
+import { voucherModel } from "../../domain/receipts/voucherModel";
+import { fmtCurrencyPdf } from "../../domain/currency/format";
 import { listVouchers } from "../../data/receiptVouchers";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 import { sendInvoiceToCustomer } from "../../data/invoiceSend";
@@ -200,6 +203,7 @@ export function CustomerSheet({
   /* Bumped whenever a voucher is issued or refunded here, so the list
      the bill form offers is the one after that change and not before. */
   const [voucherReloads, setVoucherReloads] = useState(0);
+  const [sendingAdvance, setSendingAdvance] = useState("");
   const reloadVouchers = () => setVoucherReloads((n) => n + 1);
   const [sendingInvoice, setSendingInvoice] =
     useState<{ bill: PaymentBill; file: File; reason?: string } | null>(null);
@@ -228,6 +232,71 @@ export function CustomerSheet({
       .catch(() => { /* A missing list is one button fewer, not an error. */ });
     return () => { live = false; };
   }, [customer.id, isNew, open, voucherReloads]);
+
+  /**
+   * The voucher in full, by id.
+   *
+   * THE STATEMENT'S SUMMARY IS NOT ENOUGH. Redrawing the document needs
+   * the rate, the split and whether the amount included the tax — none
+   * of which the account's summary of an advance carries. Drawing one
+   * from the summary would guess at the tax on a tax document.
+   */
+  const voucherById = async (id: string): Promise<ReceiptVoucher | null> => {
+    const all = vouchers.length ? vouchers : await listVouchers(customer.id);
+    return all.find((x) => x.id === id) ?? null;
+  };
+
+  const modelFor = (v: ReceiptVoucher) => voucherModel({
+    voucher: v,
+    company: (settings["company"] ?? {}) as Record<string, string>,
+    customer: {
+      address: f.address, city: f.city, state: f.state,
+      pincode: f.pincode, country: f.country, gstin: f.gstin,
+    },
+    signatory: { name: String(settings["signatoryName"] ?? "") },
+    money: (n) => fmtCurrencyPdf(n, v.currency),
+  });
+
+  const downloadAdvance = async (id: string) => {
+    try {
+      const v = await voucherById(id);
+      if (!v) { toast("That receipt voucher could not be read.", "bad"); return; }
+      toast(`Saved ${downloadVoucher(modelFor(v))}`, "good");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    }
+  };
+
+  const sendAdvanceAgain = async (id: string) => {
+    if (!api) { toast("Sending needs a deployed site.", "bad"); return; }
+    if (!currentUser) return;
+    setSendingAdvance(id);
+    try {
+      const v = await voucherById(id);
+      if (!v) { toast("That receipt voucher could not be read.", "bad"); return; }
+      const model = modelFor(v);
+      const result = await sendVoucher(
+        api,
+        {
+          model, customer: f, currentUser, settings,
+          companyId: companyId ?? null, amount: v.amount, currency: v.currency,
+        },
+        receiptLetter({
+          contact: String(f.contact ?? ""),
+          amount: moneyList(v.amount, v.currency),
+          on: model.date,
+          reference: v.reference,
+          number: v.number,
+          us: String((settings["company"] as { name?: string } | undefined)?.name ?? ""),
+        }),
+      );
+      toast(result.message, result.ok ? "good" : result.emailed || result.whatsapped ? "warn" : "bad");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setSendingAdvance("");
+    }
+  };
 
   /** Fetch the receipt voucher in full, then open the refund against it. */
   const openRefund = async (advanceId: string) => {
@@ -761,6 +830,9 @@ export function CustomerSheet({
             section={isNew ? "all" : SECTION_FOR[tab]}
             onOpenDocument={onOpenDocument}
             onRefundAdvance={currentUser ? (id) => void openRefund(id) : undefined}
+            onDownloadAdvance={(id) => void downloadAdvance(id)}
+            onSendAdvance={currentUser ? (id) => void sendAdvanceAgain(id) : undefined}
+            sendingAdvanceId={sendingAdvance}
           />
         ) : null}
 

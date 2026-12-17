@@ -7,17 +7,10 @@ import {
   voucherProblem, voucherTax, type ReceiptVoucher, type SupplyKind,
 } from "../../domain/receipts/voucher";
 import { voucherModel } from "../../domain/receipts/voucherModel";
-import { renderReceiptVoucherPdf, voucherFilename } from "../../documents/pdf/receiptVoucher";
 import { saveVoucher, spentSerials } from "../../data/receiptVouchers";
-import { sendInvoiceToCustomer } from "../../data/invoiceSend";
-import { standingCc } from "../../domain/customers/invoiceDelivery";
+import { receiptLetter, sendVoucher } from "./voucherDelivery";
 import { fmtCurrencyPdf, moneyList } from "../../domain/currency/format";
 import { STATE_NAMES } from "../../domain/geo/states";
-import { senderNumber } from "../../domain/outreach/profileMail";
-import {
-  buildEmailHtml, buildEmailText, type EmailCompany, type EmailSender,
-} from "../../domain/integrations/emailTemplate";
-import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
 import type { Customer } from "../../domain/customers/customer";
 import type { IntegrationsApi } from "../../integrations/api";
 
@@ -139,56 +132,25 @@ export function RecordAdvanceDialog({
         return;
       }
 
-      /* The PDF is built in this browser, from the voucher just saved —
-         the server cannot draw it. */
-      const pdf = renderReceiptVoucherPdf(model);
-      const uri = pdf.output("datauristring");
-      const base64 = uri.slice(uri.indexOf(",") + 1);
-      const filename = voucherFilename(model);
-
-      const emailCompany: EmailCompany = emailCompanyFrom(settings);
-      const sender: EmailSender = {
-        name: currentUser.name,
-        email: currentUser.email ?? "",
-        phone: senderNumber(currentUser.phone, settings["phone"]).number,
-      };
-      const body = [
-        `Dear ${String(customer.contact ?? "").split(/\s+/)[0] || "Sir or Madam"},`,
-        "",
-        `Thank you — we have received ${moneyList(v.amount, v.currency)} from you on ${v.receivedOn}`
-        + `${v.reference ? ` (reference ${v.reference})` : ""}.`,
-        "",
-        `Receipt voucher ${v.number} is attached. It is issued under section 31(3)(d) of the CGST Act, 2017`
-        + " and carries the particulars your accounts team will need.",
-        "",
-        "The tax invoice will follow when the supply is made, and this advance will be set against it.",
-        "",
-        "Thank you,",
-        emailCompany.name ?? "",
-      ].filter((line, i, all) => !(line === "" && all[i - 1] === "")).join("\n");
-
-      const content = { body, sender, company: emailCompany, quotation: null, attachmentName: filename };
-      const to = String(customer.email ?? "").trim();
-      const result = await sendInvoiceToCustomer(api, {
-        to,
-        cc: standingCc({ customer: customer.ccEmails, to }),
-        phone: String(customer.phone ?? ""),
-        subject: `Receipt voucher ${v.number} from ${emailCompany.name ?? "us"}`,
-        body: buildEmailText(content),
-        html: buildEmailHtml(content),
-        attachment: { base64, filename },
-        companyId,
-        facts: {
-          invoiceNo: v.number,
-          amount: moneyList(v.amount, v.currency),
-          date: v.receivedOn,
-          dueDate: "",
-          us: emailCompany.name ?? "",
-          contact: String(customer.contact ?? ""),
+      /* The same path the account's "Send again" uses — see
+         voucherDelivery. Two copies of "attach the PDF and send it both
+         ways" is how one of them quietly starts attaching the wrong
+         file. */
+      const result = await sendVoucher(
+        api,
+        {
+          model, customer, currentUser, settings,
+          companyId, amount: v.amount, currency: v.currency,
         },
-        wantEmail: true,
-        wantWhatsApp: true,
-      });
+        receiptLetter({
+          contact: String(customer.contact ?? ""),
+          amount: moneyList(v.amount, v.currency),
+          on: model.date,
+          reference: v.reference,
+          number: v.number,
+          us: String(company.name ?? ""),
+        }),
+      );
 
       toast(
         `Receipt voucher ${saved.number} issued. ${result.message}`,

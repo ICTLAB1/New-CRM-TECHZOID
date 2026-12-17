@@ -26,10 +26,18 @@ function left(a: ProfileAdvance): number {
     ((a.amount ?? 0) - (a.adjusted ?? 0) - (a.refunded ?? 0)) * 100) / 100);
 }
 
-export function AdvancesPanel({ advances, onRefund }: {
+export function AdvancesPanel({ advances, onRefund, onDownload, onSend, busyId }: {
   advances: readonly ProfileAdvance[];
   /** Raise a refund voucher against one. Absent where nobody may. */
   onRefund?: (advance: ProfileAdvance) => void;
+  /** Save the receipt voucher's PDF. Works with nothing connected, which
+   *  is why it is offered beside the send and not behind it. */
+  onDownload?: (advance: ProfileAdvance) => void;
+  /** Send it to the customer again — or for the first time, when the
+   *  send at issue failed for want of a mailbox. */
+  onSend?: (advance: ProfileAdvance) => void;
+  /** The one being worked on, so its buttons can say so. */
+  busyId?: string;
 }) {
   if (advances.length === 0) {
     return (
@@ -94,14 +102,35 @@ export function AdvancesPanel({ advances, onRefund }: {
                     {over ? "—" : moneyList(left(a), a.currency)}
                   </td>
                   <td className="num">
-                    {/* Offered only where there is something to give back.
-                        A button that explains itself by failing is worse
-                        than one that is not there. */}
-                    {onRefund && !over ? (
-                      <button type="button" className="row-open" onClick={() => onRefund(a)}>
-                        Refund
-                      </button>
-                    ) : null}
+                    <div className="row-tight" style={{ justifyContent: "flex-end" }}>
+                      {/* THE DOCUMENT, WHATEVER ELSE IS BROKEN. A voucher
+                          whose send failed had no way at all to reach the
+                          customer; this one needs no mailbox, no provider
+                          and no network. */}
+                      {onDownload ? (
+                        <button type="button" className="row-open" onClick={() => onDownload(a)}>
+                          Download
+                        </button>
+                      ) : null}
+                      {onSend ? (
+                        <button
+                          type="button"
+                          className="row-open"
+                          disabled={busyId === a.id}
+                          onClick={() => onSend(a)}
+                        >
+                          {busyId === a.id ? "Sending…" : "Send again"}
+                        </button>
+                      ) : null}
+                      {/* Offered only where there is something to give back.
+                          A button that explains itself by failing is worse
+                          than one that is not there. */}
+                      {onRefund && !over ? (
+                        <button type="button" className="row-open" onClick={() => onRefund(a)}>
+                          Refund
+                        </button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               );
