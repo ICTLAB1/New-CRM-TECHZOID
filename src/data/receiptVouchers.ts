@@ -1,5 +1,6 @@
 import { getDb, hasBackend } from "./backend";
 import { blankVoucher, type ReceiptVoucher, type SupplyKind, type VoucherState } from "../domain/receipts/voucher";
+import { stateAfterRefund, type RefundVoucher } from "../domain/receipts/refund";
 
 /**
  * Receipt vouchers, stored.
@@ -50,6 +51,9 @@ function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
     currency: str(row.currency) || "INR",
     state: (str(row.state) || "issued") as VoucherState,
     adjusted: num(row.adjusted),
+    refunded: num(d.refunded),
+    refundNumber: str(d.refundNumber),
+    refundedOn: str(d.refundedOn),
     method: str(d.method),
     reference: str(d.reference),
     description: str(d.description),
@@ -91,6 +95,9 @@ function toRow(v: ReceiptVoucher): Record<string, unknown> {
       sellerState: v.sellerState,
       reverseCharge: v.reverseCharge,
       amountIsInclusive: v.amountIsInclusive,
+      refunded: v.refunded ?? 0,
+      refundNumber: v.refundNumber ?? "",
+      refundedOn: v.refundedOn ?? "",
       notes: v.notes,
     },
     updated_at: new Date().toISOString(),
@@ -110,6 +117,7 @@ export async function listVouchers(customerId: string): Promise<ReceiptVoucher[]
   const { data, error } = await getDb()
     .from("receipt_vouchers").select("*")
     .eq("customer_id", customerId)
+    .eq("kind", "receipt")
     .order("received_on", { ascending: false })
     .limit(500);
   if (error) throw new Error(error.message);
@@ -152,6 +160,83 @@ export async function saveVoucher(v: ReceiptVoucher): Promise<ReceiptVoucher> {
   }
   const row = (data as Record<string, unknown>[] | null)?.[0];
   return row ? toVoucher(row) : next;
+}
+
+/* ── refunds ─────────────────────────────────────────────────────────── */
+
+function refundToRow(r: RefundVoucher): Record<string, unknown> {
+  return {
+    id: r.id,
+    owner_id: r.ownerId,
+    company_id: r.companyId,
+    customer_id: r.customerId,
+    customer_name: r.customerName,
+    number: r.number,
+    kind: "refund",
+    against_id: r.againstId,
+    received_on: r.refundedOn,
+    amount: r.amount,
+    currency: r.currency,
+    state: "issued",
+    adjusted: 0,
+    data: {
+      /* RULE 51(e) LIVES ON THE REFUND'S OWN ROW. The reference is the
+         number and the date, not a foreign key: a refund voucher has to
+         stay a complete document whatever becomes of the row it was
+         raised from. */
+      againstNumber: r.againstNumber,
+      againstDate: r.againstDate,
+      description: r.description,
+      method: r.method,
+      reference: r.reference,
+      reason: r.reason,
+      reverseCharge: r.reverseCharge,
+      notes: r.notes,
+    },
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Issue a refund voucher, and mark what is left of the receipt.
+ *
+ * TWO WRITES, AND THE VOUCHER GOES FIRST. If the second fails, the
+ * customer's document exists and the receipt says more is outstanding
+ * than really is — which is visible on the statement and fixable. The
+ * other order would mark an advance refunded with no voucher behind it,
+ * and nothing on screen would ever say so.
+ */
+export async function issueRefund(
+  refund: RefundVoucher,
+  against: ReceiptVoucher,
+): Promise<{ refund: RefundVoucher; receipt: ReceiptVoucher }> {
+  const alreadyBack = Math.round((Number(against.refunded) || 0) * 100) / 100;
+  const nextReceipt: ReceiptVoucher = {
+    ...against,
+    refunded: Math.round((alreadyBack + Number(refund.amount || 0)) * 100) / 100,
+    refundNumber: refund.number,
+    refundedOn: refund.refundedOn,
+    state: stateAfterRefund(against, alreadyBack + Number(refund.amount || 0)),
+  };
+
+  if (!hasBackend()) {
+    demo ??= [];
+    demo.push({ ...blankVoucher(refund.ownerId, refund.companyId), ...nextReceipt, id: refund.id });
+    const i = demo.findIndex((x) => x.id === against.id);
+    if (i >= 0) demo[i] = nextReceipt;
+    return { refund, receipt: nextReceipt };
+  }
+
+  const { error } = await getDb().from("receipt_vouchers").upsert(refundToRow(refund));
+  if (error) {
+    if (/duplicate key|unique/i.test(error.message)) {
+      throw new Error(`Refund voucher ${refund.number} already exists. Use the next number in the series.`);
+    }
+    throw new Error(error.message);
+  }
+
+  const saved = await saveVoucher(nextReceipt);
+  return { refund, receipt: saved };
 }
 
 export { blankVoucher };

@@ -14,6 +14,9 @@ import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import { AccountHeader } from "./AccountHeader";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
 import { RecordAdvanceDialog } from "./RecordAdvanceDialog";
+import { RefundAdvanceDialog } from "./RefundAdvanceDialog";
+import { listVouchers } from "../../data/receiptVouchers";
+import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 import { sendInvoiceToCustomer } from "../../data/invoiceSend";
 import { autoSendDecision, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
 import { useToast } from "../../components/Toast";
@@ -184,6 +187,20 @@ export function CustomerSheet({
 
   const [uploading, setUploading] = useState(false);
   const [takingAdvance, setTakingAdvance] = useState(false);
+  /* The receipt voucher a refund is being raised against. Fetched rather
+     than taken from the profile: a refund voucher is built from the
+     receipt's own particulars — the rate, the split, whether the amount
+     included the tax — and the statement's summary of it carries none of
+     those. Issuing one off a summary would guess at the tax. */
+  const [refunding, setRefunding] = useState<ReceiptVoucher | null>(null);
+  /* This customer's receipt vouchers in full, so the bill form can offer
+     to set an advance against an invoice being uploaded. The profile's
+     summary of them carries no tax particulars, which a refund needs. */
+  const [vouchers, setVouchers] = useState<ReceiptVoucher[]>([]);
+  /* Bumped whenever a voucher is issued or refunded here, so the list
+     the bill form offers is the one after that change and not before. */
+  const [voucherReloads, setVoucherReloads] = useState(0);
+  const reloadVouchers = () => setVoucherReloads((n) => n + 1);
   const [sendingInvoice, setSendingInvoice] =
     useState<{ bill: PaymentBill; file: File; reason?: string } | null>(null);
 
@@ -203,6 +220,27 @@ export function CustomerSheet({
    * Send dialog opens carrying the reason, so the invoice is in front of
    * somebody rather than in a toast that has scrolled away.
    */
+  useEffect(() => {
+    if (isNew || !customer.id || !open) return;
+    let live = true;
+    void listVouchers(customer.id)
+      .then((all) => { if (live) setVouchers(all); })
+      .catch(() => { /* A missing list is one button fewer, not an error. */ });
+    return () => { live = false; };
+  }, [customer.id, isNew, open, voucherReloads]);
+
+  /** Fetch the receipt voucher in full, then open the refund against it. */
+  const openRefund = async (advanceId: string) => {
+    try {
+      const all = vouchers.length ? vouchers : await listVouchers(customer.id);
+      const one = all.find((x) => x.id === advanceId);
+      if (!one) { toast("That receipt voucher could not be read.", "bad"); return; }
+      setRefunding(one);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    }
+  };
+
   const autoSend = async (bill: PaymentBill, file: File) => {
     const composed = composeInvoiceMessage({
       bill: withCustomerCc(bill), currentUser: currentUser ?? { name: "" }, settings,
@@ -722,6 +760,7 @@ export function CustomerSheet({
             unavailable={unavailable}
             section={isNew ? "all" : SECTION_FOR[tab]}
             onOpenDocument={onOpenDocument}
+            onRefundAdvance={currentUser ? (id) => void openRefund(id) : undefined}
           />
         ) : null}
 
@@ -845,10 +884,12 @@ export function CustomerSheet({
           companyId={companyId ?? null}
           sellerNames={[String((settings["company"] as { name?: string } | undefined)?.name ?? "").trim()]
             .filter(Boolean)}
+          advances={vouchers}
           onClose={() => setUploading(false)}
           onAdded={(bill, file) => {
             setUploading(false);
             onBillAdded?.();
+            reloadVouchers();
             /* IT GOES BY ITSELF. The upload was for sending it; asking
                again, after the figures have already been checked once on
                the form, is a second button between the customer and their
@@ -856,6 +897,20 @@ export function CustomerSheet({
                cannot happen or did not work. */
             void autoSend(bill, file);
           }}
+        />
+      ) : null}
+
+      {refunding && currentUser ? (
+        <RefundAdvanceDialog
+          open
+          against={refunding}
+          customer={f}
+          currentUser={currentUser}
+          settings={settings}
+          companyId={companyId ?? null}
+          api={api}
+          onClose={() => setRefunding(null)}
+          onIssued={() => { onBillAdded?.(); reloadVouchers(); }}
         />
       ) : null}
 
@@ -868,7 +923,7 @@ export function CustomerSheet({
           companyId={companyId ?? null}
           api={api}
           onClose={() => setTakingAdvance(false)}
-          onIssued={() => onBillAdded?.()}
+          onIssued={() => { onBillAdded?.(); reloadVouchers(); }}
         />
       ) : null}
 

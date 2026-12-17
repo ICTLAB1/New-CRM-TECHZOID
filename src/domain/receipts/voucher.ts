@@ -54,6 +54,10 @@ export interface ReceiptVoucher {
   state: VoucherState;
   /** How much has since been set against invoices. */
   adjusted: number;
+  /** How much of it has gone back, and under which refund voucher. */
+  refunded?: number;
+  refundNumber?: string;
+  refundedOn?: string;
 
   /** NEFT, cheque, UPI, cash. */
   method: string;
@@ -295,9 +299,13 @@ export function placeOfSupplyLabel(state: string): string {
 /* ── what is left of it ──────────────────────────────────────────────── */
 
 /** The part of an advance not yet set against any invoice. */
-export function unadjusted(v: Pick<ReceiptVoucher, "amount" | "adjusted" | "state">): number {
+export function unadjusted(
+  v: Pick<ReceiptVoucher, "amount" | "adjusted" | "state"> & { refunded?: number },
+): number {
   if (v.state === "cancelled" || v.state === "refunded") return 0;
-  return Math.max(0, round(num(v.amount) - num(v.adjusted)));
+  /* Money that went back is not money we are holding, even while the
+     receipt is still live because only part of it was returned. */
+  return Math.max(0, round(num(v.amount) - num(v.adjusted) - num(v.refunded)));
 }
 
 /**

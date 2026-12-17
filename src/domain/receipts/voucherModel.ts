@@ -1,6 +1,7 @@
 import { amountInWordsForCurrency } from "../words/amountInWords";
 import { fmtDate } from "../dates";
 import { placeOfSupplyLabel, voucherTax, type ReceiptVoucher } from "./voucher";
+import { refundTax, type RefundVoucher } from "./refund";
 
 /**
  * What a receipt voucher SAYS, apart from how it is drawn.
@@ -59,6 +60,12 @@ export interface VoucherParty {
 export interface VoucherModel {
   /** The document names itself. Not "Advance Receipt", not "Money Receipt". */
   title: string;
+  /** The provision it is issued under, printed under the title. */
+  authority: string;
+  /** "VOUCHER NO." or "REFUND VOUCHER NO." */
+  numberLabel: string;
+  supplierHeading: string;
+  recipientHeading: string;
   number: string;
   date: string;
   supplier: VoucherParty;
@@ -135,6 +142,10 @@ export function voucherModel(opts: {
 
   return {
     title: "Receipt Voucher",
+    authority: "Issued under section 31(3)(d) of the CGST Act, 2017",
+    numberLabel: "VOUCHER NO.",
+    supplierHeading: "RECEIVED BY",
+    recipientHeading: "RECEIVED FROM",
     number: v.number,
     /* AS A PERSON WRITES A DATE. "2026-12-17" is how it is stored and
        not how it is read, and this is a document that goes to somebody
@@ -168,6 +179,90 @@ export function voucherModel(opts: {
     /* Rule 50(j), and it is a yes-or-no question: a blank is not an
        answer to it. */
     reverseCharge: v.reverseCharge ? "Yes" : "No",
+    signature: {
+      by: text(opts.signatory?.name),
+      for: text(opts.company.name),
+    },
+  };
+}
+
+/**
+ * The refund voucher, as the customer reads it.
+ *
+ * THE SAME DOCUMENT WITH ONE PARTICULAR MORE. Rule 51 asks for almost
+ * exactly what Rule 50 does — both parties, a serial, a date, a
+ * description, an amount, the rate, the tax, the reverse-charge answer
+ * and a signature — plus clause (e), the number and date of the receipt
+ * voucher it answers. That one line is the whole point of the document,
+ * so it is printed first among the particulars rather than tucked at the
+ * bottom.
+ *
+ * AND THE TAX IS "PAID", NOT "CHARGED". Rule 51(i) is in the past tense:
+ * it is the tax already discharged on the advance, now going back. The
+ * labels say so, because a refund voucher reading "amount of tax
+ * charged" invites a reader to think a fresh charge is being made.
+ */
+export function refundModel(opts: {
+  refund: RefundVoucher;
+  against: ReceiptVoucher;
+  company: VoucherCompany;
+  customer?: {
+    address?: string; city?: string; state?: string; pincode?: string;
+    country?: string; gstin?: string;
+  } | null;
+  signatory?: { name?: string; designation?: string } | null;
+  money: (amount: number) => string;
+}): VoucherModel {
+  const r = opts.refund;
+  const c = opts.customer ?? {};
+  const t = refundTax(r, opts.against);
+
+  const money: [string, string][] = [["Amount of refund made", opts.money(t.taxable)]];
+  if (t.rate !== null) {
+    if (t.intra) {
+      money.push([`CGST @ ${t.rate / 2}% paid`, opts.money(t.cgst)]);
+      money.push([`SGST @ ${t.rate / 2}% paid`, opts.money(t.sgst)]);
+    } else {
+      money.push([`IGST @ ${t.rate}% paid`, opts.money(t.igst)]);
+    }
+  } else {
+    money.push(["Rate of tax", "Nil"]);
+    money.push(["Amount of tax paid", opts.money(0)]);
+  }
+  money.push(["Total", opts.money(t.total)]);
+
+  return {
+    title: "Refund Voucher",
+    authority: "Issued under section 31(3)(e) of the CGST Act, 2017",
+    numberLabel: "REFUND VOUCHER NO.",
+    supplierHeading: "REFUNDED BY",
+    recipientHeading: "REFUNDED TO",
+    number: r.number,
+    date: fmtDate(r.refundedOn),
+    supplier: {
+      name: text(opts.company.name),
+      addressLines: addressLines(opts.company),
+      gstin: text(opts.company.gstin),
+    },
+    recipient: {
+      name: text(r.customerName),
+      addressLines: addressLines(c),
+      gstin: text(c.gstin),
+    },
+    receipt: [
+      /* Rule 51(e), first: it is the particular that makes this document
+         what it is, and the one a reader checks before anything else. */
+      ["Against receipt voucher", `${text(r.againstNumber)} dated ${fmtDate(r.againstDate)}`],
+      ["Refunded on", fmtDate(r.refundedOn)],
+      ["By", text(r.method) || "Not stated"],
+      ...(text(r.reference) ? ([["Reference", text(r.reference)]] as [string, string][]) : []),
+      ["In respect of", text(r.description)],
+      ...(text(r.reason) ? ([["Reason", text(r.reason)]] as [string, string][]) : []),
+    ],
+    money,
+    inWords: amountInWordsForCurrency(t.total, r.currency),
+    legends: t.notes,
+    reverseCharge: r.reverseCharge ? "Yes" : "No",
     signature: {
       by: text(opts.signatory?.name),
       for: text(opts.company.name),

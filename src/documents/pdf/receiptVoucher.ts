@@ -64,7 +64,7 @@ export function renderReceiptVoucherPdf(m: VoucherModel): jsPDF {
   pdf.setFontSize(7.4);
   pdf.setTextColor(...MUTED);
   pdf.setFont("helvetica", "normal");
-  pdf.text("Issued under section 31(3)(d) of the CGST Act, 2017", M, y + 4.2);
+  pdf.text(m.authority, M, y + 4.2);
 
   /* The serial and the date, right-aligned in a box: they are the two
      things a customer's accounts team looks for first. */
@@ -76,7 +76,7 @@ export function renderReceiptVoucherPdf(m: VoucherModel): jsPDF {
   pdf.roundedRect(boxX, y - 5.5, boxW, 13, 1.2, 1.2, "FD");
   pdf.setFontSize(6.4);
   pdf.setTextColor(...MUTED);
-  pdf.text("VOUCHER NO.", boxX + 3, y - 1.6);
+  pdf.text(m.numberLabel, boxX + 3, y - 1.6);
   pdf.text("DATE", boxX + boxW / 2 + 2, y - 1.6);
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(8.6);
@@ -130,8 +130,8 @@ export function renderReceiptVoucherPdf(m: VoucherModel): jsPDF {
     return py;
   };
 
-  const leftEnd = party(m.supplier, "RECEIVED BY", M);
-  const rightEnd = party(m.recipient, "RECEIVED FROM", M + colW + 5);
+  const leftEnd = party(m.supplier, m.supplierHeading, M);
+  const rightEnd = party(m.recipient, m.recipientHeading, M + colW + 5);
   y = Math.max(leftEnd, rightEnd) + 5;
 
   /* ── what was received ───────────────────────────────────────────── */
@@ -248,5 +248,5 @@ export function renderReceiptVoucherPdf(m: VoucherModel): jsPDF {
 /** "Receipt-Voucher-RV-26-27-0001.pdf" — a name a filing system can keep. */
 export function voucherFilename(m: VoucherModel): string {
   const serial = (m.number || "draft").replace(/[^A-Za-z0-9-]+/g, "-");
-  return `Receipt-Voucher-${serial}.pdf`;
+  return `${m.title.replace(/\s+/g, "-")}-${serial}.pdf`;
 }

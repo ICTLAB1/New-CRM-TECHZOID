@@ -6,16 +6,29 @@ import { fmtDate } from "../../domain/dates";
 import { moneyList } from "../../domain/currency/format";
 import { dueDateFor, daysBetween } from "../../domain/paymentTracker/schedule";
 import { phoneForStorage, saveBill, type PaymentBill } from "../../data/paymentTracker";
+import { applyAdvance, refundable } from "../../domain/receipts/refund";
+import { saveVoucher } from "../../data/receiptVouchers";
+import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 
 const TERMS = [0, 7, 15, 30, 45, 60, 90];
 const CURRENCIES = ["INR", "USD", "AED", "EUR", "GBP", "NOK"];
 
 /** Adding or editing one bill given on credit. */
 export function BillForm({
-  open, bill, customers, existing, onClose, onSaved, scan,
+  open, bill, customers, existing, onClose, onSaved, scan, advances = [],
 }: {
   open: boolean;
   bill: PaymentBill;
+  /**
+   * What this customer has paid in advance and not yet used.
+   *
+   * OFFERED HERE BECAUSE THIS IS WHERE IT IS NEEDED. An advance sitting
+   * on the account is money already received against a supply that is
+   * now being invoiced, and the question "do we hold anything of
+   * theirs?" was answerable only by closing this form and reading the
+   * statement.
+   */
+  advances?: ReceiptVoucher[];
   customers: { id: string; company?: string; contact?: string; email?: string; phone?: string; gstin?: string }[];
   /** Set when this bill was read from a scanned/uploaded invoice. */
   scan?: { fileName: string; previewUrl: string; isPdf: boolean; matched: string | null; notes: string; remaining: number };
@@ -76,7 +89,36 @@ export function BillForm({
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveBill({ ...b, amount, phone: phoneStored, invoiceNo: b.invoiceNo.trim() });
+      let next: PaymentBill = { ...b, amount, phone: phoneStored, invoiceNo: b.invoiceNo.trim() };
+
+      /* THE ADVANCE GOES ON AS A PAYMENT, so the invoice keeps its full
+         value and its full tax and only the amount PAYABLE comes down.
+         Written before the bill is saved so the two land together; the
+         voucher is marked afterwards, because a bill that exists with
+         its advance on it is worth more than neither. */
+      if (useAdvance && chosenAdvance) {
+        const applied = applyAdvance({ against: chosenAdvance, owed: amount, on: next.invoiceDate });
+        if (applied) {
+          next = { ...next, payments: [...(next.payments ?? []), applied.payment] };
+        }
+      }
+
+      const saved = await saveBill(next);
+
+      if (useAdvance && chosenAdvance) {
+        const applied = applyAdvance({ against: chosenAdvance, owed: amount, on: next.invoiceDate });
+        if (applied) {
+          try {
+            await saveVoucher({ ...chosenAdvance, adjusted: applied.adjusted, state: applied.state });
+          } catch {
+            /* The bill carries the advance either way; the voucher being
+               a moment behind is visible on the account and fixable,
+               and it must not undo a saved bill. */
+            setError("The bill was saved, but the advance could not be marked used. Check the account.");
+          }
+        }
+      }
+
       onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -84,6 +126,15 @@ export function BillForm({
       setSaving(false);
     }
   };
+
+  /* What is left on each advance, and the one being applied. */
+  const usable = advances.filter((a) => refundable(a) > 0);
+  const [useAdvance, setUseAdvance] = useState(false);
+  const [advanceId, setAdvanceId] = useState("");
+  const chosenAdvance = usable.find((a) => a.id === advanceId) ?? usable[0] ?? null;
+  const advanceWould = chosenAdvance
+    ? applyAdvance({ against: chosenAdvance, owed: amount, on: b.invoiceDate })
+    : null;
 
   const noContact = !b.email.trim() && !phoneStored;
   const daysToDue = daysBetween(new Date().toISOString().slice(0, 10), b.dueDate);
@@ -175,6 +226,55 @@ export function BillForm({
             ))}
           </div>
         </Field>
+
+        {/* ADVANCE ALREADY RECEIVED. Money of theirs is sitting on the
+            account and this is the invoice it was paid against; the
+            question was answerable only by closing this form and reading
+            the statement. Offered, never applied by itself: which
+            invoice an advance belongs to is a decision. */}
+        {usable.length > 0 && advanceWould ? (
+          <div className="notice">
+            <div className="stack">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={useAdvance}
+                  onChange={(e) => setUseAdvance(e.target.checked)}
+                />
+                <span>
+                  Set <strong>{moneyList(advanceWould.payment.amount, b.currency)}</strong> of
+                  their advance against this bill
+                </span>
+              </label>
+
+              {usable.length > 1 ? (
+                <Field label="Which advance">
+                  <Select value={chosenAdvance?.id ?? ""} onChange={(e) => setAdvanceId(e.target.value)}>
+                    {usable.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.number} — {moneyList(refundable(a), a.currency)} left
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+
+              <p className="field-hint" style={{ margin: 0 }}>
+                {/* THE INVOICE IS NOT REDUCED. Its value and its tax stay
+                    whole; the advance comes off what is payable, which is
+                    what the receipt voucher was for. */}
+                Receipt voucher {chosenAdvance?.number}. The invoice keeps its full value and tax —
+                the advance is recorded as money already received, so only the balance is chased.
+                {refundable(chosenAdvance ?? ({} as ReceiptVoucher)) > advanceWould.payment.amount
+                  ? ` ${moneyList(
+                      refundable(chosenAdvance ?? ({} as ReceiptVoucher)) - advanceWould.payment.amount,
+                      b.currency,
+                    )} stays on the account.`
+                  : ""}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         {/* The chips above already set both of these. They are here for the
             21-day term and the due date agreed on the phone, which is a

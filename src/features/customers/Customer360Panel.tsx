@@ -2,6 +2,7 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { StatementPanel } from "./StatementPanel";
+import { AdvancesPanel } from "./AdvancesPanel";
 import { paidAgainst } from "../../domain/customers/paidAgainst";
 import type { DocSource } from "../../domain/customers/documents";
 import type { CustomerProfile } from "../../domain/customers/profile";
@@ -26,13 +27,19 @@ export type AccountSection =
   | "all" | "none" | "money" | "documents" | "products" | "renewals"
   | "people" | "activity" | "notes";
 
-export function Customer360Panel({ profile, unavailable = [], section = "all", onOpenDocument }: {
+export function Customer360Panel({
+  profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance,
+}: {
   profile: CustomerProfile;
   unavailable?: string[];
   section?: AccountSection;
   onOpenDocument?: (source: DocSource, id: string) => void;
+  onRefundAdvance?: (advanceId: string) => void;
 }) {
-  const { contacts, documents, activities, licences, renewals, outstanding, statement, deals, lost, notes } = profile;
+  const {
+    contacts, documents, activities, licences, renewals, outstanding, statement,
+    advances, deals, lost, notes,
+  } = profile;
   const seats = licences.reduce((n, l) => n + (Number(l.seats) || 0), 0);
   /* "none" draws nothing at all: the tab showing is one of the sheet's
      own panels, and an empty stack above it is a gap that reads as a
@@ -73,6 +80,16 @@ export function Customer360Panel({ profile, unavailable = [], section = "all", o
           which is the next thing asked and the only one that settles an
           argument about it. */}
       {show("money") ? <StatementPanel statement={statement} /> : null}
+
+      {/* What we are holding of theirs, and the voucher each arrived on.
+          Beside the statement rather than inside it: the statement says
+          what happened, this says what is still ours to account for. */}
+      {show("money") && advances.length > 0 ? (
+        <AdvancesPanel
+          advances={advances}
+          onRefund={onRefundAdvance ? (a) => onRefundAdvance(a.id) : undefined}
+        />
+      ) : null}
 
       {show("documents")
         ? <DocumentsPanel documents={documents} paid={paid} onOpen={onOpenDocument} />

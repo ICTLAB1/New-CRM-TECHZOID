@@ -292,8 +292,39 @@ describe("an advance, received before anything was billed", () => {
     expect(s.advanceHeld).toBe(0);
   });
 
-  it("leaves a refunded advance out: the money went back", () => {
-    const s = buildStatement([], [advance({ state: "refunded" })]);
+  it("shows both halves of a refunded advance, which net to nothing", () => {
+    /* CHANGED DELIBERATELY once refunds became documents of their own.
+       The money arrived and the money went back; the customer holds a
+       receipt voucher and a refund voucher for the two. Hiding the pair
+       made the statement disagree with their own file. */
+    const s = buildStatement([], [advance({
+      state: "refunded",
+      refunded: 50000,
+      refundNumber: "RF/26-27/0001",
+      refundedOn: "2026-02-20",
+    })]);
+
+    expect(s.rows.map((r) => [r.kind, r.change])).toEqual([
+      ["advance", -50000],
+      ["refund", 50000],
+    ]);
+    expect(s.rows[1]!.label).toBe("Advance refunded — voucher RF/26-27/0001 · against TZ/RV/2627/0001");
+    expect(s.rows[1]!.balance).toBe(0);
+    /* Nothing is held any more: it went back. */
+    expect(s.advanceHeld).toBe(0);
+  });
+
+  it("holds only what is left after a part refund", () => {
+    const s = buildStatement([], [advance({
+      refunded: 20000, refundNumber: "RF/26-27/0002", refundedOn: "2026-02-20",
+    })]);
+    expect(s.advanceHeld).toBe(30000);
+    expect(s.rows.map((r) => r.kind)).toEqual(["advance", "refund"]);
+  });
+
+  it("still shows nothing at all for a cancelled receipt", () => {
+    /* A cancelled voucher is not money and never was. */
+    const s = buildStatement([], [advance({ state: "cancelled" })]);
     expect(s.rows).toEqual([]);
     expect(s.advanceHeld).toBe(0);
   });

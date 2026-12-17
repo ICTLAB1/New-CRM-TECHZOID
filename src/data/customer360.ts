@@ -127,11 +127,18 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
     }, [] as ProfileBill[], unavailable),
 
     safely("advances", async () => {
+      /* RECEIPTS ONLY. A refund is stored in the same table — see
+         supabase/082 — but on the statement it is a consequence of its
+         receipt, drawn from the receipt's own row, not a second advance. */
       const { data } = await db.from("receipt_vouchers")
         .select("id, number, received_on, amount, currency, state, adjusted, data")
-        .eq("customer_id", customerId);
+        .eq("customer_id", customerId)
+        .eq("kind", "receipt");
       return rows(data).map((r): ProfileAdvance => {
-        const blob = (r.data ?? {}) as { method?: unknown; reference?: unknown };
+        const blob = (r.data ?? {}) as {
+          method?: unknown; reference?: unknown;
+          refunded?: unknown; refundNumber?: unknown; refundedOn?: unknown;
+        };
         return {
           id: str(r.id),
           number: str(r.number),
@@ -142,6 +149,9 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
           adjusted: num(r.adjusted),
           method: str(blob.method),
           reference: str(blob.reference),
+          refunded: num(blob.refunded),
+          refundNumber: str(blob.refundNumber),
+          refundedOn: str(blob.refundedOn).slice(0, 10),
         };
       });
     }, [] as ProfileAdvance[], unavailable),

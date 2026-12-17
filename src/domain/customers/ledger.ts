@@ -131,9 +131,13 @@ export interface LedgerAdvance {
   state?: string;
   /** How much of it has since been set against invoices. */
   adjusted?: number;
+  /** How much of it went back, and under which refund voucher. */
+  refunded?: number;
+  refundNumber?: string;
+  refundedOn?: string;
 }
 
-export type LedgerKind = "invoice" | "payment" | "advance";
+export type LedgerKind = "invoice" | "payment" | "advance" | "refund";
 
 export interface LedgerRow {
   id: string;
@@ -209,17 +213,25 @@ export function advanceLabel(a: { number?: string; method?: string; reference?: 
   return how ? `${head} · ${how}` : head;
 }
 
+/** A refund's one-line description, naming the voucher it went out on. */
+export function refundLabel(a: { refundNumber?: string; number?: string }): string {
+  const no = String(a.refundNumber ?? "").trim();
+  const against = String(a.number ?? "").trim();
+  const head = no ? `Advance refunded — voucher ${no}` : "Advance refunded";
+  return against ? `${head} · against ${against}` : head;
+}
+
 export function buildStatement(
   bills: readonly LedgerBill[],
   advances: readonly LedgerAdvance[] = [],
 ): Statement {
-  const live = advances.filter((a) => {
-    const state = String(a.state ?? "issued").toLowerCase();
-    /* A cancelled receipt is not money, and a refunded one went back. Both
-       stay out of the running balance; a refund that is itself a
-       transaction gets its own row when that is built. */
-    return state !== "cancelled" && state !== "refunded";
-  });
+  /* A CANCELLED RECEIPT IS NOT MONEY and never was; it leaves no trace on
+     the account. A REFUNDED ONE IS DIFFERENT: the money did arrive and it
+     did go back, and both halves are transactions the customer has
+     documents for — a receipt voucher and a refund voucher. Hiding the
+     pair would make the statement disagree with the two documents in
+     their file, so both rows are drawn and they net to nothing. */
+  const live = advances.filter((a) => String(a.state ?? "issued").toLowerCase() !== "cancelled");
 
   const currencies = new Set([
     ...bills.map((b) => String(b.currency || "INR")),
@@ -283,10 +295,12 @@ export function buildStatement(
 
   for (const advance of live) {
     const amount = money(advance.amount);
+    const backOut = money(advance.refunded);
     /* HELD IS WHAT IS LEFT OF IT. An advance partly set against an invoice
-       is no longer money we are sitting on, and counting the whole receipt
-       would show a credit the customer has already had the benefit of. */
-    advanceHeld = round(advanceHeld + Math.max(0, amount - money(advance.adjusted)));
+       is no longer money we are sitting on, and one that has gone back is
+       not money at all — counting either would show a credit the customer
+       has already had the benefit of. */
+    advanceHeld = round(advanceHeld + Math.max(0, amount - money(advance.adjusted) - backOut));
 
     rows.push({
       id: `advance:${advance.id}`,
@@ -303,6 +317,21 @@ export function buildStatement(
       balance: null,
       writtenOff: false,
     });
+
+    /* The money going back, on the day it went, under its own voucher. */
+    if (backOut > 0) {
+      rows.push({
+        id: `refund:${advance.id}`,
+        kind: "refund",
+        on: day(advance.refundedOn) || day(advance.receivedOn),
+        label: refundLabel(advance),
+        invoiceNo: "",
+        change: backOut,
+        currency: String(advance.currency || "INR"),
+        balance: null,
+        writtenOff: false,
+      });
+    }
   }
 
   /* Oldest first: a statement is read downwards, and a running balance only

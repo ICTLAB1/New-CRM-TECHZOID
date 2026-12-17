@@ -10,6 +10,7 @@ import {
 import { billFromWonDeal, type WonDeal } from "../../domain/paymentTracker/fromWonDeal";
 import { uploadAttachment, attachmentsAvailable } from "../../data/attachments";
 import { checkFile } from "../../domain/attachments/files";
+import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 import { moneyList } from "../../domain/currency/format";
 
 /**
@@ -47,6 +48,9 @@ interface Props {
   companyId: string | null;
   /** The seller's own names, so the reader can tell which side is us. */
   sellerNames: string[];
+  /** What this customer has paid in advance and not yet used, so the
+   *  bill form can offer to set it against this invoice. */
+  advances?: ReceiptVoucher[];
   onClose: () => void;
   /**
    * A bill was added. The caller reloads whatever shows bills.
@@ -65,7 +69,8 @@ type Stage =
   | { at: "check"; file: File; bill: PaymentBill; previewUrl: string; isPdf: boolean; note: string };
 
 export function UploadInvoiceFlow({
-  open, deal, customers, existingBills = [], currentUser, companyId, sellerNames, onClose, onAdded,
+  open, deal, customers, existingBills = [], currentUser, companyId, sellerNames,
+  advances = [], onClose, onAdded,
 }: Props) {
   const toast = useToast();
   const [stage, setStage] = useState<Stage>({ at: "pick" });
@@ -181,6 +186,7 @@ export function UploadInvoiceFlow({
         bill={stage.bill}
         customers={customers}
         existing={existingBills}
+        advances={advances}
         scan={{
           fileName: stage.file.name,
           previewUrl: stage.previewUrl,

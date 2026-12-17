@@ -92,6 +92,8 @@ export interface CustomerProfile {
    *  after each. Built from every bill, not only the unpaid ones — a
    *  statement that leaves out what was settled is not a statement. */
   statement: Statement;
+  /** Money received against no invoice, newest first. */
+  advances: ProfileAdvance[];
   deals: ProfileDeal[];
   lost: { reason?: string; competitor?: string; notes?: string } | null;
   notes: CustomerNote[];
@@ -208,6 +210,8 @@ export function buildCustomerProfile(
         payments: b.payments ?? [],
       })),
     }), sources.advances ?? []),
+    advances: [...(sources.advances ?? [])]
+      .sort((a, b) => String(b.receivedOn).localeCompare(String(a.receivedOn))),
     deals: [...(sources.deals ?? [])].sort((a, b) =>
       String(a.expectedClose ?? "").localeCompare(String(b.expectedClose ?? ""))),
     lost: customer.stage === "lost"

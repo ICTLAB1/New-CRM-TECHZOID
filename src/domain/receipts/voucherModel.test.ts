@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { voucherModel } from "./voucherModel";
+import { refundModel, voucherModel } from "./voucherModel";
+import { blankRefund, type RefundVoucher } from "./refund";
+import { voucherFilename } from "../../documents/pdf/receiptVoucher";
 import { blankVoucher, type ReceiptVoucher } from "./voucher";
 
 const money = (n: number) => `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
@@ -139,5 +141,58 @@ describe("the receipt voucher, as the customer reads it", () => {
     expect(m.supplier.gstin).toBe("");
     expect(m.recipient.addressLines).toEqual([]);
     expect(m.signature.by).toBe("");
+  });
+});
+
+describe("the refund voucher, as the customer reads it", () => {
+  const against = voucher();
+  const build = (over: Partial<RefundVoucher> = {}) => refundModel({
+    refund: { ...blankRefund("u1", "co1", against), number: "RF/26-27/0001", refundedOn: "2027-01-10", ...over },
+    against,
+    company: COMPANY,
+    customer: { city: "New Delhi", state: "Delhi", gstin: "07AAPFU0939F1ZX" },
+    signatory: { name: "Abhinav Jain" },
+    money,
+  });
+
+  it("names itself and the provision it is issued under", () => {
+    const m = build();
+    expect(m.title).toBe("Refund Voucher");
+    expect(m.authority).toContain("31(3)(e)");
+  });
+
+  it("names the receipt voucher it answers, first among the particulars", () => {
+    /* Rule 51(e) is the whole point of the document — the only
+       particular in either rule that points at another one. */
+    expect(build().receipt[0]).toEqual([
+      "Against receipt voucher", "RV/26-27/0001 dated 17 Dec 2026",
+    ]);
+  });
+
+  it("says the tax was PAID, not charged", () => {
+    /* Rule 51(i) is past tense: the tax already discharged on the
+       advance, now going back. "Charged" would read as a fresh charge. */
+    expect(build().money.map(([k]) => k)).toEqual([
+      "Amount of refund made", "CGST @ 9% paid", "SGST @ 9% paid", "Total",
+    ]);
+  });
+
+  it("turns the headings round: refunded by us, to them", () => {
+    const m = build();
+    expect(m.supplierHeading).toBe("REFUNDED BY");
+    expect(m.recipientHeading).toBe("REFUNDED TO");
+  });
+
+  it("says on its face when it is only a part refund", () => {
+    expect(build({ amount: 59000 }).legends.some((l) => l.includes("part refund"))).toBe(true);
+  });
+
+  it("gives the file a name that says which document it is", () => {
+    expect(voucherFilename(build())).toBe("Refund-Voucher-RF-26-27-0001.pdf");
+    expect(voucherFilename(build({ number: "" }))).toBe("Refund-Voucher-draft.pdf");
+  });
+
+  it("still answers the reverse-charge question", () => {
+    expect(build().reverseCharge).toBe("No");
   });
 });
