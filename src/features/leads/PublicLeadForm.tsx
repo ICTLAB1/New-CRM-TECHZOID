@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Check, Clock, Lock, ShieldCheck } from "lucide-react";
 import { Button, Card, Field, Input, Select, Textarea } from "../../components/primitives";
+import { displayName } from "../../domain/leads/repName";
 import { STATE_NAMES } from "../../domain/geo/states";
 import { SEGMENTS } from "../../domain/pipeline/stages";
 import { COUNTRIES } from "../../domain/geo/countries";
@@ -118,6 +120,19 @@ export function PublicLeadForm({ refId }: { refId: string }) {
     }
   };
 
+  const rep = displayName(branding?.repName);
+  const brandMark = (
+    <header className="lead-brand">
+      {branding?.company?.logo
+        ? <img src={branding.company.logo} alt="" className="public-logo" />
+        : null}
+      <div>
+        <div className="public-company">{branding?.company?.name || "Registration"}</div>
+        {branding?.company?.tagline ? <div className="lead-tagline">{branding.company.tagline}</div> : null}
+      </div>
+    </header>
+  );
+
   if (status === "loading") return <Centred>Loading…</Centred>;
 
   if (status === "invalid") {
@@ -135,18 +150,31 @@ export function PublicLeadForm({ refId }: { refId: string }) {
 
   if (status === "sent") {
     return (
-      <Centred>
-        <Card title="Thank you — we have your details">
-          <div className="stack">
-            <p style={{ margin: 0 }}>
-              {branding?.repName ? `${branding.repName} will be in touch shortly.` : "Someone will be in touch shortly."}
+      <main className="public-form">
+        <div className="public-panel lead-page">
+          {brandMark}
+          {/* THE LAST THING THEY SEE OF US. It says what happens next and
+              who it happens from — the two things somebody who has just
+              handed over their details actually wants to know. */}
+          <section className="lead-done">
+            <div className="lead-done-tick" aria-hidden="true"><Check size={22} /></div>
+            <h1>Thank you — we have your details</h1>
+            <p>
+              {rep ? `${rep} will prepare your quotation and be in touch shortly.`
+                   : "Your quotation will be prepared and somebody will be in touch shortly."}
             </p>
-            <p className="muted" style={{ margin: 0 }}>
-              You can close this page. There's nothing else to do.
+            <p className="lead-done-note">
+              It goes to the email address you gave us. There is nothing else for you to do, and you can
+              close this page.
             </p>
-          </div>
-        </Card>
-      </Centred>
+          </section>
+          {branding?.company?.name || branding?.company?.website ? (
+            <footer className="public-foot muted">
+              {[branding?.company?.name, branding?.company?.website].filter(Boolean).join(" · ")}
+            </footer>
+          ) : null}
+        </div>
+      </main>
     );
   }
 
@@ -155,39 +183,46 @@ export function PublicLeadForm({ refId }: { refId: string }) {
 
   return (
     <main className="public-form">
-      <div className="public-panel">
-        <header className="public-head">
-          {company?.logo ? <img src={company.logo} alt="" className="public-logo" /> : null}
-          <div>
-            <div className="public-company">{company?.name || "Registration"}</div>
-            {company?.tagline ? <div className="muted">{company.tagline}</div> : null}
-          </div>
-        </header>
+      <div className="public-panel lead-page">
+        {brandMark}
 
-        <form onSubmit={(e) => void submit(e)}>
-          <Card title="Your details">
-            <p className="muted" style={{ marginTop: 0 }}>
-              {branding?.repName
-                ? `${branding.repName} asked for these so your quotation is right first time.`
-                : "So your quotation is right first time."}
-              {" "}Anything marked optional can be left blank.
-            </p>
+        {/* WHY ANYBODY SHOULD FILL THIS IN, before the first box. The page
+            used to open straight onto fifteen fields under the heading
+            "Your details", which asks for a lot and offers nothing — and
+            it is the first thing a new customer ever sees of this
+            company. */}
+        <section className="lead-hero">
+          <h1>Let us get your quotation right first time</h1>
+          <p className="lead-hero-line">
+            {rep
+              ? `${rep} needs a few details to price this properly and to make out the paperwork in your company's name.`
+              : "We need a few details to price this properly and to make out the paperwork in your company's name."}
+          </p>
+          {/* Every one of these is a fact about this form, not a claim
+              about the company. Nothing here is invented. */}
+          <ul className="lead-points">
+            <li><Clock size={14} /> About two minutes</li>
+            <li><Lock size={14} /> No account, nothing to sign in to</li>
+            <li><ShieldCheck size={14} /> Used only to prepare your quotation</li>
+          </ul>
+        </section>
 
-            <div className="stack" style={{ marginTop: 14 }}>
+        <form onSubmit={(e) => void submit(e)} className="lead-form">
+          <Section n={1} title="About you" blurb="Who we should write to.">
               <div className="grid grid-2">
-                <Field label="Company or organisation">
+                <Field label={<Required>Company or organisation</Required>}>
                   <Input required value={form.company} onChange={set("company")} />
                 </Field>
-                <Field label="Your name">
+                <Field label={<Required>Your name</Required>}>
                   <Input required value={form.contact} onChange={set("contact")} />
                 </Field>
                 <Field label="Your role" hint="Optional.">
                   <Input value={form.designation} onChange={set("designation")} />
                 </Field>
-                <Field label="Email" hint="Where the quotation is sent.">
+                <Field label={<Required>Email</Required>} hint="Where the quotation is sent.">
                   <Input type="email" required value={form.email} onChange={set("email")} />
                 </Field>
-                <Field label="Phone">
+                <Field label={<Required>Phone</Required>}>
                   <Input required value={form.phone} onChange={set("phone")} placeholder="+91 98100 12345" />
                 </Field>
                 <Field label="Alternate phone" hint="Optional — for when the first one doesn't answer.">
@@ -210,15 +245,21 @@ export function PublicLeadForm({ refId }: { refId: string }) {
                   </Select>
                 </Field>
               </div>
+          </Section>
 
+          <Section
+            n={2}
+            title="Where to bill you"
+            blurb="This address is printed on the quotation and the invoice that follows it."
+          >
               <div className="grid grid-2">
-                <Field label="Billing address" hint="As it should appear on your invoice.">
-                  <Textarea rows={2} required value={form.address} onChange={set("address")} />
+                <Field label={<Required>Billing address</Required>} hint="As it should appear on your invoice.">
+                  <Textarea rows={4} required value={form.address} onChange={set("address")} />
                 </Field>
                 <div className="stack">
                   <div className="grid grid-2">
-                    <Field label="City"><Input required value={form.city} onChange={set("city")} /></Field>
-                    <Field label={isIndia ? "PIN code" : "Post code"}>
+                    <Field label={<Required>City</Required>}><Input required value={form.city} onChange={set("city")} /></Field>
+                    <Field label={<Required>{isIndia ? "PIN code" : "Post code"}</Required>}>
                       <Input required value={form.pincode} onChange={set("pincode")} />
                     </Field>
                   </div>
@@ -281,12 +322,18 @@ export function PublicLeadForm({ refId }: { refId: string }) {
                   </div>
                 </div>
               ) : null}
+          </Section>
 
-              {isIndia ? (
+          {isIndia ? (
+            <Section
+              n={3}
+              title="Tax details"
+              blurb="Both optional — but a GSTIN on the invoice is what lets you claim the input credit."
+            >
                 <div className="grid grid-2">
                   <Field
                     label="GSTIN"
-                    hint="Optional, but with it your invoice carries the tax credit you can claim."
+                    hint="15 characters, as printed on your registration certificate."
                     error={gstinBad ? gstinMessage(gstinCheck) : undefined}
                   >
                     <Input
@@ -304,8 +351,14 @@ export function PublicLeadForm({ refId }: { refId: string }) {
                     />
                   </Field>
                 </div>
-              ) : null}
+            </Section>
+          ) : null}
 
+          <Section
+            n={isIndia ? 4 : 3}
+            title="What you need"
+            blurb="All optional — anything here saves a phone call later."
+          >
               {/* Asked, not assumed. WhatsApp's own rules require consent
                   before a business sends the first message, and a tick
                   somebody chose is the only thing that counts as one. */}
@@ -343,44 +396,93 @@ export function PublicLeadForm({ refId }: { refId: string }) {
               <Field label="Anything we should know" hint="Optional — what you're looking for, quantities, timing.">
                 <Textarea rows={3} value={form.message} onChange={set("message")} />
               </Field>
+          </Section>
 
-              {/* Hidden from people, irresistible to bots. Deliberately not
-                  display:none — some bots skip those. */}
-              <div className="honeypot" aria-hidden="true">
-                <label htmlFor="lead-website">Leave this empty</label>
-                <input id="lead-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
-              </div>
+          {/* Hidden from people, irresistible to bots. Deliberately not
+              display:none — some bots skip those. */}
+          <div className="honeypot" aria-hidden="true">
+            <label htmlFor="lead-website">Leave this empty</label>
+            <input id="lead-website" tabIndex={-1} autoComplete="off" value={form.website} onChange={set("website")} />
+          </div>
 
-              {error ? <div className="notice notice-bad"><span>{error}</span></div> : null}
+          {error ? <div className="notice notice-bad"><span>{error}</span></div> : null}
 
-              <div className="row-tight">
-                <Button
-                  type="submit"
-                  tone="primary"
-                  disabled={
-                    sending || gstinBad
-                    || !form.company.trim() || !form.contact.trim()
-                    || !form.email.trim() || !form.phone.trim()
-                    || !form.address.trim() || !form.city.trim() || !form.pincode.trim()
-                    || (shipElsewhere && !form.shipAddress.trim())
-                  }
-                >
-                  {sending ? "Sending…" : "Send my details"}
-                </Button>
-              </div>
-              <div className="field-hint">
-                Used only to prepare your quotation and to get in touch about it.
-              </div>
-            </div>
-          </Card>
+          {/* THE SEND, ON ITS OWN. It was the last line of a long card,
+              which on a phone meant scrolling past fifteen fields to find
+              out whether there was anything left to do. */}
+          <div className="lead-send">
+            <Button
+              type="submit"
+              tone="primary"
+              size="lg"
+              disabled={
+                sending || gstinBad
+                || !form.company.trim() || !form.contact.trim()
+                || !form.email.trim() || !form.phone.trim()
+                || !form.address.trim() || !form.city.trim() || !form.pincode.trim()
+                || (shipElsewhere && !form.shipAddress.trim())
+              }
+            >
+              {sending ? "Sending…" : "Send my details"}
+            </Button>
+            <p className="lead-send-note">
+              {rep
+                ? `Goes straight to ${rep}. Used only to prepare your quotation and to get in touch about it.`
+                : "Used only to prepare your quotation and to get in touch about it."}
+            </p>
+          </div>
         </form>
 
-        {company?.website ? (
-          <footer className="public-foot muted">{company.website}</footer>
+        {/* Only what the company has actually published about itself —
+            never a registration, an address or a badge invented here. */}
+        {company?.name || company?.website ? (
+          <footer className="public-foot muted">
+            {[company?.name, company?.website].filter(Boolean).join(" · ")}
+          </footer>
         ) : null}
       </div>
     </main>
   );
+}
+
+/**
+ * One numbered step of the form.
+ *
+ * FIFTEEN FIELDS UNDER ONE HEADING is a form people abandon; the same
+ * fifteen under four numbered headings is four short ones, and at every
+ * point you can see which part you are in and how much is left. The number
+ * is the whole device — it turns a wall into a sequence.
+ */
+function Section({ n, title, blurb, children }: {
+  n: number;
+  title: string;
+  blurb?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="lead-step">
+      <div className="lead-step-head">
+        <span className="lead-step-no" aria-hidden="true">{n}</span>
+        <div>
+          <h2>{title}</h2>
+          {blurb ? <p>{blurb}</p> : null}
+        </div>
+      </div>
+      <div className="stack-wide">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * A label on a field that has to be filled in.
+ *
+ * The Send button is disabled until the required fields are there, and a
+ * disabled button with nothing saying why is the most annoying thing a
+ * form can do. Marked rather than described, so the eye can find the five
+ * fields that matter without reading sixteen labels.
+ */
+function Required({ children }: { children: React.ReactNode }) {
+  return <>{children}<span className="lead-req" title="Required"> *</span></>;
 }
 
 function Centred({ children }: { children: React.ReactNode }) {

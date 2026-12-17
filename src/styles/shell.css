@@ -681,6 +681,106 @@
 .public-company { font-size: var(--t-page); font-weight: 600; color: var(--ink); }
 .public-foot { margin-top: 14px; text-align: center; font-size: var(--t-small); }
 
+/* ── the registration form as a first impression ──────────────────────
+   REPORTED, with a screenshot: "make this more impressive and
+   professional." It was one white card holding fifteen fields under the
+   heading "Your details" — correct, and indistinguishable from a form
+   generator. It is the first page a customer ever sees of this company,
+   so it now opens with who is asking and why, and the fields underneath
+   are four numbered steps instead of one wall. */
+.lead-page { max-width: 760px; display: flex; flex-direction: column; gap: var(--gap-wide); }
+.lead-brand { display: flex; align-items: center; gap: 12px; margin: 0; }
+.lead-tagline { font-size: var(--t-small); color: var(--ink-4); }
+
+.lead-hero {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--brand);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+  padding: var(--gap-block);
+}
+.lead-hero h1 {
+  margin: 0;
+  font-size: var(--t-xl);
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.lead-hero-line { margin: 10px 0 0; font-size: var(--t-mid); color: var(--ink-2); max-width: 54ch; }
+.lead-points {
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  margin: var(--gap-wide) 0 0; padding: 0; list-style: none;
+}
+.lead-points li {
+  display: flex; align-items: center; gap: 6px;
+  font-size: var(--t-small); color: var(--ink-3);
+}
+.lead-points svg { color: var(--brand); flex: 0 0 auto; }
+
+.lead-form { display: flex; flex-direction: column; gap: var(--gap-wide); }
+.lead-step {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+  padding: var(--gap-block);
+}
+.lead-step-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: var(--gap-wide); }
+/* The number is the device that turns a wall of fields into a sequence,
+   so it is drawn as a thing rather than typed as a digit. */
+.lead-step-no {
+  flex: 0 0 auto;
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--brand-weak);
+  border: 1px solid var(--brand-rule);
+  color: var(--brand-deep);
+  font-size: var(--t-small); font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.lead-step-head h2 { margin: 0; font-size: var(--t-lg); font-weight: 600; color: var(--ink); }
+.lead-step-head p { margin: 3px 0 0; font-size: var(--t-small); color: var(--ink-4); max-width: 60ch; }
+
+.lead-send {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap) var(--gap-wide);
+  padding: var(--gap-wide) var(--gap-block);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+}
+.lead-send-note { margin: 0; font-size: var(--t-small); color: var(--ink-4); flex: 1 1 22ch; }
+.lead-req { color: var(--brand-deep); font-weight: 600; }
+
+/* The page after it is sent. Nothing to do here but say so clearly. */
+.lead-done {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+  padding: calc(var(--gap-block) * 1.5) var(--gap-block);
+  text-align: center;
+}
+.lead-done-tick {
+  width: 48px; height: 48px; margin: 0 auto var(--gap-wide);
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--good-weak); border: 1px solid var(--good-rule); color: var(--good);
+}
+.lead-done h1 { margin: 0; font-size: var(--t-page); color: var(--ink); }
+.lead-done p { margin: 10px auto 0; max-width: 46ch; color: var(--ink-2); }
+.lead-done-note { font-size: var(--t-small); color: var(--ink-4); }
+
+@media (max-width: 720px) {
+  .lead-hero, .lead-step, .lead-send { padding: var(--gap-wide); }
+  .lead-hero h1 { font-size: var(--t-page); }
+  /* The button goes full width: on a phone it is the only thing left to
+     do, and a 120px target floating in a 360px row does not look it. */
+  .lead-send .btn { width: 100%; justify-content: center; }
+}
+
 /* Off-screen rather than display:none — some bots skip hidden fields, and
    this one only works if they fill it in. */
 .honeypot { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
