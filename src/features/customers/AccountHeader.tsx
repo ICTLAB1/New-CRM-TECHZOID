@@ -1,0 +1,144 @@
+import { Building2, FileText, Layers, Mail, Phone, ReceiptText, RefreshCw, User } from "lucide-react";
+import { moneyList } from "../../domain/currency/format";
+import { fmtDate } from "../../domain/dates";
+import type { AccountSummary, Tally } from "../../domain/customers/accountSummary";
+import type { ProfileContact } from "../../domain/customers/profile";
+
+/**
+ * Who this customer is, and the four figures somebody opened them for.
+ *
+ * WHY IT IS AT THE TOP. "How much have we quoted them, how much have we
+ * billed them, what are they running, when does it renew" were all on the
+ * record already — spread down a page of panels, countable only by
+ * reading. The answer to each is one number, and a number that has to be
+ * worked out by eye is a number nobody has.
+ *
+ * THE PRIMARY CONTACT IS UP HERE TOO, with their phone and their email,
+ * because the commonest reason to open a customer is to ring somebody at
+ * it, and that was eleven fields down a form.
+ */
+
+const STAGE_TONE: Record<string, string> = {
+  customer: "good", won: "good", negotiation: "accent", quoted: "accent",
+  lead: "neutral", contacted: "neutral", qualified: "neutral", lost: "bad",
+};
+
+/** "Active customer", "Lead", "Lost" — what a person would say, not a key. */
+function stageLabel(stage: string | undefined): string {
+  const s = String(stage ?? "").trim();
+  if (!s) return "Open";
+  if (s.toLowerCase() === "customer") return "Active customer";
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** A figure, or the honest reason there isn't one. */
+function tallyValue(t: Tally): string {
+  if (t.count === 0) return "—";
+  /* NOT ADDED UP ACROSS CURRENCIES. The count is still true; the sum is
+     not, and printing one anyway is how a wrong figure reaches a meeting. */
+  if (t.mixedCurrency) return "more than one currency";
+  return moneyList(t.value, t.currency);
+}
+
+function Tile({ icon, label, figure, under }: {
+  icon: React.ReactNode;
+  label: string;
+  figure: React.ReactNode;
+  under?: React.ReactNode;
+}) {
+  return (
+    <div className="acct-tile">
+      <div className="acct-tile-top">
+        <span className="acct-tile-icon" aria-hidden="true">{icon}</span>
+        <span className="acct-tile-label">{label}</span>
+      </div>
+      <div className="acct-tile-figure">{figure}</div>
+      {under ? <div className="acct-tile-under">{under}</div> : null}
+    </div>
+  );
+}
+
+export function AccountHeader({ name, stage, since, contact, summary, actions }: {
+  name: string;
+  stage?: string;
+  /** When they became a record here. "" when nothing recorded it. */
+  since?: string;
+  contact?: ProfileContact;
+  summary: AccountSummary;
+  /** The buttons that act on this account — upload, send, and so on. */
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="stack-wide">
+      <div className="acct-head">
+        <div className="acct-id">
+          <span className="acct-avatar" aria-hidden="true"><Building2 size={22} /></span>
+          <div>
+            <div className="acct-name">{name}</div>
+            <div className="acct-meta">
+              <span className={`chip ${STAGE_TONE[String(stage ?? "").toLowerCase()] ?? "neutral"}`}>
+                {stageLabel(stage)}
+              </span>
+              {/* Only when it is known. "Customer since —" is a blank
+                  pretending to be a fact. */}
+              {since ? <span className="muted">Customer since {fmtDate(since)}</span> : null}
+            </div>
+          </div>
+        </div>
+
+        {contact ? (
+          <div className="acct-contact">
+            <div className="acct-contact-line">
+              <User size={14} aria-hidden="true" />
+              <div>
+                <strong>{contact.name}</strong>
+                {contact.role ? <div className="muted">{contact.role}</div> : null}
+              </div>
+            </div>
+            {contact.phone ? (
+              <a className="acct-contact-line" href={`tel:${contact.phone}`}>
+                <Phone size={14} aria-hidden="true" />{contact.phone}
+              </a>
+            ) : null}
+            {contact.email ? (
+              <a className="acct-contact-line" href={`mailto:${contact.email}`}>
+                <Mail size={14} aria-hidden="true" />{contact.email}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
+        {actions ? <div className="acct-actions">{actions}</div> : null}
+      </div>
+
+      <div className="acct-tiles">
+        <Tile
+          icon={<FileText size={15} />}
+          label="Quoted"
+          figure={summary.quotes.count}
+          under={tallyValue(summary.quotes)}
+        />
+        <Tile
+          icon={<ReceiptText size={15} />}
+          label="Invoiced"
+          figure={summary.invoices.count}
+          under={tallyValue(summary.invoices)}
+        />
+        <Tile
+          icon={<Layers size={15} />}
+          label="Products held"
+          figure={summary.products.lines}
+          under={summary.products.seats > 0
+            ? `${summary.products.seats.toLocaleString("en-IN")} seats`
+            : "no seat count"}
+        />
+        <Tile
+          icon={<RefreshCw size={15} />}
+          label="Next renewal"
+          figure={summary.nextRenewal?.on ? fmtDate(summary.nextRenewal.on) : "—"}
+          under={summary.nextRenewal?.product ?? "nothing on a term"}
+        />
+      </div>
+    </div>
+  );
+}

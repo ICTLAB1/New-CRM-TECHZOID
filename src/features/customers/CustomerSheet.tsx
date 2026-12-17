@@ -10,7 +10,10 @@ import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
 import { TenantPanel } from "./TenantPanel";
-import { Customer360Panel } from "./Customer360Panel";
+import { Customer360Panel, type AccountSection } from "./Customer360Panel";
+import { AccountHeader } from "./AccountHeader";
+import { accountSummary } from "../../domain/customers/accountSummary";
+import type { DocSource } from "../../domain/customers/documents";
 import { CustomerWhatsApp } from "../whatsapp/CustomerWhatsApp";
 import type { CustomerProfile } from "../../domain/customers/profile";
 import { addNote } from "../../domain/customers/notes";
@@ -29,6 +32,47 @@ import { grandTotalOf, mismatchNote, wonFigure, type ReconcileSource } from "../
 import { moneyList } from "../../domain/currency/format";
 import { CURRENCIES } from "../../domain/currency/currencies";
 import { TAX_TYPES } from "../../domain/tax/types";
+
+/**
+ * The tabs across the account, and which part of the record each shows.
+ *
+ * ONE COLUMN HELD ALL OF IT: statement, paperwork, products, renewals,
+ * activity, WhatsApp, notes, portal links, Microsoft tenants and files,
+ * stacked. On a customer of any age that is a page and a half of
+ * scrolling to reach the renewals.
+ *
+ * Overview is deliberately the money — the balance and the statement —
+ * because that is what changes what you say when they pick up the phone.
+ */
+type TabId = "overview" | "documents" | "products" | "renewals" | "activity" | "people" | "files" | "notes" | "setup";
+
+const SECTION_FOR: Record<TabId, AccountSection> = {
+  overview: "money",
+  documents: "documents",
+  products: "products",
+  renewals: "renewals",
+  activity: "activity",
+  people: "people",
+  notes: "notes",
+  /* These two tabs are the sheet's own panels; the 360 panel has nothing
+     to add to them. */
+  files: "none",
+  setup: "none",
+};
+
+function tabsFor(profile: CustomerProfile): { id: TabId; label: string; count?: number }[] {
+  return [
+    { id: "overview", label: "Overview" },
+    { id: "documents", label: "Quotes & invoices", count: profile.documents.length },
+    { id: "products", label: "Products", count: profile.licences.length },
+    { id: "renewals", label: "Renewals", count: profile.renewals.length },
+    { id: "activity", label: "Activity", count: profile.activities.length },
+    { id: "people", label: "Contacts", count: profile.contacts.length },
+    { id: "files", label: "Documents" },
+    { id: "notes", label: "Notes", count: profile.notes.length },
+    { id: "setup", label: "Portal & tenants" },
+  ];
+}
 
 /** Live feedback on the GSTIN field. Stays quiet while someone is still
  *  typing — an error under a half-entered field is just noise. */
@@ -95,17 +139,26 @@ export interface CustomerSheetProps {
   /** A bill was added from this sheet, so the screen can reload the
    *  statement rather than wait for the next open. */
   onBillAdded?: () => void;
+  /** Open one of this customer's documents on its own screen. Absent
+   *  where the sheet is shown somewhere that cannot navigate, and then
+   *  the rows are not dressed as buttons. */
+  onOpenDocument?: (source: DocSource, id: string) => void;
   onSave: (customer: Customer) => void;
   onClose: () => void;
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onSave, onClose, feedbackRequests, onRequestFeedback,
 }: CustomerSheetProps) {
   /* The accountant's upload, in two steps: read and file it, then send it.
      Separate state, because the first can succeed and the second be put
      off — a bill that exists and has not gone out yet is a normal state of
      affairs, and the Payment Tracker is already chasing it. */
+  /* Which part of the account is in view. Opens on the money, and is
+     forced open on everything for a record with no account yet. */
+  const [tab, setTab] = useState<TabId>("overview");
+  const on = (id: TabId) => isNew || tab === id;
+
   const [uploading, setUploading] = useState(false);
   const [sendingInvoice, setSendingInvoice] = useState<{ bill: PaymentBill; file: File } | null>(null);
   const [f, setF] = useState<Customer>({ ...customer, notes: customer.notes ?? [], customFields: customer.customFields ?? {} });
@@ -121,6 +174,10 @@ export function CustomerSheet({
   const filesRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focus !== "files" || !open) return;
+    /* The paperwork is a tab now, so it is SELECTED rather than scrolled
+       to — scrolling to a panel the tabs are not showing would scroll to
+       nothing at all. */
+    setTab("files");
     const t = setTimeout(() => filesRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 220);
     return () => clearTimeout(t);
   }, [focus, open]);
@@ -162,7 +219,12 @@ export function CustomerSheet({
          customer to look at — was below the fold under a form they were
          not editing. */
       wide
-      title={customerLabel(f)}
+      /* THE ACCOUNT NAMES ITSELF, once. On a saved record the header
+         below carries the name, the stage and the contact, so repeating
+         it in the panel's chrome printed the company twice, four lines
+         apart. A record with no account yet has no header, so the chrome
+         is the only thing that can say who this is. */
+      title={isNew || !profile ? customerLabel(f) : "Customer account"}
       description={customer.company ? "Editing an existing account." : "New account."}
       unsavedChanges={unsaved}
       onClose={onClose}
@@ -510,47 +572,82 @@ export function CustomerSheet({
         </div>
 
         <div className="account-main stack-wide">
-        {/* THE ACCOUNTANT'S OWN BUTTON. REPORTED: "invoices to be uploaded
-            by accountant manually here, so that it can go to customer via
-            email and whatsapp." It sits at the top of the account, above
-            the statement it adds a line to. Hidden on an unsaved record:
-            a bill filed against a customer that exists only in this
-            browser would have nothing to belong to. */}
-        {!isNew && customer.id && currentUser ? (
-          <div>
-            <Button tone="quiet" onClick={() => setUploading(true)}>
-              <FileUp size={15} /> Upload an invoice
-            </Button>
-            <div className="field-hint">
-              Already raised in Tally or by hand? Upload it, and it is read, filed against this
-              account and sent to the customer.
-            </div>
-          </div>
+        {/* WHO THEY ARE AND THE FOUR FIGURES SOMEBODY OPENED THEM FOR,
+            with the accountant's upload beside them. Hidden on an unsaved
+            record: there is no account yet to summarise, and a bill filed
+            against a customer that exists only in this browser would have
+            nothing to belong to. */}
+        {profile && !isNew ? (
+          <AccountHeader
+            name={customerLabel(f)}
+            stage={f.stage}
+            since={f.createdAt ? new Date(Number(f.createdAt)).toISOString().slice(0, 10) : ""}
+            contact={profile.contacts[0]}
+            summary={accountSummary(profile)}
+            actions={currentUser && customer.id ? (
+              <Button tone="quiet" onClick={() => setUploading(true)}>
+                <FileUp size={15} /> Upload an invoice
+              </Button>
+            ) : null}
+          />
         ) : null}
 
-        {/* What this company has been sent, and what came of it. Above the
-            notes because it is the thing most often being looked for. */}
-        {profile ? <Customer360Panel profile={profile} unavailable={unavailable} /> : null}
+        {/* TABS ACROSS THE ACCOUNT, not down it. Everything below used to
+            be one column: on a busy customer, reaching the renewals meant
+            a page and a half of scrolling past documents and notes. The
+            counts are on the tabs so the part you want can be found
+            without opening each one. */}
+        {profile && !isNew ? (
+          <nav className="acct-tabs" role="tablist" aria-label="This account">
+            {tabsFor(profile).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                className={`acct-tab${tab === t.id ? " on" : ""}`}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+                {t.count != null ? <span className="acct-tab-count">{t.count}</span> : null}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+
+        {/* What this company has been sent, and what came of it. */}
+        {profile ? (
+          <Customer360Panel
+            profile={profile}
+            unavailable={unavailable}
+            section={isNew ? "all" : SECTION_FOR[tab]}
+            onOpenDocument={onOpenDocument}
+          />
+        ) : null}
 
         {/* What has been said to them on WhatsApp, and whether it arrived.
             Nothing is shown when nothing has been sent. */}
-        {!isNew && customer.id ? (
+        {!isNew && customer.id && on("activity") ? (
           <CustomerWhatsApp companyId={companyId ?? null} customerId={customer.id} />
         ) : null}
 
         {/* Calls, emails and meetings. Folded into the record being edited
             rather than saved on its own, so a note and the follow-up date
             it was written to change go in together. */}
+        {on("notes") ? (
         <NotesPanel
           customer={f}
           currentUser={currentUser}
           onAdd={(draft) => setF((c) => addNote(c, draft, { id: currentUser?.id ?? "", name: currentUser?.name ?? "" }))}
         />
+        ) : null}
 
         {/* The link the customer follows to see their own documents. Below
             the notes rather than beside the contact details: issuing one is
             something you do occasionally and deliberately, not a field you
             fill in while typing a record. */}
+        {on("setup") ? (
+        <>
         <PortalPanel
           customerId={customer.id}
           saved={!isNew}
@@ -588,11 +685,14 @@ export function CustomerSheet({
             altPhone: answers.mobilePhone || cur.altPhone,
           }))}
         />
+        </>
+        ) : null}
 
         {/* Signed POs, credit applications, GST certificates — the paperwork
             a customer record acquires. Kept outside the form's own state:
             files are stored the moment they are dropped, so they survive
             closing this sheet without saving. */}
+        {on("files") ? (
         <div ref={filesRef}>
         <AttachmentsPanel
           recordType="customer"
@@ -602,6 +702,7 @@ export function CustomerSheet({
           title="Documents"
         />
         </div>
+        ) : null}
 
         {f.stage === "lost" && f.lostReason ? (
           <div className="row-tight">

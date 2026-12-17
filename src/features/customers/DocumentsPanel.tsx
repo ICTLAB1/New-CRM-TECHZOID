@@ -1,6 +1,7 @@
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
-import type { documentsForCustomer } from "../../domain/customers/documents";
+import { paidFor, type PaidState } from "../../domain/customers/paidAgainst";
+import type { documentsForCustomer, DocSource } from "../../domain/customers/documents";
 
 type Row = ReturnType<typeof documentsForCustomer>[number];
 
@@ -21,12 +22,30 @@ const TONE: Record<string, string> = {
  *
  * Amounts are worked out from the lines on each document, not read from a
  * figure stored on the row, so this cannot drift from the document itself.
+ *
+ * A ROW OPENS ITS DOCUMENT. Every line here names a record that lives on
+ * another screen, and reading it meant going to that screen and finding it
+ * again by number. Where the caller can navigate, the row is a button;
+ * where it cannot, the row is not dressed as one, because a row that looks
+ * clickable and is not is worse than a row that never offered.
+ *
+ * AND AN INVOICE SAYS WHETHER IT WAS PAID. That is the question actually
+ * asked of an invoice, and the answer sat two panels below in the
+ * statement, to be matched up by eye.
  */
-export function DocumentsPanel({ documents }: { documents: Row[] }) {
+export function DocumentsPanel({
+  documents, paid, onOpen, title = "Quotations, proformas and invoices",
+}: {
+  documents: Row[];
+  /** What has been paid against each invoice number — see paidAgainst. */
+  paid?: Map<string, PaidState>;
+  onOpen?: (source: DocSource, id: string) => void;
+  title?: string;
+}) {
   if (documents.length === 0) {
     return (
       <div className="stack">
-        <div className="pt-section-title">Quotations, proformas and invoices</div>
+        <div className="pt-section-title">{title}</div>
         <p className="muted" style={{ margin: 0 }}>Nothing has been raised for this customer yet.</p>
       </div>
     );
@@ -35,7 +54,7 @@ export function DocumentsPanel({ documents }: { documents: Row[] }) {
   return (
     <div className="stack">
       <div className="pt-section-title">
-        Quotations, proformas and invoices
+        {title}
         <span className="muted"> · {documents.length}</span>
       </div>
       <div className="table-wrap">
@@ -50,19 +69,53 @@ export function DocumentsPanel({ documents }: { documents: Row[] }) {
             </tr>
           </thead>
           <tbody>
-            {documents.map((d) => (
-              <tr key={`${d.source}:${d.id}`}>
-                <td data-label="Number" className="mono">{d.number}</td>
-                <td data-label="What">{d.kind}</td>
-                <td data-label="Date">{fmtDate(d.date)}</td>
-                <td data-label="Status">
-                  <span className={`chip ${TONE[d.status ?? ""] ?? "neutral"}`}>{d.status}</span>
-                </td>
-                {/* Never summed. A customer quoted in rupees and dollars has
-                    two totals, and one number across both is meaningless. */}
-                <td data-label="Value" className="num strong">{moneyList(d.amount, d.currency)}</td>
-              </tr>
-            ))}
+            {documents.map((d) => {
+              const state = d.source === "invoice" && paid ? paidFor(paid, d.number) : null;
+              return (
+                <tr
+                  key={`${d.source}:${d.id}`}
+                  className={onOpen ? "row-opens" : undefined}
+                  onClick={onOpen ? () => onOpen(d.source, d.id) : undefined}
+                >
+                  <td data-label="Number" className="mono">
+                    {/* THE NUMBER IS THE CONTROL, not the row. A <tr
+                        onClick> gives a mouse an enormous target and a
+                        keyboard nothing at all — see the rule in
+                        app/accessibility.test.ts. The row keeps its click
+                        as a convenience for whoever has a trackpad. */}
+                    {onOpen
+                      ? (
+                        <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); onOpen(d.source, d.id); }}>
+                          {d.number}
+                        </button>
+                      )
+                      : d.number}
+                  </td>
+                  <td data-label="What">{d.kind}</td>
+                  <td data-label="Date">{fmtDate(d.date)}</td>
+                  <td data-label="Status">
+                    <span className={`chip ${TONE[d.status ?? ""] ?? "neutral"}`}>{d.status}</span>
+                    {/* Only on an invoice, and only when a bill actually
+                        tracks it. Silence here means "not tracked", which
+                        is a different fact from "not paid" — and saying
+                        the second when we only know the first is how a
+                        customer gets chased for money they have paid. */}
+                    {state ? (
+                      <div className={`doc-paid ${state.settled ? "good" : state.writtenOff ? "muted" : "bad"}`}>
+                        {state.writtenOff
+                          ? "written off"
+                          : state.settled
+                            ? "paid in full"
+                            : `${moneyList(state.outstanding, state.currency)} outstanding`}
+                      </div>
+                    ) : null}
+                  </td>
+                  {/* Never summed. A customer quoted in rupees and dollars has
+                      two totals, and one number across both is meaningless. */}
+                  <td data-label="Value" className="num strong">{moneyList(d.amount, d.currency)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

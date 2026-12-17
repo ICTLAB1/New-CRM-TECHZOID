@@ -402,6 +402,14 @@ export function Workbench({
              already chosen, rather than a second mail composer here. */
           onSendProfile={(ids) => { setProfileFor(ids); setView("company-profile"); }}
           onConnectMailbox={() => setView("integrations")}
+          /* A document row on the customer opens the real record, on the
+             screen that owns it. The same route the header search uses,
+             so there is one way in and not two. */
+          onOpenDocument={(source, id) => request(
+            source === "quotation" ? "quotations" : source === "proforma" ? "proformas" : "invoices",
+            "open",
+            id,
+          )}
         />
       ) : view === "pipeline" ? (
         <main className="page">

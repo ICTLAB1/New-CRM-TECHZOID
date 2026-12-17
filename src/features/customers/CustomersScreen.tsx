@@ -66,6 +66,8 @@ export interface CustomersScreenProps {
   /** Lets the registration link be emailed from here rather than handed to
    *  whatever mail client the machine happens to have. */
   api?: IntegrationsApi;
+  /** Open one of a customer's documents on its own screen. */
+  onOpenDocument?: (source: "quotation" | "proforma" | "invoice", id: string) => void;
   /** Read for `confirmBeforeSave` and passed to the sheet. */
   settings?: Record<string, unknown>;
   onChange: (customers: Customer[], workspace: Workspace) => void;
@@ -91,7 +93,7 @@ type Pending = { customer: Customer; duplicate: ReturnType<typeof findDuplicate<
 
 export function CustomersScreen({
   documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, intent,
-  companyId, onSendProfile, onConnectMailbox }: CustomersScreenProps) {
+  companyId, onSendProfile, onConnectMailbox, onOpenDocument }: CustomersScreenProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
@@ -705,6 +707,7 @@ export function CustomersScreen({
              the customer from the same panel. */
           api={api}
           onBillAdded={reload360}
+          onOpenDocument={onOpenDocument}
           onSave={save}
           onClose={() => { setEditing(null); setFocusFiles(false); }}
         />

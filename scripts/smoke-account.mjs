@@ -66,6 +66,26 @@ await step("the panel is centred and wide", async () => {
   }
 });
 
+await step("the account opens with who they are and four figures", async () => {
+  const name = await page.locator(".acct-name").first().textContent();
+  const tiles = await page.locator(".acct-tile-label").allTextContents();
+  console.log(`     ${name} · tiles=${tiles.join(", ")}`);
+  if (tiles.length !== 4) throw new Error(`${tiles.length} tile(s)`);
+  const chip = await page.locator(".acct-meta .chip").first().getAttribute("class");
+  const chipText = await page.locator(".acct-meta .chip").first().textContent();
+  console.log(`     stage chip: "${chipText}" class="${chip}"`);
+  /* The name is said once: the panel's chrome stops repeating it. */
+  const chrome = await page.locator(".modal.wide .card-title").first().textContent();
+  console.log(`     panel chrome: ${chrome}`);
+  if (chrome?.includes(String(name))) throw new Error("the company is named twice over");
+});
+
+await step("the account is tabbed, with counts on the tabs", async () => {
+  const tabs = await page.locator(".acct-tab").allTextContents();
+  console.log(`     ${tabs.join(" | ")}`);
+  if (tabs.length < 8) throw new Error(`only ${tabs.length} tab(s)`);
+});
+
 await step("the statement of account is on it", async () => {
   const heading = page.locator(".modal.wide").getByText("Statement of account", { exact: false }).first();
   await heading.waitFor({ timeout: 8000 });
@@ -90,6 +110,33 @@ await step("the accountant can upload an invoice from here", async () => {
 });
 
 await page.screenshot({ path: "tmp/smoke-account-upload.png", fullPage: false });
+
+await step("the upload dialog closes again", async () => {
+  /* Scoped to the upload dialog itself: the customer sheet underneath
+     has a Cancel of its own, and Escape closes both. */
+  await page.locator(".modal").last().getByRole("button", { name: /cancel/i }).click();
+  await page.waitForTimeout(600);
+  const stillOpen = await page.getByText(/Choose the invoice you have already raised/i).count();
+  if (stillOpen) throw new Error("the upload dialog would not close");
+  const sheetGone = await page.locator(".modal.wide .acct-name").count();
+  if (!sheetGone) throw new Error("closing the upload dialog closed the account too");
+});
+
+await step("the paperwork tab lists the documents, and a row opens one", async () => {
+  await page.locator(".acct-tab", { hasText: "Quotes & invoices" }).first().click();
+  await page.waitForTimeout(500);
+  const rows = page.locator(".modal.wide .row-opens");
+  const n = await rows.count();
+  console.log(`     ${n} openable row(s)`);
+  if (n < 1) throw new Error("no document rows that open");
+  await rows.first().click();
+  await page.waitForTimeout(1200);
+  /* The sheet closes and the quotation screen opens its own editor. */
+  const stillThere = await page.locator(".modal.wide .acct-name").count();
+  console.log(`     customer panel still open after the click: ${stillThere > 0}`);
+});
+
+await page.screenshot({ path: "tmp/smoke-account-opened.png", fullPage: false });
 
 console.log(problems.length ? `\n${problems.length} console problem(s):` : "\nno console errors");
 for (const p of [...new Set(problems)].slice(0, 12)) console.log("  " + p);

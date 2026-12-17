@@ -2,26 +2,46 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { StatementPanel } from "./StatementPanel";
+import { paidAgainst } from "../../domain/customers/paidAgainst";
+import type { DocSource } from "../../domain/customers/documents";
 import type { CustomerProfile } from "../../domain/customers/profile";
 
 /**
- * Everything known about one customer, on one screen.
+ * Everything known about one customer, in the part of it being looked at.
  *
  * Sections appear only when they hold something — an empty "Opportunities"
  * heading tells you nothing and costs a scroll. The exception is anything
  * that could not be READ, which is said out loud: a section missing because
  * a query failed looks exactly like a section missing because there is
  * nothing in it, and those are opposite facts.
+ *
+ * IT USED TO RENDER ALL OF IT AT ONCE, which on a busy account was a page
+ * and a half of scrolling to reach the renewals. The sheet above it now
+ * puts tabs across the account and asks for one part at a time; the parts
+ * themselves are unchanged, and `section="all"` still draws the lot for
+ * anywhere that wants it whole.
  */
-export function Customer360Panel({ profile, unavailable = [] }: {
+
+export type AccountSection =
+  | "all" | "none" | "money" | "documents" | "products" | "renewals"
+  | "people" | "activity" | "notes";
+
+export function Customer360Panel({ profile, unavailable = [], section = "all", onOpenDocument }: {
   profile: CustomerProfile;
   unavailable?: string[];
+  section?: AccountSection;
+  onOpenDocument?: (source: DocSource, id: string) => void;
 }) {
   const { contacts, documents, activities, licences, renewals, outstanding, statement, deals, lost, notes } = profile;
   const seats = licences.reduce((n, l) => n + (Number(l.seats) || 0), 0);
+  /* "none" draws nothing at all: the tab showing is one of the sheet's
+     own panels, and an empty stack above it is a gap that reads as a
+     section that failed to load. */
+  const show = (part: AccountSection) => section !== "none" && (section === "all" || section === part);
+  const paid = paidAgainst(statement);
 
   return (
-    <div className="stack">
+    <div className="stack-wide">
       {unavailable.length > 0 ? (
         <p className="field-msg">
           Could not read: {unavailable.join(", ")}. Those sections are missing rather than empty.
@@ -30,7 +50,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
 
       {/* WHAT IS OWED COMES FIRST. It is the one thing on this record that
           changes what you say when they pick up the phone. */}
-      {outstanding.bills.length > 0 ? (
+      {show("money") && outstanding.bills.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">
             Outstanding
@@ -49,12 +69,16 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {/* AFTER WHAT IS OWED, BEFORE EVERYTHING ELSE. The balance says how
-          much; the statement says how it got there, which is the next thing
-          asked and the only one that settles an argument about it. */}
-      <StatementPanel statement={statement} />
+      {/* The balance says how much; the statement says how it got there,
+          which is the next thing asked and the only one that settles an
+          argument about it. */}
+      {show("money") ? <StatementPanel statement={statement} /> : null}
 
-      {contacts.length > 0 ? (
+      {show("documents")
+        ? <DocumentsPanel documents={documents} paid={paid} onOpen={onOpenDocument} />
+        : null}
+
+      {show("people") && contacts.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">People<span className="muted"> · {contacts.length}</span></div>
           <ul className="plain-list">
@@ -75,9 +99,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      <DocumentsPanel documents={documents} />
-
-      {licences.length > 0 ? (
+      {show("products") && licences.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">
             Products held
@@ -96,7 +118,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {renewals.length > 0 ? (
+      {show("renewals") && renewals.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">Renewals<span className="muted"> · soonest first</span></div>
           <ul className="plain-list">
@@ -110,7 +132,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {deals.length > 0 ? (
+      {show("documents") && deals.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">Opportunities<span className="muted"> · {deals.length}</span></div>
           <ul className="plain-list">
@@ -125,7 +147,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {lost ? (
+      {show("activity") && lost ? (
         <div className="stack">
           <div className="pt-section-title">Why this was lost</div>
           <p style={{ margin: 0 }}>
@@ -136,7 +158,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {activities.length > 0 ? (
+      {show("activity") && activities.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">Calls, emails and meetings<span className="muted"> · {activities.length}</span></div>
           <ul className="plain-list">
@@ -150,7 +172,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
         </div>
       ) : null}
 
-      {notes.length > 0 ? (
+      {show("notes") && notes.length > 0 ? (
         <div className="stack">
           <div className="pt-section-title">Notes<span className="muted"> · {notes.length}</span></div>
           <ul className="plain-list">
