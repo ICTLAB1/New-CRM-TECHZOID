@@ -4,7 +4,7 @@ import { Button, Field, Input, Select, Textarea } from "../../components/primiti
 import { MoreFields } from "../../components/MoreFields";
 import { fmtDate } from "../../domain/dates";
 import { moneyList } from "../../domain/currency/format";
-import { dueDateFor, daysBetween } from "../../domain/paymentTracker/schedule";
+import { dueDateFor, daysBetween, statusAfterPayments } from "../../domain/paymentTracker/schedule";
 import { phoneForStorage, saveBill, type PaymentBill } from "../../data/paymentTracker";
 import { applyAdvance, refundable } from "../../domain/receipts/refund";
 import { saveVoucher } from "../../data/receiptVouchers";
@@ -45,6 +45,25 @@ export function BillForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /* ── HAS IT ALREADY BEEN PAID? ────────────────────────────────────
+     REPORTED: "your panel is not asking when the payment is due or is
+     advance payment received", of an invoice emailed asking for money
+     that was already in the bank.
+
+     An invoice uploaded here is often one raised AFTER the money
+     arrived — a licence activated on payment, which is most of this
+     business. Nothing asked, so every such bill was filed as unpaid,
+     chased by the reminders, and emailed with a due date on it.
+
+     Offered on a NEW bill only. An existing one records its payments
+     through the Payment Tracker, which has the whole history; a second
+     way in here is how the same money gets entered twice. */
+  const [paidAlready, setPaidAlready] = useState(false);
+  const [paidText, setPaidText] = useState("");
+  const [paidOn, setPaidOn] = useState(bill.invoiceDate || "");
+  const [paidMethod, setPaidMethod] = useState("Bank Transfer / NEFT / RTGS");
+  const [paidRef, setPaidRef] = useState("");
+
   const set = (patch: Partial<PaymentBill>) => setB((cur) => {
     const next = { ...cur, ...patch };
     if (!dueByHand && ("invoiceDate" in patch || "creditDays" in patch)) {
@@ -72,6 +91,13 @@ export function BillForm({
   };
 
   const amount = Number(amountText.replace(/,/g, "")) || 0;
+  /* Blank means the whole invoice: the common case is paid in full, and
+     making somebody retype a figure that is already on the screen is how
+     the two come to disagree by a rupee. */
+  const paidNow = paidAlready
+    ? (paidText.trim() ? Number(paidText) || 0 : amount)
+    : 0;
+
   const phoneStored = phoneForStorage(phoneText);
   const phoneBad = !!phoneText.trim() && !phoneStored;
   const duplicate = existing.some((x) => x.id !== b.id && x.invoiceNo.trim().toLowerCase() === b.invoiceNo.trim().toLowerCase() && b.invoiceNo.trim());
@@ -82,6 +108,9 @@ export function BillForm({
     amount <= 0 && "Enter the invoice amount.",
     !b.invoiceDate && "Enter the invoice date.",
     b.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim()) && "That email address does not look right.",
+    paidAlready && paidNow <= 0 && "Enter what was received, or untick that it has been paid.",
+    paidAlready && paidNow > amount + 0.005 && "More has been received than the invoice is for. Check the figure.",
+    paidAlready && !paidOn && "Enter the date the payment was received.",
   ].filter(Boolean) as string[];
 
   const save = async () => {
@@ -90,6 +119,23 @@ export function BillForm({
     setError(null);
     try {
       let next: PaymentBill = { ...b, amount, phone: phoneStored, invoiceNo: b.invoiceNo.trim() };
+
+      /* MONEY THAT ARRIVED BEFORE THE INVOICE WAS FILED. Recorded as an
+         ordinary payment, so the statement, the reminders and the email
+         all read it the same way — there is no second notion of "paid"
+         anywhere in the CRM. */
+      if (paidAlready && paidNow > 0) {
+        next = {
+          ...next,
+          payments: [...(next.payments ?? []), {
+            id: `p${Date.now().toString(36)}`,
+            amount: paidNow,
+            date: paidOn,
+            method: paidMethod.trim(),
+            reference: paidRef.trim(),
+          }],
+        };
+      }
 
       /* THE ADVANCE GOES ON AS A PAYMENT, so the invoice keeps its full
          value and its full tax and only the amount PAYABLE comes down.
@@ -102,6 +148,19 @@ export function BillForm({
           next = { ...next, payments: [...(next.payments ?? []), applied.payment] };
         }
       }
+
+      /* A BILL PAID IN FULL IS NOT CHASED. Worked out from the payments
+         actually on it — the advance and the money received alike — by
+         the same function the Payment Tracker uses, so a bill filed as
+         settled here and one settled there end up in the same state. */
+      next = {
+        ...next,
+        status: statusAfterPayments(
+          next.status,
+          next.amount,
+          (next.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
+        ),
+      };
 
       const saved = await saveBill(next);
 
@@ -236,6 +295,56 @@ export function BillForm({
             ))}
           </div>
         </Field>
+
+        {/* HAS THE MONEY ALREADY COME IN? Asked where the invoice is
+            being filed, because the answer changes three things at once:
+            whether it is chased, what the statement says, and whether
+            the customer is emailed a due date or thanked. */}
+        {isNew ? (
+          <div className="stack">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={paidAlready}
+                onChange={(e) => setPaidAlready(e.target.checked)}
+              />
+              <span>Payment for this invoice has already been received</span>
+            </label>
+            {paidAlready ? (
+              <>
+                <div className="grid grid-2">
+                  <Field
+                    label="Amount received"
+                    hint={paidText.trim() ? undefined : `Blank means the whole invoice — ${moneyList(amount, b.currency)}`}
+                  >
+                    <Input
+                      inputMode="decimal"
+                      value={paidText}
+                      onChange={(e) => setPaidText(e.target.value)}
+                      placeholder={String(amount || "")}
+                    />
+                  </Field>
+                  <Field label="Received on">
+                    <Input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+                  </Field>
+                </div>
+                <div className="grid grid-2">
+                  <Field label="How">
+                    <Input value={paidMethod} onChange={(e) => setPaidMethod(e.target.value)} />
+                  </Field>
+                  <Field label="Reference" hint="UTR, cheque number — optional.">
+                    <Input value={paidRef} onChange={(e) => setPaidRef(e.target.value)} />
+                  </Field>
+                </div>
+                <p className="field-msg">
+                  {paidNow >= amount - 0.005
+                    ? "It will be filed as paid, no reminders will go out, and the customer's copy will thank them for the payment rather than ask for it."
+                    : `${moneyList(Math.max(0, amount - paidNow), b.currency)} will still be shown as owed, and the customer's copy will name both figures.`}
+                </p>
+              </>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* THE SAME MONEY, RECORDED TWICE. REPORTED: an advance was taken,
             then the invoice was saved with a payment on it for the same

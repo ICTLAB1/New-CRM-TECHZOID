@@ -4,7 +4,7 @@ import {
   type EmailCompany, type EmailSender,
 } from "../../domain/integrations/emailTemplate";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
-import { readInvoiceEmail, renderInvoiceEmail } from "../../domain/documents/invoiceEmail";
+import { readInvoiceEmail, renderInvoiceEmail, settlementOf } from "../../domain/documents/invoiceEmail";
 import { ccList } from "../../domain/customers/invoiceDelivery";
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
@@ -28,6 +28,15 @@ export interface InvoiceBillFacts {
   invoiceDate: string;
   dueDate: string;
   amount: number;
+  /**
+   * What has already been received against it — an advance set against
+   * the bill, or a payment recorded when it was uploaded.
+   *
+   * REPORTED: an invoice settled by an advance was emailed saying
+   * "Payment is due by 16 Jan 2027". The letter never asked what had
+   * been paid, so it could only ever ask for the money again.
+   */
+  paid?: number;
   currency: string;
   contactName: string;
   email: string;
@@ -77,6 +86,11 @@ export function composeInvoiceMessage(opts: {
   const date = bill.invoiceDate ? fmtDate(bill.invoiceDate) : "";
   const dueDate = bill.dueDate ? fmtDate(bill.dueDate) : "";
 
+  /* WHERE THIS INVOICE STANDS, which decides which letter goes out. */
+  const paidSoFar = Number(bill.paid) || 0;
+  const settlement = settlementOf({ amount: bill.amount, paid: paidSoFar });
+  const owed = Math.max(0, Math.round((bill.amount - paidSoFar) * 100) / 100);
+
   const stored = readInvoiceEmail(settings);
   const drafted = renderInvoiceEmail(stored.template, {
     contact: bill.contactName,
@@ -85,6 +99,9 @@ export function composeInvoiceMessage(opts: {
     amount,
     date,
     dueDate,
+    settlement,
+    paid: paidSoFar > 0 ? moneyList(paidSoFar, bill.currency) : "",
+    balance: owed > 0 ? moneyList(owed, bill.currency) : "",
     us: company.name ?? "",
   });
 

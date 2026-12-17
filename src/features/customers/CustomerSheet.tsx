@@ -21,6 +21,7 @@ import { fmtCurrencyPdf } from "../../domain/currency/format";
 import { cancelVoucher, listVouchers } from "../../data/receiptVouchers";
 import { deleteBill, getBill, removePayment } from "../../data/paymentTracker";
 import { filedInvoiceFor } from "../../data/filedInvoice";
+import { useInvoiceSender } from "./useInvoiceSender";
 import { retraction } from "../../domain/customers/statementEntry";
 import type { LedgerRow } from "../../domain/customers/ledger";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
@@ -194,6 +195,10 @@ export function CustomerSheet({
   const withCustomerCc = (bill: PaymentBill) => ({
     ...bill,
     cc: String(bill.cc ?? "").trim() || String(f.ccEmails ?? ""),
+    /* WHAT HAS ALREADY BEEN RECEIVED, so the letter does not ask a
+       customer who has paid in advance to pay again. The tracker calls
+       it amountPaid; the letter asks for `paid`. */
+    paid: Number(bill.amountPaid) || 0,
   });
 
   const [uploading, setUploading] = useState(false);
@@ -215,6 +220,10 @@ export function CustomerSheet({
   const reloadVouchers = () => setVoucherReloads((n) => n + 1);
   const [sendingInvoice, setSendingInvoice] =
     useState<{ bill: PaymentBill; file: File; reason?: string } | null>(null);
+  /* The mailbox invoices leave from — accounts@, where one is set. The
+     same answer the Send dialog uses, so the automatic send and the
+     manual one cannot disagree about the From address. */
+  const sender = useInvoiceSender(settings);
 
   /**
    * An uploaded invoice reaching the customer, without anybody pressing
@@ -288,6 +297,9 @@ export function CustomerSheet({
         {
           model, customer: f, currentUser, settings,
           companyId: companyId ?? null, amount: v.amount, currency: v.currency,
+          /* The accounts mailbox, same as an invoice. A receipt voucher
+             is an accounts document too. */
+          fromAccountId: sender?.from === "mailbox" ? sender.accountId : null,
         },
         receiptLetter({
           contact: String(f.contact ?? ""),
@@ -418,6 +430,21 @@ export function CustomerSheet({
       return;
     }
 
+    /* WHOSE ADDRESS IT GOES FROM. Reported: "why invoice is getting send
+       from my email.. it must go through accounts email". Where accounts@
+       is configured and this person has not been granted it, nothing is
+       sent automatically — the dialog opens with the reason, because
+       sending it from the wrong mailbox is worse than not sending it
+       yet. The same for an answer that has not arrived: it is a second
+       of waiting, against an invoice going out under the wrong name. */
+    if (!sender || sender.from === "blocked") {
+      setSendingInvoice({
+        bill, file,
+        reason: sender?.why ?? "Checking which mailbox invoices go from. Send it from here.",
+      });
+      return;
+    }
+
     toast("Sending the invoice to the customer…", "info");
     try {
       const base64 = await fileAsBase64(file);
@@ -433,6 +460,7 @@ export function CustomerSheet({
         html,
         attachment: { base64, filename: file.name },
         companyId: companyId ?? null,
+        fromAccountId: sender.from === "mailbox" ? sender.accountId : null,
         facts: composed.facts,
         wantEmail: true,
         wantWhatsApp: true,

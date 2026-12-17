@@ -8,6 +8,7 @@ import { IntegrationError, type IntegrationsApi, type MailboxConnection } from "
 import { integrationStatus, testVerificationConnection, type IntegrationStatus } from "../../data/verification";
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
+import { readInvoiceFrom } from "../../domain/customers/invoiceSender";
 
 /**
  * Settings → Integrations.
@@ -711,6 +712,24 @@ function InvoicingPanel({
   const [quoteCc, setQuoteCc] = useState(
     String(settings["quoteCcEmail"] ?? "abhinav.jain@techzoidtechnologies.com"),
   );
+  /* WHICH MAILBOX AN INVOICE LEAVES FROM. Reported: "why invoice is
+     getting send from my email.. it must go through accounts email". An
+     invoice carries the company's bank details and it is what an
+     accounts department replies to, so it should not go out under
+     whoever happened to be signed in. */
+  const [fromAccountId, setFromAccountId] = useState(readInvoiceFrom(settings));
+  const [mailboxes, setMailboxes] = useState<{ id: string; email: string }[]>([]);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const { mySendingAccounts } = await import("../../data/outreach");
+        const rows = await mySendingAccounts();
+        setMailboxes(rows.map((r) => ({ id: r.id, email: r.email })));
+      } catch {
+        setMailboxes([]);
+      }
+    })();
+  }, []);
 
   const save = () => {
     onChange({
@@ -718,11 +737,15 @@ function InvoicingPanel({
       invoicingEmail: to.trim(),
       invoicingCc: cc.trim(),
       quoteCcEmail: quoteCc.trim(),
+      /* Kept beside the invoice email's wording, which is the other half
+         of the same decision: what the letter says and who it is from. */
+      invoiceEmail: { ...(settings["invoiceEmail"] as object ?? {}), fromAccountId },
     });
     toast("Email addresses saved");
   };
 
   const dirty =
+    fromAccountId !== readInvoiceFrom(settings) ||
     to.trim() !== String(settings["invoicingEmail"] ?? "") ||
     cc.trim() !== String(settings["invoicingCc"] ?? "") ||
     quoteCc.trim() !== String(settings["quoteCcEmail"] ?? "abhinav.jain@techzoidtechnologies.com");
@@ -748,6 +771,40 @@ function InvoicingPanel({
               placeholder="manager@example.com" />
           </Field>
         </div>
+      </div>
+
+      <div style={{ marginTop: 18, borderTop: "1px solid var(--rule)", paddingTop: 14 }}>
+        <span className="eyebrow">Invoices and receipts to the customer</span>
+        <div className="grid grid-2" style={{ marginTop: 8 }}>
+          <Field
+            label="Sent from"
+            hint="The customer sees this address and replies to it. Leave it as the sender's own mailbox only if there is no accounts mailbox."
+          >
+            <Select
+              value={fromAccountId}
+              disabled={!canEdit || mailboxes.length === 0}
+              onChange={(e) => setFromAccountId(e.target.value)}
+            >
+              <option value="">Whoever is signed in</option>
+              {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
+            </Select>
+          </Field>
+        </div>
+        {mailboxes.length === 0 ? (
+          <p className="field-msg">
+            No shared mailbox is connected. Connect accounts@ under Shared mailboxes above, and it
+            can be chosen here.
+          </p>
+        ) : !fromAccountId ? (
+          <p className="field-msg">
+            Invoices go out from whoever presses Send, so the customer replies to that person.
+          </p>
+        ) : (
+          <p className="field-msg">
+            Anyone who sends an invoice must be granted this mailbox, or the CRM will refuse the
+            send rather than fall back to their own address.
+          </p>
+        )}
       </div>
 
       <div style={{ marginTop: 18, borderTop: "1px solid var(--rule)", paddingTop: 14 }}>

@@ -10,6 +10,7 @@ import {
 } from "./invoiceMessage";
 import { moneyList } from "../../domain/currency/format";
 import type { IntegrationsApi } from "../../integrations/api";
+import { useInvoiceSender } from "./useInvoiceSender";
 
 /**
  * Sending an invoice the accountant raised elsewhere — by hand.
@@ -44,6 +45,12 @@ export function SendInvoiceDialog({
 }: Props) {
   const toast = useToast();
 
+  /* WHICH MAILBOX THIS LEAVES FROM, and whether it may. Reported: "why
+     invoice is getting send from my email.. it must go through accounts
+     email". Null while the answer is still being fetched — sending
+     before it arrives is what sent them from the wrong address. */
+  const sender = useInvoiceSender(settings);
+
   const composed = useMemo(
     () => composeInvoiceMessage({ bill, currentUser, settings }),
     [bill, currentUser, settings],
@@ -70,6 +77,8 @@ export function SendInvoiceDialog({
 
   const send = async () => {
     if (!api) { toast("Sending needs a deployed site.", "bad"); return; }
+    if (!sender) { toast("Still checking which mailbox this goes from.", "warn"); return; }
+    if (sender.from === "blocked" && wantEmail) { toast(sender.why, "bad"); return; }
     setBusy(true);
     try {
       const base64 = await fileAsBase64(file);
@@ -81,6 +90,7 @@ export function SendInvoiceDialog({
         body: message, html,
         attachment: { base64, filename: file.name },
         companyId,
+        fromAccountId: sender.from === "mailbox" ? sender.accountId : null,
         facts: composed.facts,
         wantEmail, wantWhatsApp,
       });
@@ -122,6 +132,18 @@ export function SendInvoiceDialog({
       <div className="stack-wide">
         {/* Why this opened at all, when it opened by itself. */}
         {reason ? <div className="notice notice-bad"><span>{reason}</span></div> : null}
+
+        {/* WHOSE ADDRESS THE CUSTOMER WILL SEE. Said before it goes, not
+            discovered in their reply. */}
+        {sender?.from === "mailbox" ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Sending from <strong>{sender.email}</strong>. Replies go there, not to you.
+          </p>
+        ) : sender?.from === "blocked" ? (
+          <div className="notice notice-bad"><span>{sender.why}</span></div>
+        ) : sender ? (
+          <p className="muted" style={{ margin: 0 }}>{sender.why}</p>
+        ) : null}
 
         <div className="stack">
           <label className="check">

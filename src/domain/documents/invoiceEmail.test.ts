@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_INVOICE_EMAIL, decideInvoiceEmail, dueLine, markInvoiceEmailed,
-  readInvoiceEmail, renderInvoiceEmail,
+  readInvoiceEmail, renderInvoiceEmail, settlementOf,
 } from "./invoiceEmail";
 
 /**
@@ -112,7 +112,10 @@ describe("what the customer reads", () => {
   });
 
   it("uses an Admin's own wording when they have written some", () => {
-    const own = { subject: "Your invoice {invoiceNo}", body: "Hello {Name}, {amount} please." };
+    const own = {
+      subject: "Your invoice {invoiceNo}", body: "Hello {Name}, {amount} please.",
+      paidSubject: DEFAULT_INVOICE_EMAIL.paidSubject, paidBody: DEFAULT_INVOICE_EMAIL.paidBody,
+    };
     expect(mail(own)).toEqual({
       subject: "Your invoice TZ/INV/2627/0188",
       body: "Hello Rajesh, Rs. 1,18,000.00 please.",
@@ -136,5 +139,79 @@ describe("the setting", () => {
     const t = readInvoiceEmail({ invoiceEmail: { subject: "", body: "   " } }).template;
     expect(t.subject).toBe(DEFAULT_INVOICE_EMAIL.subject);
     expect(t.body).toBe(DEFAULT_INVOICE_EMAIL.body);
+  });
+});
+
+/**
+ * REPORTED, of an invoice already settled by an advance: "this email
+ * showing payment due when we have already settled the advance payment
+ * against this invoice ... this mail must be like, thank you for the
+ * advance payment ... the order is complete."
+ */
+describe("an invoice that has already been paid", () => {
+  const paidFields = {
+    contact: "Rajesh Kumar", company: "Northwind", invoiceNo: "TTPL/2026-27/399",
+    amount: "Rs. 2,21,250.00", date: "17 Dec 2026", dueDate: "16 Jan 2027",
+    us: "TechZoid Technologies Private Limited",
+  };
+
+  it("knows settled from part paid from owed", () => {
+    expect(settlementOf({ amount: 221250, paid: 221250 })).toBe("settled");
+    expect(settlementOf({ amount: 221250, paid: 100000 })).toBe("part");
+    expect(settlementOf({ amount: 221250, paid: 0 })).toBe("due");
+    /* A hundredth short is paid, not outstanding by a rounding error. */
+    expect(settlementOf({ amount: 100, paid: 99.999 })).toBe("settled");
+    /* An invoice of nil is a data fault, not a paid invoice. */
+    expect(settlementOf({ amount: 0, paid: 0 })).toBe("due");
+  });
+
+  it("thanks them and never asks for the money again", () => {
+    const mail = renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, { ...paidFields, settlement: "settled" });
+    expect(mail.body).toMatch(/Thank you for your payment/);
+    expect(mail.body).toMatch(/settled in full/);
+    expect(mail.body).toMatch(/your order is complete/);
+    /* THE FAULT ITSELF: the due date must not appear anywhere. */
+    expect(mail.body).not.toMatch(/Payment is due/);
+    expect(mail.body).not.toMatch(/16 Jan 2027/);
+    expect(mail.subject).toMatch(/received with thanks/);
+  });
+
+  it("still attaches and still asks how we did", () => {
+    /* The settled letter is a different letter, not a shorter one. */
+    const mail = renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, { ...paidFields, settlement: "settled" });
+    expect(mail.body).toMatch(/TTPL\/2026-27\/399/);
+    expect(mail.body).toMatch(/Rs\. 2,21,250\.00/);
+    expect(mail.body).toMatch(/Google:/);
+  });
+
+  it("names both figures on a part-paid invoice", () => {
+    const mail = renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, {
+      ...paidFields, settlement: "part",
+      paid: "Rs. 1,00,000.00", balance: "Rs. 1,21,250.00",
+    });
+    expect(mail.body).toMatch(/We have received Rs\. 1,00,000\.00, with thanks\./);
+    expect(mail.body).toMatch(/balance of Rs\. 1,21,250\.00 is due by 16 Jan 2027/);
+    expect(mail.subject).not.toMatch(/received with thanks/);
+  });
+
+  it("does not invent a due date for a part-paid invoice that has none", () => {
+    const mail = renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, {
+      ...paidFields, dueDate: "", settlement: "part",
+      paid: "Rs. 1,00,000.00", balance: "Rs. 1,21,250.00",
+    });
+    expect(mail.body).toMatch(/balance of Rs\. 1,21,250\.00 is still outstanding/);
+    expect(mail.body).not.toMatch(/due by/);
+  });
+
+  it("leaves an unpaid invoice exactly as it was", () => {
+    const mail = renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, { ...paidFields, settlement: "due" });
+    expect(mail.body).toMatch(/Thank you for your business/);
+    expect(mail.body).toMatch(/Payment is due by 16 Jan 2027\./);
+  });
+
+  it("treats an email with no settlement stated as one that is owed", () => {
+    /* Older callers must not start thanking people who have not paid. */
+    expect(renderInvoiceEmail(DEFAULT_INVOICE_EMAIL, paidFields).body)
+      .toMatch(/Payment is due by 16 Jan 2027\./);
   });
 });

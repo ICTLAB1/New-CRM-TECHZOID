@@ -34,6 +34,16 @@ export interface InvoiceSendRequest {
   html: string;
   attachment: { base64: string; filename: string };
   companyId: string | null;
+  /**
+   * The shared mailbox this goes out from, or null for the sender's own.
+   *
+   * REPORTED: "why invoice is getting send from my email.. it must go
+   * through accounts email". An invoice is the company's document: it
+   * carries the company's bank details and it is what an accounts
+   * department replies to. Which mailbox is `invoiceSender`'s decision,
+   * in domain/customers/invoiceSender — this only carries it.
+   */
+  fromAccountId?: string | null;
   /** The facts the WhatsApp message states, bar the inbox. */
   facts: {
     invoiceNo: string;
@@ -52,6 +62,7 @@ export interface InvoiceSendApi {
     to: string; cc?: string; subject: string; message: string; html?: string;
     attachment?: { base64: string; filename: string } | null;
     companyId?: string | null;
+    fromAccountId?: string | null;
   }): Promise<unknown>;
   sendWhatsApp(to: string, message: string): Promise<void>;
 }
@@ -102,6 +113,7 @@ export async function sendInvoiceToCustomer(
         html: request.html,
         attachment: request.attachment,
         companyId: request.companyId,
+        fromAccountId: request.fromAccountId ?? null,
       });
       emailed = request.to.trim();
       copied = cc;

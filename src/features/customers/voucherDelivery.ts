@@ -34,6 +34,13 @@ export interface VoucherSendContext {
   currentUser: { id: string; name: string; email?: string; phone?: string };
   settings: Record<string, unknown>;
   companyId: string | null;
+  /**
+   * The shared mailbox this goes out from, or null for the sender's own.
+   *
+   * A receipt voucher is an accounts document exactly as an invoice is,
+   * so it takes the same route — see domain/customers/invoiceSender.
+   */
+  fromAccountId?: string | null;
   /** The amount the message states, already formatted. */
   amount: number;
   currency: string;
@@ -98,6 +105,7 @@ export async function sendVoucher(
     html: buildEmailHtml(content),
     attachment: { base64, filename },
     companyId: ctx.companyId,
+    fromAccountId: ctx.fromAccountId ?? null,
     facts: {
       invoiceNo: ctx.model.number,
       amount: moneyList(ctx.amount, ctx.currency),

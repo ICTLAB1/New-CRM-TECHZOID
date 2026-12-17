@@ -9,6 +9,7 @@ import {
 import { voucherModel } from "../../domain/receipts/voucherModel";
 import { saveVoucher, spentSerials } from "../../data/receiptVouchers";
 import { receiptLetter, sendVoucher } from "./voucherDelivery";
+import { useInvoiceSender } from "./useInvoiceSender";
 import { fmtCurrencyPdf, moneyList } from "../../domain/currency/format";
 import { STATE_NAMES } from "../../domain/geo/states";
 import type { Customer } from "../../domain/customers/customer";
@@ -69,6 +70,9 @@ export function RecordAdvanceDialog({
   open, customer, currentUser, settings, companyId, api, onClose, onIssued,
 }: Props) {
   const toast = useToast();
+  /* The accounts mailbox, where one is set: a receipt voucher goes out
+     from the same address as an invoice. */
+  const sender = useInvoiceSender(settings);
   const company = (settings["company"] ?? {}) as Record<string, string>;
   const sellerState = String(company.state ?? "");
 
@@ -141,6 +145,8 @@ export function RecordAdvanceDialog({
         {
           model, customer, currentUser, settings,
           companyId, amount: v.amount, currency: v.currency,
+          /* The accounts mailbox, same as an invoice. */
+          fromAccountId: sender?.from === "mailbox" ? sender.accountId : null,
         },
         receiptLetter({
           contact: String(customer.contact ?? ""),
