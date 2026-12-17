@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { ToastProvider } from "../../components/Toast";
+import { SendInvoiceDialog } from "./SendInvoiceDialog";
+import type { IntegrationsApi } from "../../integrations/api";
+
+/**
+ * The accountant's send, as it actually goes out.
+ *
+ * The thing worth guarding here is the ORDER and the HONESTY of the two
+ * messages: the email carries the file, the WhatsApp message carries the
+ * facts and says where the copy went — and must not say that when the
+ * email did not go.
+ */
+
+afterEach(cleanup);
+
+const bill = {
+  invoiceNo: "TTPL/25-26/0142",
+  invoiceDate: "2026-01-10",
+  dueDate: "2026-02-09",
+  amount: 118000,
+  currency: "INR",
+  contactName: "Rajesh Kumar",
+  email: "rajesh@trident.example",
+  phone: "+91 98100 12345",
+  customerName: "Trident Realty Pvt Ltd",
+};
+
+const file = new File(["%PDF-1.4 pretend"], "INV-0142.pdf", { type: "application/pdf" });
+
+const mount = (api: Partial<IntegrationsApi>) => {
+  const close = vi.fn();
+  render(
+    <ToastProvider>
+      <SendInvoiceDialog
+        open
+        bill={bill}
+        file={file}
+        currentUser={{ id: "u1", name: "Priya Sharma", email: "priya@techzoid.example" }}
+        settings={{ company: { name: "TechZoid Technologies" } }}
+        companyId="co1"
+        api={api as IntegrationsApi}
+        onClose={close}
+      />
+    </ToastProvider>,
+  );
+  return { close };
+};
+
+describe("sending an uploaded invoice to the customer", () => {
+  it("attaches the uploaded file to the email, and names it", async () => {
+    const sendEmail = vi.fn(async (_req: unknown) => ({ via: "microsoft" as const }));
+    mount({ sendEmail, sendWhatsApp: vi.fn(async () => {}) });
+
+    expect(screen.getByText(/INV-0142\.pdf attached/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+
+    await waitFor(() => expect(sendEmail).toHaveBeenCalled());
+    const sent = sendEmail.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(sent.to).toBe("rajesh@trident.example");
+    expect(String(sent.subject)).toContain("TTPL/25-26/0142");
+    expect((sent.attachment as { filename: string }).filename).toBe("INV-0142.pdf");
+    expect(String((sent.attachment as { base64: string }).base64).length).toBeGreaterThan(0);
+  });
+
+  it("tells the customer on WhatsApp which inbox the copy went to", async () => {
+    const sendWhatsApp = vi.fn(async () => {});
+    mount({ sendEmail: vi.fn(async () => ({ via: "microsoft" as const })), sendWhatsApp });
+
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await waitFor(() => expect(sendWhatsApp).toHaveBeenCalled());
+
+    const [to, message] = sendWhatsApp.mock.calls[0] as unknown as [string, string];
+    expect(to).toBe("919810012345");
+    expect(message).toContain("TTPL/25-26/0142");
+    expect(message).toContain("A copy has been emailed to rajesh@trident.example.");
+    expect(message.toLowerCase()).not.toContain("attach");
+  });
+
+  it("does not claim a copy was emailed when the email failed", async () => {
+    const sendWhatsApp = vi.fn(async () => {});
+    mount({
+      sendEmail: vi.fn(async () => { throw new Error("Mailbox not connected"); }),
+      sendWhatsApp,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await waitFor(() => expect(sendWhatsApp).toHaveBeenCalled());
+
+    const message = (sendWhatsApp.mock.calls[0] as unknown as [string, string])[1];
+    expect(message).toContain("A copy will follow by email.");
+    expect(message).not.toContain("emailed to");
+  });
+
+  it("reports the half that failed rather than saying it was sent", async () => {
+    mount({
+      sendEmail: vi.fn(async () => ({ via: "microsoft" as const })),
+      sendWhatsApp: vi.fn(async () => { throw new Error("WhatsApp isn't connected yet."); }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    /* One sentence that says both halves: what went, and what did not. */
+    await waitFor(() => expect(
+      screen.getByText(/Invoice emailed to rajesh@trident\.example\. But WhatsApp: WhatsApp isn't connected yet\./),
+    ).toBeTruthy());
+  });
+
+  it("stays open when nothing went, so the typed message is not lost", async () => {
+    const { close } = mount({
+      sendEmail: vi.fn(async () => { throw new Error("Mailbox not connected"); }),
+      sendWhatsApp: vi.fn(async () => { throw new Error("not connected"); }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await waitFor(() => expect(screen.getByText(/The invoice was not sent/)).toBeTruthy());
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("will not send with nowhere to send it", () => {
+    mount({ sendEmail: vi.fn(), sendWhatsApp: vi.fn() });
+
+    fireEvent.click(screen.getByLabelText(/Email it/i, { selector: "input" }));
+    fireEvent.click(screen.getByLabelText(/Message it on WhatsApp/i, { selector: "input" }));
+
+    expect(screen.getByRole("button", { name: /Nowhere to send it/i }).hasAttribute("disabled")).toBe(true);
+  });
+});

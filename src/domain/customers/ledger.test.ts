@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+import { buildStatement, ledgerBills, paymentLabel, type LedgerBill } from "./ledger";
+
+const bill = (over: Partial<LedgerBill> = {}): LedgerBill => ({
+  id: "b1",
+  invoiceNo: "INV-0001",
+  invoiceDate: "2026-01-10",
+  amount: 100000,
+  currency: "INR",
+  status: "open",
+  payments: [],
+  ...over,
+});
+
+describe("the statement of account", () => {
+  it("is empty for a customer who has never been billed", () => {
+    const s = buildStatement([]);
+    expect(s.rows).toEqual([]);
+    expect(s.invoiced).toBe(0);
+    expect(s.outstanding).toBe(0);
+  });
+
+  it("puts an invoice in as a debit and a payment as a credit", () => {
+    const s = buildStatement([bill({
+      payments: [{ id: "p1", date: "2026-02-01", amount: 40000, method: "NEFT", reference: "N9931" }],
+    })]);
+
+    expect(s.rows.map((r) => [r.kind, r.change])).toEqual([
+      ["invoice", 100000],
+      ["payment", -40000],
+    ]);
+    expect(s.invoiced).toBe(100000);
+    expect(s.received).toBe(40000);
+    expect(s.outstanding).toBe(60000);
+  });
+
+  it("carries a running balance down the page", () => {
+    const s = buildStatement([
+      bill({ id: "b1", invoiceNo: "INV-1", invoiceDate: "2026-01-10", amount: 50000 }),
+      bill({
+        id: "b2", invoiceNo: "INV-2", invoiceDate: "2026-02-10", amount: 30000,
+        payments: [{ id: "p1", date: "2026-02-20", amount: 20000 }],
+      }),
+    ]);
+
+    expect(s.rows.map((r) => [r.on, r.balance])).toEqual([
+      ["2026-01-10", 50000],
+      ["2026-02-10", 80000],
+      ["2026-02-20", 60000],
+    ]);
+  });
+
+  it("reads oldest first, and an invoice comes before the payment made the same day", () => {
+    const s = buildStatement([bill({
+      invoiceDate: "2026-03-01",
+      payments: [{ id: "p1", date: "2026-03-01", amount: 100000 }],
+    })]);
+
+    expect(s.rows.map((r) => r.kind)).toEqual(["invoice", "payment"]);
+    expect(s.rows[1]!.balance).toBe(0);
+  });
+
+  it("lists a day's charge before a credit that landed on another bill the same day", () => {
+    /* The two rows belong to different invoices, so nothing but the sort
+       decides their order, and a statement reads charges before credits. */
+    const s = buildStatement([
+      bill({
+        id: "b1", invoiceNo: "INV-1", invoiceDate: "2026-01-01", amount: 40000,
+        payments: [{ id: "p1", date: "2026-03-01", amount: 40000 }],
+      }),
+      bill({ id: "b2", invoiceNo: "INV-2", invoiceDate: "2026-03-01", amount: 25000 }),
+    ]);
+
+    expect(s.rows.map((r) => r.id)).toEqual(["invoice:b1", "invoice:b2", "payment:b1:p1"]);
+    expect(s.rows.map((r) => r.balance)).toEqual([40000, 65000, 25000]);
+  });
+
+  it("sits a payment with no date beside its own invoice, not at the top", () => {
+    /* A payment sorted to the front would show money arriving before the
+       invoice it answers — an advance nobody made. */
+    const s = buildStatement([
+      bill({ id: "b1", invoiceNo: "INV-1", invoiceDate: "2026-01-05", amount: 10000 }),
+      bill({
+        id: "b2", invoiceNo: "INV-2", invoiceDate: "2026-06-05", amount: 20000,
+        payments: [{ id: "p1", date: "", amount: 20000 }],
+      }),
+    ]);
+
+    expect(s.rows.map((r) => r.id)).toEqual(["invoice:b1", "invoice:b2", "payment:b2:p1"]);
+    expect(s.rows.map((r) => r.balance)).toEqual([10000, 30000, 10000]);
+  });
+
+  it("withholds the balance when the bills are in more than one currency", () => {
+    const s = buildStatement([
+      bill({ id: "b1", currency: "INR", amount: 100000 }),
+      bill({ id: "b2", currency: "USD", amount: 1200, invoiceDate: "2026-02-01", invoiceNo: "INV-2" }),
+    ]);
+
+    /* The rows are still there — each says its own currency — but nothing
+       is added up, because rupees plus dollars is wrong in both. */
+    expect(s.rows).toHaveLength(2);
+    expect(s.rows.every((r) => r.balance === null)).toBe(true);
+    expect(s.currency).toBe("");
+  });
+
+  it("still shows a written-off invoice, and stops counting it as owed", () => {
+    const s = buildStatement([bill({ status: "written_off" })]);
+
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0]!.writtenOff).toBe(true);
+    expect(s.rows[0]!.balance).toBe(0);
+    expect(s.invoiced).toBe(100000);
+    expect(s.outstanding).toBe(0);
+  });
+
+  it("writes off only the unpaid remainder of a part-paid invoice", () => {
+    /* 100,000 billed, 30,000 taken, then written off: we gave up 70,000.
+       Counting the whole invoice as written off would subtract the 30,000
+       twice and end with the statement owing the customer 30,000. */
+    const s = buildStatement([bill({
+      status: "written_off",
+      payments: [{ id: "p1", date: "2026-02-01", amount: 30000 }],
+    })]);
+
+    expect(s.received).toBe(30000);
+    expect(s.writtenOff).toBe(70000);
+    expect(s.outstanding).toBe(0);
+    expect(s.rows[s.rows.length - 1]!.balance).toBe(0);
+  });
+
+  it("names a payment by how it came and what it quoted", () => {
+    expect(paymentLabel({ method: "NEFT", reference: "N9931" })).toBe("Payment — NEFT N9931");
+    expect(paymentLabel({ method: "Cheque" })).toBe("Payment — Cheque");
+    expect(paymentLabel({})).toBe("Payment");
+  });
+
+  it("says so when an invoice has no number rather than printing nothing", () => {
+    expect(buildStatement([bill({ invoiceNo: "" })]).rows[0]!.label).toBe("Invoice (no number)");
+  });
+
+  it("keeps paise straight across many rows", () => {
+    const s = buildStatement([bill({
+      amount: 1180.33,
+      payments: [
+        { id: "p1", date: "2026-02-01", amount: 590.11 },
+        { id: "p2", date: "2026-02-02", amount: 590.22 },
+      ],
+    })]);
+
+    expect(s.outstanding).toBe(0);
+    expect(s.rows[s.rows.length - 1]!.balance).toBe(0);
+  });
+});
+
+describe("the invoices a statement is built from", () => {
+  const raised = {
+    id: "d1", number: "TZ/INV/2026-27/0030", date: "2026-05-10",
+    status: "Issued", amount: "1750973", currency: "INR",
+  };
+
+  it("takes in invoices raised in the CRM, not only tracked bills", () => {
+    const list = ledgerBills({ invoices: [raised], bills: [] });
+    expect(list).toHaveLength(1);
+    expect(list[0]!.invoiceNo).toBe("TZ/INV/2026-27/0030");
+    expect(list[0]!.amount).toBe(1750973);
+  });
+
+  it("leaves out a draft, which was never sent to anybody", () => {
+    expect(ledgerBills({ invoices: [{ ...raised, status: "Draft" }] })).toEqual([]);
+  });
+
+  it("leaves out a cancelled invoice, which is not owed", () => {
+    expect(ledgerBills({ invoices: [{ ...raised, status: "Cancelled" }] })).toEqual([]);
+  });
+
+  it("settles an invoice the CRM marks paid, and says where that came from", () => {
+    const s = buildStatement(ledgerBills({ invoices: [{ ...raised, status: "Paid" }] }));
+    expect(s.outstanding).toBe(0);
+    /* Dated with the invoice rather than given a date nobody recorded. */
+    const credit = s.rows[1]!;
+    expect(credit.kind).toBe("payment");
+    expect(credit.on).toBe("2026-05-10");
+    expect(credit.label).toBe("Payment — marked paid in the CRM");
+  });
+
+  it("lets the tracked bill win where both hold the same invoice", () => {
+    const list = ledgerBills({
+      invoices: [raised],
+      bills: [{
+        id: "b1", invoiceNo: "TZ/INV/2026-27/0030", invoiceDate: "2026-05-10",
+        amount: 1750973, currency: "INR", status: "open",
+        payments: [{ id: "p1", date: "2026-06-01", amount: 1000000 }],
+      }],
+    });
+
+    /* One invoice, not two: the bill is the copy that knows about the
+       payment, and a statement that listed both would bill the customer
+       twice for the same document. */
+    expect(list).toHaveLength(1);
+    expect(list[0]!.id).toBe("b1");
+    expect(buildStatement(list).outstanding).toBe(750973);
+  });
+
+  it("matches the two copies however the number was spaced or cased", () => {
+    const list = ledgerBills({
+      invoices: [{ ...raised, number: "tz/inv/2026-27/0030 " }],
+      bills: [{
+        id: "b1", invoiceNo: "TZ/INV/2026-27/0030", invoiceDate: "2026-05-10",
+        amount: 1750973, currency: "INR", payments: [],
+      }],
+    });
+    expect(list).toHaveLength(1);
+  });
+
+  it("keeps a bill whose number nothing in the CRM matches", () => {
+    const list = ledgerBills({
+      invoices: [raised],
+      bills: [{ id: "b1", invoiceNo: "TALLY/0091", invoiceDate: "2026-07-01", amount: 50000, payments: [] }],
+    });
+    expect(list.map((b) => b.invoiceNo).sort()).toEqual(["TALLY/0091", "TZ/INV/2026-27/0030"]);
+  });
+});

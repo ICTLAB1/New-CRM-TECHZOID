@@ -106,6 +106,12 @@ export function CustomersScreen({
   const [extra, setExtra] = useState<Customer360>({
     contacts: [], activities: [], deals: [], bills: [], unavailable: [],
   });
+  /* Bumped when something inside the sheet adds to the account — an
+     uploaded invoice, most obviously. Without it the statement would show
+     the bill only on the next open, which reads as the upload having
+     failed. */
+  const [reloads, setReloads] = useState(0);
+  const reload360 = () => setReloads((n) => n + 1);
   useEffect(() => {
     const id = editing?.id;
     if (!id) return;
@@ -113,7 +119,7 @@ export function CustomersScreen({
     setExtra({ contacts: [], activities: [], deals: [], bills: [], unavailable: [] });
     void loadCustomer360(id).then((got) => { if (live) setExtra(got); });
     return () => { live = false; };
-  }, [editing?.id]);
+  }, [editing?.id, reloads]);
   /* Whether the sheet is on a record that exists in the database yet. Held
      here rather than guessed inside the sheet: a blank customer already has
      an id, so there is nothing about the record itself that says. */
@@ -695,6 +701,10 @@ export function CustomersScreen({
              compare against. */
           documents={documents}
           sellerState={String((settings?.["company"] as { state?: string } | undefined)?.state ?? "Delhi")}
+          /* So an invoice the accountant uploads here can be sent on to
+             the customer from the same panel. */
+          api={api}
+          onBillAdded={reload360}
           onSave={save}
           onClose={() => { setEditing(null); setFocusFiles(false); }}
         />

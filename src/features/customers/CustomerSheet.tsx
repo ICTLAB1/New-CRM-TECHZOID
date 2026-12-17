@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FileUp } from "lucide-react";
 import { Modal } from "../../components/Modal";
+import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
+import { SendInvoiceDialog } from "./SendInvoiceDialog";
+import type { PaymentBill } from "../../data/paymentTracker";
+import type { IntegrationsApi } from "../../integrations/api";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
@@ -83,13 +88,26 @@ export interface CustomerSheetProps {
   /** Needed to total a document — intra-state or inter-state changes the
    *  tax and so the grand total. */
   sellerState?: string;
+  /** Needed to send an uploaded invoice on to the customer. Absent where
+   *  the sheet is shown without a server behind it — the upload button
+   *  still files the bill, and says the send needs one. */
+  api?: IntegrationsApi;
+  /** A bill was added from this sheet, so the screen can reload the
+   *  statement rather than wait for the next open. */
+  onBillAdded?: () => void;
   onSave: (customer: Customer) => void;
   onClose: () => void;
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onSave, onClose, feedbackRequests, onRequestFeedback,
 }: CustomerSheetProps) {
+  /* The accountant's upload, in two steps: read and file it, then send it.
+     Separate state, because the first can succeed and the second be put
+     off — a bill that exists and has not gone out yet is a normal state of
+     affairs, and the Payment Tracker is already chasing it. */
+  const [uploading, setUploading] = useState(false);
+  const [sendingInvoice, setSendingInvoice] = useState<{ bill: PaymentBill; file: File } | null>(null);
   const [f, setF] = useState<Customer>({ ...customer, notes: customer.notes ?? [], customFields: customer.customFields ?? {} });
   const set = <K extends keyof Customer>(k: K) => (e: { target: { value: string } }) =>
     setF((cur) => ({ ...cur, [k]: e.target.value }));
@@ -492,6 +510,24 @@ export function CustomerSheet({
         </div>
 
         <div className="account-main stack-wide">
+        {/* THE ACCOUNTANT'S OWN BUTTON. REPORTED: "invoices to be uploaded
+            by accountant manually here, so that it can go to customer via
+            email and whatsapp." It sits at the top of the account, above
+            the statement it adds a line to. Hidden on an unsaved record:
+            a bill filed against a customer that exists only in this
+            browser would have nothing to belong to. */}
+        {!isNew && customer.id && currentUser ? (
+          <div>
+            <Button tone="quiet" onClick={() => setUploading(true)}>
+              <FileUp size={15} /> Upload an invoice
+            </Button>
+            <div className="field-hint">
+              Already raised in Tally or by hand? Upload it, and it is read, filed against this
+              account and sent to the customer.
+            </div>
+          </div>
+        ) : null}
+
         {/* What this company has been sent, and what came of it. Above the
             notes because it is the thing most often being looked for. */}
         {profile ? <Customer360Panel profile={profile} unavailable={unavailable} /> : null}
@@ -575,6 +611,63 @@ export function CustomerSheet({
         ) : null}
         </div>
       </div>
+
+      {/* Read the uploaded invoice, show what it read, file it as a bill.
+          The customer comes from this record and is never guessed at from
+          the name printed on the file. */}
+      {uploading && currentUser ? (
+        <UploadInvoiceFlow
+          open
+          deal={{
+            customerId: customer.id,
+            customerName: customerLabel(f),
+            /* No quotation behind this one: it was raised outside the CRM
+               and uploaded against the account directly. A number invented
+               here would appear in the bill's notes as "Won from ...",
+               claiming a document that does not exist. */
+            number: "",
+            amount: 0,
+            currency: String(f.currency ?? "INR"),
+            contactName: String(f.contact ?? ""),
+            email: String(f.email ?? ""),
+            phone: String(f.phone ?? ""),
+          }}
+          customers={[{
+            id: customer.id,
+            company: f.company,
+            contact: f.contact,
+            email: f.email,
+            phone: f.phone,
+            gstin: f.gstin,
+          }]}
+          currentUser={{ id: currentUser.id, name: currentUser.name }}
+          companyId={companyId ?? null}
+          sellerNames={[String((settings["company"] as { name?: string } | undefined)?.name ?? "").trim()]
+            .filter(Boolean)}
+          onClose={() => setUploading(false)}
+          onAdded={(bill, file) => {
+            setUploading(false);
+            onBillAdded?.();
+            /* Straight into the send, because that is what the upload was
+               for. Declining it leaves the bill in place and the tracker
+               chasing it. */
+            setSendingInvoice({ bill, file });
+          }}
+        />
+      ) : null}
+
+      {sendingInvoice && currentUser ? (
+        <SendInvoiceDialog
+          open
+          bill={sendingInvoice.bill}
+          file={sendingInvoice.file}
+          currentUser={currentUser}
+          settings={settings}
+          companyId={companyId ?? null}
+          api={api}
+          onClose={() => setSendingInvoice(null)}
+        />
+      ) : null}
     </Modal>
   );
 }

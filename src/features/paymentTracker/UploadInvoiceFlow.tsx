@@ -48,8 +48,15 @@ interface Props {
   /** The seller's own names, so the reader can tell which side is us. */
   sellerNames: string[];
   onClose: () => void;
-  /** A bill was added. The caller reloads whatever shows bills. */
-  onAdded?: (bill: PaymentBill) => void;
+  /**
+   * A bill was added. The caller reloads whatever shows bills.
+   *
+   * THE FILE COMES WITH IT. A caller that wants to send the invoice on to
+   * the customer needs the bytes, and they only exist in this browser: the
+   * copy in the attachment store has no link a browser may mint, and
+   * nothing on the server can redraw an invoice it did not raise.
+   */
+  onAdded?: (bill: PaymentBill, file: File) => void;
 }
 
 type Stage =
@@ -161,7 +168,7 @@ export function UploadInvoiceFlow({
         "bad",
       );
     }
-    onAdded?.(bill);
+    onAdded?.(bill, file);
     close();
   };
 

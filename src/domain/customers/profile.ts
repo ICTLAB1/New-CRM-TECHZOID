@@ -1,4 +1,5 @@
 import { documentsForCustomer, type DocumentRow } from "./documents";
+import { buildStatement, ledgerBills, type Statement } from "./ledger";
 import type { SalesDocument } from "../documents/create";
 import type { Customer, CustomerNote } from "./customer";
 import type { Subscription } from "../subscriptions/expiry";
@@ -53,6 +54,14 @@ export interface ProfileBill {
   balance: number;
   currency?: string;
   daysOverdue: number;
+  /** The day it was raised. Needed by the statement, which is in date
+   *  order; the outstanding list only ever asked when it was due. */
+  invoiceDate?: string;
+  /** What was billed, as against what is left of it. */
+  amount?: number;
+  /** open | paid | written_off */
+  status?: string;
+  payments?: { id?: string; date?: string; amount?: number; method?: string; reference?: string }[];
 }
 
 /** A product this customer holds, and how many of it. */
@@ -74,6 +83,10 @@ export interface CustomerProfile {
   /** Subscriptions whose term ends, soonest first. */
   renewals: ProfileLicence[];
   outstanding: { bills: ProfileBill[]; total: number; currency: string };
+  /** Every transaction on this customer, oldest first, with the balance
+   *  after each. Built from every bill, not only the unpaid ones — a
+   *  statement that leaves out what was settled is not a statement. */
+  statement: Statement;
   deals: ProfileDeal[];
   lost: { reason?: string; competitor?: string; notes?: string } | null;
   notes: CustomerNote[];
@@ -138,12 +151,19 @@ export function buildCustomerProfile(
     .filter((l) => !!l.expiryDate)
     .sort((a, b) => String(a.expiryDate).localeCompare(String(b.expiryDate)));
 
-  const bills = (sources.bills ?? []).filter((b) => b.balance > 0);
+  /* TWO DIFFERENT QUESTIONS OFF ONE LIST. "Outstanding" is what to chase,
+     so it is only the bills with a balance left. The statement is what
+     happened, so it is every bill — a settled invoice is the strongest
+     thing on a statement, and dropping it would make the running balance
+     disagree with the customer's own books. */
+  const allBills = sources.bills ?? [];
+  const bills = allBills.filter((b) => b.balance > 0);
+  const docs = documentsForCustomer(customer.id, sources.documents ?? {}, sources.sellerState);
   const currencies = new Set(bills.map((b) => b.currency || "INR"));
 
   return {
     contacts: contactsOf(customer, sources.contacts ?? []),
-    documents: documentsForCustomer(customer.id, sources.documents ?? {}, sources.sellerState),
+    documents: docs,
     activities: [...(sources.activities ?? [])].sort((a, b) => String(b.at).localeCompare(String(a.at))),
     licences,
     renewals,
@@ -154,6 +174,34 @@ export function buildCustomerProfile(
       total: currencies.size === 1 ? bills.reduce((sum, b) => sum + b.balance, 0) : 0,
       currency: currencies.size === 1 ? [...currencies][0]! : "",
     },
+    statement: buildStatement(ledgerBills({
+      /* Tax invoices raised here. Without them a customer billed from the
+         CRM has a blank statement while their invoices sit two panels
+         above it. */
+      invoices: docs.filter((d) => d.source === "invoice").map((d) => ({
+        id: d.id,
+        number: d.number,
+        date: d.date,
+        status: d.status,
+        amount: d.amount,
+        currency: d.currency,
+      })),
+      bills: allBills.map((b) => ({
+        id: b.id,
+        invoiceNo: b.invoiceNo,
+        /* A bill saved before the invoice date was read back falls back to
+           its due date: a row in roughly the right place beats one dated
+           1970, which would sort to the top of every statement. */
+        invoiceDate: b.invoiceDate || b.dueOn,
+        dueDate: b.dueOn,
+        /* A bill whose amount was not read back is worth at least what is
+           still owed on it. */
+        amount: b.amount ?? b.balance,
+        currency: b.currency,
+        status: b.status,
+        payments: b.payments ?? [],
+      })),
+    })),
     deals: [...(sources.deals ?? [])].sort((a, b) =>
       String(a.expectedClose ?? "").localeCompare(String(b.expectedClose ?? ""))),
     lost: customer.stage === "lost"

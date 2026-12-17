@@ -89,8 +89,12 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
     }, [] as ProfileDeal[], unavailable),
 
     safely("bills", async () => {
+      /* `invoice_date` and the payments inside `data` are read for the
+         statement of account, which is the ledger rather than the balance:
+         what is owed can be worked out from two numbers, but what happened
+         cannot. */
       const { data } = await db.from("payment_bills")
-        .select("id, invoice_no, due_date, amount, amount_paid, currency, status")
+        .select("id, invoice_no, invoice_date, due_date, amount, amount_paid, currency, status, data")
         .eq("customer_id", customerId);
       const today = new Date().toISOString().slice(0, 10);
       return rows(data).map((r): ProfileBill => {
@@ -98,13 +102,24 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
         const days = due && due < today
           ? Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000)
           : 0;
+        const blob = (r.data ?? {}) as { payments?: unknown };
         return {
           id: str(r.id),
           invoiceNo: str(r.invoice_no),
+          invoiceDate: str(r.invoice_date).slice(0, 10),
           dueOn: due,
+          amount: num(r.amount),
           balance: num(r.amount) - num(r.amount_paid),
           currency: str(r.currency) || "INR",
+          status: str(r.status) || "open",
           daysOverdue: days,
+          payments: rows(blob.payments).map((p) => ({
+            id: str(p.id),
+            date: str(p.date).slice(0, 10),
+            amount: num(p.amount),
+            method: str(p.method),
+            reference: str(p.reference),
+          })),
         };
       });
     }, [] as ProfileBill[], unavailable),

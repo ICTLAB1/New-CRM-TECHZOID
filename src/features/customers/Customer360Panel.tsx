@@ -1,6 +1,7 @@
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { DocumentsPanel } from "./DocumentsPanel";
+import { StatementPanel } from "./StatementPanel";
 import type { CustomerProfile } from "../../domain/customers/profile";
 
 /**
@@ -16,7 +17,7 @@ export function Customer360Panel({ profile, unavailable = [] }: {
   profile: CustomerProfile;
   unavailable?: string[];
 }) {
-  const { contacts, documents, activities, licences, renewals, outstanding, deals, lost, notes } = profile;
+  const { contacts, documents, activities, licences, renewals, outstanding, statement, deals, lost, notes } = profile;
   const seats = licences.reduce((n, l) => n + (Number(l.seats) || 0), 0);
 
   return (
@@ -47,6 +48,11 @@ export function Customer360Panel({ profile, unavailable = [] }: {
           </ul>
         </div>
       ) : null}
+
+      {/* AFTER WHAT IS OWED, BEFORE EVERYTHING ELSE. The balance says how
+          much; the statement says how it got there, which is the next thing
+          asked and the only one that settles an argument about it. */}
+      <StatementPanel statement={statement} />
 
       {contacts.length > 0 ? (
         <div className="stack">
