@@ -184,6 +184,28 @@ export async function sendMail({
   if (!sent.ok && fallbackToMailbox && canMailbox && (sent.status === 401 || sent.status === 403)) {
     return borrow(`the email provider refused our credentials (${sent.status})`);
   }
+
+  /* ── SAY THE NEXT STEP, NOT THE DIAGNOSIS ─────────────────────────
+     A salesperson who presses Send and reads "the email provider refused
+     that message. API key is invalid" has been told something true and
+     nothing they can act on — and the thing they can act on is sitting
+     right there: with their own mailbox connected, this send would never
+     have reached the shared provider at all (see the first branch of
+     this function). Both halves are named, because an admin reading it
+     over their shoulder needs the other one.
+
+     Only when there is no mailbox to use. With one connected and a
+     refusal anyway, the message really is about this message. */
+  if (!sent.ok && !canMailbox && (sent.status === 401 || sent.status === 403)) {
+    return {
+      ...sent,
+      error:
+        "This could not be sent. Your own mailbox is not connected, so it went to the company's "
+        + "email provider, which refused our credentials. Connect your mailbox in "
+        + "Settings → Integrations and it will send from your own address — or ask an admin to "
+        + "renew the provider's API key.",
+    };
+  }
   return sent;
 }
 

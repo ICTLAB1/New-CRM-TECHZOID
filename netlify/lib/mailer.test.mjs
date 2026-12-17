@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendMail } from "./mailer.mjs";
 
 /**
@@ -273,5 +273,73 @@ describe("a named From with nowhere to go", () => {
       ...args({ fallbackToMailbox: true, fallbackUserId: "u1" }), admin: adminWith(null),
     });
     expect(out.ok).toBe(false);
+  });
+});
+
+describe("when the provider refuses and there is no mailbox to fall back on", () => {
+  /* REPORTED from production: a manager pressed Send on a receipt
+     voucher and read "The email provider refused that message. API key
+     is invalid." True, and useless — the thing he could have done about
+     it was connect his own mailbox, which the message never mentioned. */
+
+  const refusingProvider = () => vi.fn(async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ name: "validation_error", message: "API key is invalid" }),
+    text: async () => "",
+  }));
+
+  let saved;
+  beforeEach(() => {
+    saved = {
+      id: process.env.MS_CLIENT_ID,
+      secret: process.env.MS_CLIENT_SECRET,
+      key: process.env.RESEND_API_KEY,
+    };
+    process.env.MS_CLIENT_ID = "an-app";
+    process.env.MS_CLIENT_SECRET = "a-secret";
+    process.env.RESEND_API_KEY = "a-key-that-is-set-but-dead";
+  });
+  afterEach(() => {
+    if (saved.id === undefined) delete process.env.MS_CLIENT_ID; else process.env.MS_CLIENT_ID = saved.id;
+    if (saved.secret === undefined) delete process.env.MS_CLIENT_SECRET; else process.env.MS_CLIENT_SECRET = saved.secret;
+    if (saved.key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = saved.key;
+    vi.unstubAllGlobals();
+  });
+
+  it("names the step that would fix it, and the other one too", async () => {
+    vi.stubGlobal("fetch", refusingProvider());
+    const result = await sendMail({
+      /* Nobody's mailbox is connected — the state the manager was in. */
+      admin: adminWith({}),
+      userId: "u1",
+      to: "rajesh@acme.example",
+      subject: "Receipt voucher RV/26-27/0001",
+      message: "Attached.",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/your own mailbox is not connected/i);
+    expect(result.error).toMatch(/Settings → Integrations/);
+    /* The admin's half, for whoever is reading over their shoulder. */
+    expect(result.error).toMatch(/renew the provider's API key/i);
+  });
+
+  it("leaves the message alone when a mailbox IS connected", async () => {
+    /* Then the refusal really is about this message, and rewriting it
+       would send somebody to reconnect a mailbox that is fine. */
+    vi.stubGlobal("fetch", refusingProvider());
+    const result = await sendMail({
+      admin: adminWith({ ms_mail_accounts: { refresh_token: "a-token", ms_email: "kuldeep@techzoid.example" } }),
+      userId: "u1",
+      from: "no-reply@techzoid.example",
+      to: "rajesh@acme.example",
+      subject: "Hello",
+      message: "Attached.",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/refused that message/i);
+    expect(result.error).not.toMatch(/Settings → Integrations/);
   });
 });

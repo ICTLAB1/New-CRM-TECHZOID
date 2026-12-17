@@ -97,7 +97,7 @@ export function BillForm({
          voucher is marked afterwards, because a bill that exists with
          its advance on it is worth more than neither. */
       if (useAdvance && chosenAdvance) {
-        const applied = applyAdvance({ against: chosenAdvance, owed: amount, on: next.invoiceDate });
+        const applied = applyAdvance({ against: chosenAdvance, owed: stillOwed, on: next.invoiceDate });
         if (applied) {
           next = { ...next, payments: [...(next.payments ?? []), applied.payment] };
         }
@@ -106,7 +106,7 @@ export function BillForm({
       const saved = await saveBill(next);
 
       if (useAdvance && chosenAdvance) {
-        const applied = applyAdvance({ against: chosenAdvance, owed: amount, on: next.invoiceDate });
+        const applied = applyAdvance({ against: chosenAdvance, owed: stillOwed, on: next.invoiceDate });
         if (applied) {
           try {
             await saveVoucher({ ...chosenAdvance, adjusted: applied.adjusted, state: applied.state });
@@ -129,11 +129,21 @@ export function BillForm({
 
   /* What is left on each advance, and the one being applied. */
   const usable = advances.filter((a) => refundable(a) > 0);
+  const heldInAdvance = usable.reduce((sum, a) => sum + refundable(a), 0);
+  /* What this bill already says it has taken. An advance plus a payment
+     for the same money is the mistake worth catching here. */
+  const paidOnThisBill = (b.payments ?? []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const [useAdvance, setUseAdvance] = useState(false);
   const [advanceId, setAdvanceId] = useState("");
   const chosenAdvance = usable.find((a) => a.id === advanceId) ?? usable[0] ?? null;
+  /* WHAT IS STILL OWED, not the invoice total: an advance offered against
+     a bill that already records the money would hand the customer credit
+     for paying twice. With the bill fully paid this is nil, the offer
+     disappears, and only the warning above is left — which is the right
+     order of operations: take the duplicate payment off first. */
+  const stillOwed = Math.max(0, Math.round((amount - paidOnThisBill) * 100) / 100);
   const advanceWould = chosenAdvance
-    ? applyAdvance({ against: chosenAdvance, owed: amount, on: b.invoiceDate })
+    ? applyAdvance({ against: chosenAdvance, owed: stillOwed, on: b.invoiceDate })
     : null;
 
   const noContact = !b.email.trim() && !phoneStored;
@@ -226,6 +236,28 @@ export function BillForm({
             ))}
           </div>
         </Field>
+
+        {/* THE SAME MONEY, RECORDED TWICE. REPORTED: an advance was taken,
+            then the invoice was saved with a payment on it for the same
+            amount, and the account showed the sum both as received and as
+            still held. It is one payment. Said here, where the second
+            record is being made, because afterwards it reads as a
+            customer who has paid twice. */}
+        {usable.length > 0 && paidOnThisBill > 0 ? (
+          <div className="notice notice-bad">
+            <div className="stack">
+              <strong>
+                {moneyList(heldInAdvance, b.currency)} is already held in advance for this customer,
+                and this bill records {moneyList(paidOnThisBill, b.currency)} received.
+              </strong>
+              <span>
+                If that payment IS the advance, take it off the bill and tick the box below
+                instead — otherwise the same money is counted twice, once against the invoice and
+                once on the account.
+              </span>
+            </div>
+          </div>
+        ) : null}
 
         {/* ADVANCE ALREADY RECEIVED. Money of theirs is sitting on the
             account and this is the invoice it was paid against; the
