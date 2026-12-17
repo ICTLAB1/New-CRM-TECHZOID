@@ -401,6 +401,10 @@ export function Workbench({
           /* Straight to the company-profile screen with these customers
              already chosen, rather than a second mail composer here. */
           onSendProfile={(ids) => { setProfileFor(ids); setView("company-profile"); }}
+          /* The quotation is still raised on the screen that owns
+             quotations — the same editor, the same numbering, the same
+             approval rules. Only the customer travels with the request. */
+          onNewQuotation={(id) => request("quotations", "new", id)}
           onConnectMailbox={() => setView("integrations")}
           /* A document row on the customer opens the real record, on the
              screen that owns it. The same route the header search uses,

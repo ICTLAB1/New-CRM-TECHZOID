@@ -17,7 +17,7 @@ import { documentModelFor } from "./useDocumentModel";
 import { previewPdf } from "../../documents/pdf/deliver";
 import { SaveFlowOverlay, type SaveFlowState } from "../../components/SaveFlow";
 import {
-  duplicateQuotation, effectiveStatus, invoiceFrom, newProforma, newPurchaseOrder, newQuotation,
+  applyCustomer, duplicateQuotation, effectiveStatus, invoiceFrom, newProforma, newPurchaseOrder, newQuotation,
   proformaFromQuotation, INVOICE_STATUSES, PURCHASE_ORDER_STATUSES, QUOTE_STATUSES,
   type DocSettings, type SalesDocument,
 } from "../../domain/documents/create";
@@ -316,18 +316,33 @@ export function QuotationsScreen({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [documents, team]);
 
-  const create = () => {
-    const opts = { settings: settings as DocSettings, user: currentUser };
-    setEditing(
-      isPo ? newPurchaseOrder(opts)
-        : isInvoice ? invoiceFrom(null, settings as DocSettings, currentUser)
-        : docType === "proforma" ? newProforma(opts)
-        : newQuotation(opts),
-    );
+  /* `for` is the customer it is being raised against, when one is already
+     known — somebody pressed Quotation on a customer rather than starting
+     from this screen. Picking the same customer again out of a list of
+     267, having just had them open, is work the CRM can do itself. */
+  const create = (forCustomer: Customer | null = null) => {
+    const opts = { settings: settings as DocSettings, user: currentUser, customer: forCustomer };
+    const made = isPo ? newPurchaseOrder(opts)
+      : isInvoice ? invoiceFrom(null, settings as DocSettings, currentUser)
+      : docType === "proforma" ? newProforma(opts)
+      : newQuotation(opts);
+    /* An invoice is built from a source document rather than a customer,
+       so the party is applied here — the same call the picker makes, which
+       is what carries the delivery address and the terms across too. */
+    setEditing(isInvoice && forCustomer
+      ? applyCustomer(made, forCustomer, settings as DocSettings, docType)
+      : made);
   };
   useEffect(() => {
     if (!intent) return;
-    if (intent.kind === "new") { create(); return; }
+    if (intent.kind === "new") {
+      /* A new document's intent carries a customer id when it was started
+         from that customer. No id, or one no longer in the list, simply
+         opens an empty document — never a half-filled one addressed to
+         somebody who is not there. */
+      create(intent.id ? customers.find((c) => c.id === intent.id) ?? null : null);
+      return;
+    }
     const d = documents.find((x) => x.id === intent.id);
     if (d) setEditing(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -675,7 +690,7 @@ export function QuotationsScreen({
                 Merge {picked.size} quotation{picked.size === 1 ? "" : "s"}
               </Button>
             ) : null}
-            <Button tone="primary" onClick={create}>New {label.toLowerCase()}</Button>
+            <Button tone="primary" onClick={() => create()}>New {label.toLowerCase()}</Button>
           </>
         }
       />
@@ -748,7 +763,7 @@ export function QuotationsScreen({
           <Empty
             title="Nothing here yet"
             body={query ? `No document matches “${query}”.` : `Create a ${label.toLowerCase()} to get started.`}
-            action={<Button tone="primary" onClick={create}>New {label.toLowerCase()}</Button>}
+            action={<Button tone="primary" onClick={() => create()}>New {label.toLowerCase()}</Button>}
           />
         ) : (
           <div className="table-wrap">

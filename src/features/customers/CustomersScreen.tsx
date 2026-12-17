@@ -87,13 +87,24 @@ export interface CustomersScreenProps {
    * going out under one company's name.
    */
   onSendProfile?: (customerIds: string[]) => void;
+  /**
+   * Start a quotation for this customer, on the quotations screen, with
+   * them already on it.
+   *
+   * WHY IT IS HERE. Quoting somebody you have open meant leaving the
+   * customer, opening Quotations, pressing New and finding the same
+   * company again in a picker of a few hundred — which is both work and a
+   * chance to pick the wrong one. The document is still raised on the
+   * screen that owns quotations; only the customer comes with it.
+   */
+  onNewQuotation?: (customerId: string) => void;
 }
 
 type Pending = { customer: Customer; duplicate: ReturnType<typeof findDuplicate<Customer>> };
 
 export function CustomersScreen({
   documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, intent,
-  companyId, onSendProfile, onConnectMailbox, onOpenDocument }: CustomersScreenProps) {
+  companyId, onSendProfile, onConnectMailbox, onOpenDocument, onNewQuotation }: CustomersScreenProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
@@ -604,6 +615,19 @@ export function CustomersScreen({
                         >
                           Documents
                         </Button>
+                        {/* NEXT TO DOCUMENTS, because it is the other half
+                            of the same job: look at what we have sent
+                            them, then send them the next one. */}
+                        {onNewQuotation ? (
+                          <Button
+                            size="sm"
+                            tone="quiet"
+                            title={`Raise a quotation for ${customerLabel(c)}`}
+                            onClick={(e) => { e.stopPropagation(); onNewQuotation(c.id); }}
+                          >
+                            Quotation
+                          </Button>
+                        ) : null}
                         {onSendProfile && String(c.email ?? "").trim() ? (
                           <Button
                             size="sm"
@@ -709,6 +733,13 @@ export function CustomersScreen({
           api={api}
           onBillAdded={reload360}
           onOpenDocument={onOpenDocument}
+          /* The sheet is closed on the way out. It is a modal over this
+             screen, and leaving it open behind the quotation editor
+             would put two records on the page at once — and ask about
+             unsaved edits over a document being written. */
+          onNewQuotation={onNewQuotation && !isNew
+            ? (id) => { setEditing(null); setFocusFiles(false); onNewQuotation(id); }
+            : undefined}
           onSave={save}
           onClose={() => { setEditing(null); setFocusFiles(false); }}
         />

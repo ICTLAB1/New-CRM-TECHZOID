@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, IndianRupee } from "lucide-react";
+import { FilePlus, FileUp, IndianRupee } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
@@ -154,12 +154,16 @@ export interface CustomerSheetProps {
    *  where the sheet is shown somewhere that cannot navigate, and then
    *  the rows are not dressed as buttons. */
   onOpenDocument?: (source: DocSource, id: string) => void;
+  /** Raise a quotation for this customer, with them already on it. Absent
+   *  where the sheet is shown somewhere that cannot navigate — and then
+   *  the button is simply not offered, rather than offered and dead. */
+  onNewQuotation?: (customerId: string) => void;
   onSave: (customer: Customer) => void;
   onClose: () => void;
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
 }: CustomerSheetProps) {
   /* The accountant's upload, in two steps: read and file it, then send it.
      Separate state, because the first can succeed and the second be put
@@ -785,6 +789,26 @@ export function CustomerSheet({
             summary={accountSummary(profile)}
             actions={currentUser && customer.id ? (
               <>
+                {/* THE COMMONEST NEXT THING. Everything above it says what
+                    this customer has been quoted and billed; the answer to
+                    reading that is usually to quote them again.
+
+                    DISABLED WHILE THERE ARE UNSAVED EDITS rather than
+                    quietly throwing them away: this leaves the record for
+                    another screen, and a half-typed GSTIN that vanishes
+                    reads as the CRM having lost it. */}
+                {onNewQuotation ? (
+                  <Button
+                    tone="quiet"
+                    disabled={unsaved}
+                    title={unsaved
+                      ? "Save this customer first — raising a quotation leaves this record"
+                      : `Raise a quotation for ${customerLabel(f)}`}
+                    onClick={() => onNewQuotation(customer.id)}
+                  >
+                    <FilePlus size={15} /> New quotation
+                  </Button>
+                ) : null}
                 <Button tone="quiet" onClick={() => setUploading(true)}>
                   <FileUp size={15} /> Upload an invoice
                 </Button>
