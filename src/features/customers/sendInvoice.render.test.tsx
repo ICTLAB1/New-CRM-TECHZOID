@@ -128,3 +128,74 @@ describe("sending an uploaded invoice to the customer", () => {
     expect(screen.getByRole("button", { name: /Nowhere to send it/i }).hasAttribute("disabled")).toBe(true);
   });
 });
+
+describe("copying other people on the invoice", () => {
+  it("copies whoever the bill names, and shows who that is", async () => {
+    const sendEmail = vi.fn(async (_req: unknown) => ({ via: "microsoft" as const }));
+    render(
+      <ToastProvider>
+        <SendInvoiceDialog
+          open
+          bill={{ ...bill, cc: "purchase@trident.example, finance@trident.example" }}
+          file={file}
+          currentUser={{ id: "u1", name: "Priya Sharma", email: "priya@techzoid.example" }}
+          settings={{ company: { name: "TechZoid Technologies" } }}
+          companyId="co1"
+          api={{ sendEmail, sendWhatsApp: vi.fn(async () => {}) } as unknown as IntegrationsApi}
+          onClose={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+
+    expect(screen.getByText(/Copying purchase@trident\.example, finance@trident\.example/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await waitFor(() => expect(sendEmail).toHaveBeenCalled());
+    expect((sendEmail.mock.calls[0]![0] as Record<string, unknown>).cc)
+      .toBe("purchase@trident.example, finance@trident.example");
+  });
+
+  it("takes a Cc typed here and never copies the addressee", async () => {
+    const sendEmail = vi.fn(async (_req: unknown) => ({ via: "microsoft" as const }));
+    render(
+      <ToastProvider>
+        <SendInvoiceDialog
+          open
+          bill={bill}
+          file={file}
+          currentUser={{ id: "u1", name: "Priya Sharma" }}
+          settings={{ company: { name: "TechZoid Technologies" } }}
+          companyId="co1"
+          api={{ sendEmail, sendWhatsApp: vi.fn(async () => {}) } as unknown as IntegrationsApi}
+          onClose={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Cc/), {
+      target: { value: "rajesh@trident.example; purchase@trident.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await waitFor(() => expect(sendEmail).toHaveBeenCalled());
+    /* The addressee is dropped: a duplicate in one inbox, and a reply
+       thread showing the same person twice. */
+    expect((sendEmail.mock.calls[0]![0] as Record<string, unknown>).cc).toBe("purchase@trident.example");
+  });
+
+  it("says why it opened when it opened because a send failed", () => {
+    render(
+      <ToastProvider>
+        <SendInvoiceDialog
+          open
+          bill={bill}
+          file={file}
+          currentUser={{ id: "u1", name: "Priya Sharma" }}
+          settings={{}}
+          companyId={null}
+          reason="This customer has no email address, so the invoice was not emailed."
+          onClose={vi.fn()}
+        />
+      </ToastProvider>,
+    );
+    expect(screen.getByText(/no email address/)).toBeTruthy();
+  });
+});

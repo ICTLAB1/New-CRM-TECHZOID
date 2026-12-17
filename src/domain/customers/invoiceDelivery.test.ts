@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cleanPhone, deliveryReport, invoiceWhatsApp, planInvoiceDelivery,
+  autoSendDecision, ccList, cleanPhone, deliveryReport, invoiceWhatsApp, MAX_CC, planInvoiceDelivery,
   type InvoiceDeliveryFacts,
 } from "./invoiceDelivery";
 
@@ -134,5 +134,112 @@ describe("what the accountant is told afterwards", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/^The invoice was not sent\./);
     expect(r.message).toContain("no email address");
+  });
+});
+
+describe("who else is copied on the invoice", () => {
+  it("reads a list however it was typed", () => {
+    expect(ccList("purchase@acme.example, finance@acme.example")).toEqual(
+      ["purchase@acme.example", "finance@acme.example"]);
+    expect(ccList("purchase@acme.example; finance@acme.example")).toEqual(
+      ["purchase@acme.example", "finance@acme.example"]);
+    expect(ccList("purchase@acme.example\nfinance@acme.example")).toEqual(
+      ["purchase@acme.example", "finance@acme.example"]);
+  });
+
+  it("takes the address out of a paste from a mail client", () => {
+    expect(ccList("<rahul@acme.example>")).toEqual(["rahul@acme.example"]);
+  });
+
+  it("skips anything that is not an address rather than failing on it", () => {
+    expect(ccList("purchase@acme.example, not-an-address, finance@acme.example"))
+      .toEqual(["purchase@acme.example", "finance@acme.example"]);
+  });
+
+  it("never copies the person it is addressed to", () => {
+    /* A duplicate in one inbox, and a reply thread showing the same
+       person twice. */
+    expect(ccList("rajesh@acme.example, purchase@acme.example", "RAJESH@acme.example"))
+      .toEqual(["purchase@acme.example"]);
+  });
+
+  it("lists nobody twice", () => {
+    expect(ccList("a@b.example, A@B.example")).toEqual(["a@b.example"]);
+  });
+
+  it("keeps the spelling somebody typed", () => {
+    /* The part before the @ is case-sensitive by the letter of the spec,
+       and rewriting somebody's address is not our business. */
+    expect(ccList("Purchase.Dept@Acme.example")).toEqual(["Purchase.Dept@Acme.example"]);
+  });
+
+  it("refuses to turn the field into a mailing list", () => {
+    const many = Array.from({ length: 25 }, (_, i) => `p${i}@acme.example`).join(", ");
+    expect(ccList(many)).toHaveLength(MAX_CC);
+  });
+
+  it("is empty for a field nobody filled in", () => {
+    expect(ccList("")).toEqual([]);
+    expect(ccList(null)).toEqual([]);
+  });
+
+  it("says who was copied, so a silent copy is never sent", () => {
+    const r = deliveryReport({
+      emailed: "rajesh@acme.example",
+      whatsapped: "",
+      failed: [],
+      blocked: [],
+      copied: ["purchase@acme.example"],
+    });
+    expect(r.message).toContain("emailed to rajesh@acme.example, copying purchase@acme.example");
+  });
+});
+
+describe("whether an uploaded invoice goes out on its own", () => {
+  const plan = (over: Partial<ReturnType<typeof planInvoiceDelivery>> = {}) => ({
+    channels: ["email", "whatsapp"] as ("email" | "whatsapp")[], blocked: [], ...over,
+  });
+
+  it("sends, with nothing to ask, when there is somewhere to send", () => {
+    expect(autoSendDecision({ on: true, canSend: true, plan: plan() }))
+      .toEqual({ action: "send", reason: "" });
+  });
+
+  it("says so and stops when invoice mail is switched off", () => {
+    /* Somebody chose that in Settings. Opening a dialog every time a bill
+       is saved would argue with their own decision. */
+    const d = autoSendDecision({ on: false, canSend: true, plan: plan() });
+    expect(d.action).toBe("tell");
+    expect(d.reason).toMatch(/switched off in Settings/);
+  });
+
+  it("asks, carrying the reason, when there is nowhere to send it", () => {
+    const d = autoSendDecision({
+      on: true, canSend: true,
+      plan: plan({ channels: [], blocked: ["This customer has no email address, so the invoice was not emailed."] }),
+    });
+    expect(d.action).toBe("ask");
+    expect(d.reason).toContain("no email address");
+  });
+
+  it("asks rather than failing silently when there is no server behind it", () => {
+    const d = autoSendDecision({ on: true, canSend: false, plan: plan() });
+    expect(d.action).toBe("ask");
+    expect(d.reason).toMatch(/deployed site/);
+  });
+
+  it("still gives a reason when nothing explained the blockage", () => {
+    const d = autoSendDecision({ on: true, canSend: true, plan: plan({ channels: [], blocked: [] }) });
+    expect(d.action).toBe("ask");
+    expect(d.reason).toBe("There is nowhere to send this invoice.");
+  });
+
+  it("sends on one channel when only one is reachable", () => {
+    /* A missing mobile is reported by the plan, not a reason to hold the
+       email back. */
+    expect(autoSendDecision({
+      on: true, canSend: true,
+      plan: plan({ channels: ["email"], blocked: ["This customer has no mobile number, so nothing went by WhatsApp."] }),
+    }).action).toBe("send");
   });
 });

@@ -42,6 +42,8 @@ export interface InvoiceDeliveryFacts {
 
 const text = (v: unknown): string => String(v ?? "").trim();
 
+const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const firstName = (full: string): string => text(full).split(/\s+/)[0] || "there";
 
 /**
@@ -71,14 +73,57 @@ export function invoiceWhatsApp(facts: InvoiceDeliveryFacts): string {
   return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n").trim();
 }
 
+/**
+ * How many may be copied.
+ *
+ * An invoice is not a mailing list. The field is free text, and a paste of
+ * a whole address book would otherwise go out visibly under the customer's
+ * own name with nobody having looked at it. The same cap, and the same
+ * rules, as the renewal notices use on the server — see
+ * netlify/lib/renewalCc.mjs, which is the copy that governs the automated
+ * mail. Two copies because one runs in a browser and one in Node; they
+ * agree, and the tests on each side say what they agree about.
+ */
+export const MAX_CC = 10;
+
+/** Comma, semicolon, newline or plain space — however people paste them. */
+const SEPARATORS = /[,;\s]+/;
+
+/**
+ * The Cc list for one invoice, from the field as somebody typed it.
+ *
+ * NOBODY IS BOTH TO AND CC. That is a duplicate in one inbox and a reply
+ * thread showing the same person twice.
+ *
+ * THE SPELLING THEY TYPED IS KEPT. Only the comparison ignores case: the
+ * part before the @ is case-sensitive by the letter of the spec, and
+ * rewriting somebody's address is not this function's business.
+ */
+export function ccList(raw: string | null | undefined, to = ""): string[] {
+  const seen = new Set<string>();
+  const skip = text(to).toLowerCase();
+  if (skip) seen.add(skip);
+
+  const out: string[] = [];
+  for (const part of String(raw ?? "").split(SEPARATORS)) {
+    /* A paste from a mail client arrives as `Rahul <rahul@example.com>`. */
+    const address = part.trim().replace(/^<|>$/g, "");
+    if (!LOOKS_LIKE_EMAIL.test(address)) continue;
+    const key = address.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(address);
+    if (out.length >= MAX_CC) break;
+  }
+  return out;
+}
+
 export interface DeliveryPlan {
   /** Channels that can be tried, in the order they are sent. */
   channels: ("email" | "whatsapp")[];
   /** Why a channel is not being used, in words a person can act on. */
   blocked: string[];
 }
-
-const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Digits only, country code included. "" when there is no usable number. */
 export function cleanPhone(raw: string | null | undefined): string {
@@ -126,6 +171,50 @@ export function planInvoiceDelivery(opts: {
 }
 
 /**
+ * Whether an uploaded invoice can go to the customer on its own.
+ *
+ * "when we upload invoice, customer must get invoice on email and
+ * whatsapp automatically." It does — and the three ways that can fail
+ * each need a different answer, which is why this is a decision and not
+ * an `if` in a click handler:
+ *
+ * SEND: there is a channel and a way to reach it. Nothing to ask.
+ *
+ * TELL: invoice mail is switched off for this workspace. Somebody chose
+ * that deliberately in Settings; reopening a dialog would argue with
+ * their own decision every time a bill is saved. Say it and stop.
+ *
+ * ASK: there is nothing to send to, or no server to send with. The
+ * invoice still has to reach the customer, so the Send dialog opens
+ * carrying the reason — a toast that scrolls away is how an invoice
+ * quietly never goes.
+ */
+export function autoSendDecision(opts: {
+  /** The Settings switch for invoice mail. */
+  on: boolean;
+  /** False in a preview with no server behind it. */
+  canSend: boolean;
+  plan: DeliveryPlan;
+}): { action: "send" | "tell" | "ask"; reason: string } {
+  if (!opts.on) {
+    return {
+      action: "tell",
+      reason: "Invoice emails are switched off in Settings, so nothing was sent.",
+    };
+  }
+  if (!opts.canSend) {
+    return { action: "ask", reason: "Sending needs a deployed site." };
+  }
+  if (opts.plan.channels.length === 0) {
+    return {
+      action: "ask",
+      reason: opts.plan.blocked.join(" ") || "There is nowhere to send this invoice.",
+    };
+  }
+  return { action: "send", reason: "" };
+}
+
+/**
  * What to tell the person who pressed Send.
  *
  * SAYS WHAT DID NOT HAPPEN. "Sent" when half of it failed is the sentence
@@ -137,9 +226,18 @@ export function deliveryReport(opts: {
   whatsapped: string;
   failed: { channel: string; error: string }[];
   blocked: string[];
+  /** Who else got a copy. Said out loud, because a copy that goes to
+   *  somebody's purchase manager without anybody noticing is the kind of
+   *  thing people want to have been told about. */
+  copied?: readonly string[];
 }): { ok: boolean; message: string } {
   const went: string[] = [];
-  if (opts.emailed) went.push(`emailed to ${opts.emailed}`);
+  if (opts.emailed) {
+    const copies = opts.copied ?? [];
+    went.push(copies.length
+      ? `emailed to ${opts.emailed}, copying ${copies.join(", ")}`
+      : `emailed to ${opts.emailed}`);
+  }
   if (opts.whatsapped) went.push(`sent on WhatsApp to ${opts.whatsapped}`);
 
   const problems = [

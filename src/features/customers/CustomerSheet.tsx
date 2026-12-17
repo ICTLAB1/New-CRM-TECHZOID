@@ -12,6 +12,10 @@ import { PortalPanel } from "./PortalPanel";
 import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import { AccountHeader } from "./AccountHeader";
+import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
+import { sendInvoiceToCustomer } from "../../data/invoiceSend";
+import { autoSendDecision, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
+import { useToast } from "../../components/Toast";
 import { accountSummary } from "../../domain/customers/accountSummary";
 import type { DocSource } from "../../domain/customers/documents";
 import { CustomerWhatsApp } from "../whatsapp/CustomerWhatsApp";
@@ -159,8 +163,94 @@ export function CustomerSheet({
   const [tab, setTab] = useState<TabId>("overview");
   const on = (id: TabId) => isNew || tab === id;
 
+  const toast = useToast();
+
+  /**
+   * The invoice's Cc, falling back to the customer's own list.
+   *
+   * THE PEOPLE ARE ALREADY ON THE RECORD. "Copy on renewal reminders"
+   * holds their purchase manager and whoever approves the spend — the
+   * same people who want the invoice — and typing them a second time into
+   * every bill is how one of the two lists goes stale.
+   *
+   * THE BILL STILL WINS when it names anybody: somebody who typed a Cc on
+   * this particular invoice meant this particular invoice.
+   */
+  const withCustomerCc = (bill: PaymentBill) => ({
+    ...bill,
+    cc: String(bill.cc ?? "").trim() || String(f.ccEmails ?? ""),
+  });
+
   const [uploading, setUploading] = useState(false);
-  const [sendingInvoice, setSendingInvoice] = useState<{ bill: PaymentBill; file: File } | null>(null);
+  const [sendingInvoice, setSendingInvoice] =
+    useState<{ bill: PaymentBill; file: File; reason?: string } | null>(null);
+
+  /**
+   * An uploaded invoice reaching the customer, without anybody pressing
+   * anything.
+   *
+   * REPORTED: "when we upload invoice, customer must get invoice on email
+   * and whatsapp automatically."
+   *
+   * NOTHING IS SENT UNCHECKED. The figures on the bill were read from the
+   * file and shown for checking before it was saved; this sends the
+   * document the accountant just confirmed, to the address on the record.
+   *
+   * AND NOTHING IS SILENTLY DROPPED. When it cannot go — invoice mail is
+   * switched off, no address on the record, a mailbox that refused — the
+   * Send dialog opens carrying the reason, so the invoice is in front of
+   * somebody rather than in a toast that has scrolled away.
+   */
+  const autoSend = async (bill: PaymentBill, file: File) => {
+    const composed = composeInvoiceMessage({
+      bill: withCustomerCc(bill), currentUser: currentUser ?? { name: "" }, settings,
+    });
+
+    const plan = planInvoiceDelivery({
+      email: composed.to, phone: composed.phone, wantEmail: true, wantWhatsApp: true,
+    });
+    const decision = autoSendDecision({ on: composed.on, canSend: !!api, plan });
+
+    if (decision.action === "tell") { toast(`Bill added. ${decision.reason}`, "warn"); return; }
+    if (decision.action === "ask" || !api) {
+      setSendingInvoice({ bill, file, reason: decision.reason });
+      return;
+    }
+
+    toast("Sending the invoice to the customer…", "info");
+    try {
+      const base64 = await fileAsBase64(file);
+      const { message, html } = invoiceEmailBodies({
+        body: composed.body, sender: composed.sender, company: composed.company, attachmentName: file.name,
+      });
+      const result = await sendInvoiceToCustomer(api, {
+        to: composed.to,
+        cc: composed.cc,
+        phone: composed.phone,
+        subject: composed.subject,
+        body: message,
+        html,
+        attachment: { base64, filename: file.name },
+        companyId: companyId ?? null,
+        facts: composed.facts,
+        wantEmail: true,
+        wantWhatsApp: true,
+      });
+
+      toast(result.message, result.ok ? "good" : result.emailed || result.whatsapped ? "warn" : "bad");
+      /* Nothing reached them at all: the dialog opens so the address can
+         be corrected and it can be sent again. A half-send is reported
+         and left alone — the invoice is with the customer. */
+      if (!result.emailed && !result.whatsapped) {
+        setSendingInvoice({ bill, file, reason: result.message });
+      }
+    } catch (err) {
+      setSendingInvoice({
+        bill, file,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
   const [f, setF] = useState<Customer>({ ...customer, notes: customer.notes ?? [], customFields: customer.customFields ?? {} });
   const set = <K extends keyof Customer>(k: K) => (e: { target: { value: string } }) =>
     setF((cur) => ({ ...cur, [k]: e.target.value }));
@@ -749,10 +839,12 @@ export function CustomerSheet({
           onAdded={(bill, file) => {
             setUploading(false);
             onBillAdded?.();
-            /* Straight into the send, because that is what the upload was
-               for. Declining it leaves the bill in place and the tracker
-               chasing it. */
-            setSendingInvoice({ bill, file });
+            /* IT GOES BY ITSELF. The upload was for sending it; asking
+               again, after the figures have already been checked once on
+               the form, is a second button between the customer and their
+               invoice. The dialog opens only when the automatic send
+               cannot happen or did not work. */
+            void autoSend(bill, file);
           }}
         />
       ) : null}
@@ -760,8 +852,9 @@ export function CustomerSheet({
       {sendingInvoice && currentUser ? (
         <SendInvoiceDialog
           open
-          bill={sendingInvoice.bill}
+          bill={withCustomerCc(sendingInvoice.bill)}
           file={sendingInvoice.file}
+          reason={sendingInvoice.reason}
           currentUser={currentUser}
           settings={settings}
           companyId={companyId ?? null}

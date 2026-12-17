@@ -3,182 +3,95 @@ import { Mail, MessageCircle } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button, Field, Input, Textarea } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
-import { senderNumber } from "../../domain/outreach/profileMail";
+import { ccList, invoiceWhatsApp, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
+import { sendInvoiceToCustomer } from "../../data/invoiceSend";
 import {
-  buildEmailHtml, buildEmailText,
-  type EmailCompany, type EmailSender,
-} from "../../domain/integrations/emailTemplate";
-import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
-import { readInvoiceEmail, renderInvoiceEmail } from "../../domain/documents/invoiceEmail";
-import {
-  cleanPhone, deliveryReport, invoiceWhatsApp, planInvoiceDelivery,
-} from "../../domain/customers/invoiceDelivery";
+  composeInvoiceMessage, fileAsBase64, invoiceEmailBodies, type InvoiceBillFacts,
+} from "./invoiceMessage";
 import { moneyList } from "../../domain/currency/format";
-import { fmtDate } from "../../domain/dates";
-import { IntegrationError, type IntegrationsApi } from "../../integrations/api";
+import type { IntegrationsApi } from "../../integrations/api";
 
 /**
- * Sending an invoice the accountant raised elsewhere.
+ * Sending an invoice the accountant raised elsewhere — by hand.
  *
- * The file has already been read, checked and saved against a bill by the
- * time this opens. All that is left is the covering message, and the
- * decision this dialog exists to make explicit: WHO it goes to, on WHICH
- * channels, and with WHAT words — before it goes, not after.
+ * THE AUTOMATIC SEND HAPPENS WITHOUT THIS. An uploaded invoice goes to
+ * the customer the moment its bill is saved; this dialog is what opens
+ * when that could not happen — no address on the record, a mailbox that
+ * refused — and what somebody opens deliberately to reword the letter or
+ * add somebody to the Cc.
  *
- * THE EMAIL CARRIES THE FILE. The upload is attached, so the customer gets
- * the document the accountant actually raised.
- *
- * WHATSAPP CARRIES THE FACTS. See domain/customers/invoiceDelivery for why
- * it cannot carry the file, and for the rule that the message never claims
- * otherwise.
- *
- * THE EMAIL IS SENT FIRST, DELIBERATELY. The WhatsApp message tells the
- * customer which inbox the copy went to, and it can only say that once the
- * email has actually gone — naming an address the message never reached is
- * how somebody spends an afternoon searching for an invoice that is not
- * there.
+ * So it is never the only way an invoice gets sent, and it is never
+ * nothing: a failed automatic send lands here with the reason on it,
+ * rather than in a toast that scrolls away.
  */
 
 interface Props {
   open: boolean;
-  /** The bill just created from the upload. */
-  bill: {
-    invoiceNo: string;
-    invoiceDate: string;
-    dueDate: string;
-    amount: number;
-    currency: string;
-    contactName: string;
-    email: string;
-    phone: string;
-    customerName: string;
-  };
+  bill: InvoiceBillFacts;
   /** The uploaded invoice itself, attached to the email. */
   file: File;
   currentUser: { id: string; name: string; email?: string; phone?: string };
   settings: Record<string, unknown>;
   companyId: string | null;
   api?: IntegrationsApi;
+  /** Why this opened, when it opened because a send failed. */
+  reason?: string;
   onClose: () => void;
 }
 
-/** The upload, as a mail API wants it. */
-async function asBase64(file: File): Promise<string> {
-  const reader = new FileReader();
-  const dataUri: string = await new Promise((resolve, reject) => {
-    reader.onerror = () => reject(new Error("That file could not be read for sending."));
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.readAsDataURL(file);
-  });
-  const comma = dataUri.indexOf(",");
-  if (comma < 0) throw new Error("That file could not be read for sending.");
-  return dataUri.slice(comma + 1);
-}
-
 export function SendInvoiceDialog({
-  open, bill, file, currentUser, settings, companyId, api, onClose,
+  open, bill, file, currentUser, settings, companyId, api, reason, onClose,
 }: Props) {
   const toast = useToast();
 
-  const company: EmailCompany = useMemo(() => emailCompanyFrom(settings), [settings]);
-  const sender: EmailSender = useMemo(() => ({
-    name: currentUser.name,
-    email: currentUser.email ?? "",
-    phone: senderNumber(currentUser.phone, settings["phone"]).number,
-  }), [currentUser, settings]);
+  const composed = useMemo(
+    () => composeInvoiceMessage({ bill, currentUser, settings }),
+    [bill, currentUser, settings],
+  );
 
-  const amount = moneyList(bill.amount, bill.currency);
-  const invoiceDate = bill.invoiceDate ? fmtDate(bill.invoiceDate) : "";
-  const dueDate = bill.dueDate ? fmtDate(bill.dueDate) : "";
-
-  /* The same template the CRM's own invoices send themselves with, so a
-     customer billed from Tally this month and from the CRM next month gets
-     one voice rather than two. */
-  const drafted = useMemo(() => renderInvoiceEmail(readInvoiceEmail(settings).template, {
-    contact: bill.contactName,
-    company: bill.customerName,
-    invoiceNo: bill.invoiceNo,
-    amount,
-    date: invoiceDate,
-    dueDate,
-    us: company.name ?? "",
-  }), [settings, bill, amount, invoiceDate, dueDate, company.name]);
-
-  const [to, setTo] = useState(bill.email);
-  const [phone, setPhone] = useState(bill.phone);
-  const [subject, setSubject] = useState(drafted.subject);
-  const [body, setBody] = useState(drafted.body);
+  const [to, setTo] = useState(composed.to);
+  const [cc, setCc] = useState(composed.cc.join(", "));
+  const [phone, setPhone] = useState(composed.phone);
+  const [subject, setSubject] = useState(composed.subject);
+  const [body, setBody] = useState(composed.body);
   const [wantEmail, setWantEmail] = useState(true);
   const [wantWhatsApp, setWantWhatsApp] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const plan = planInvoiceDelivery({ email: to, phone, wantEmail, wantWhatsApp });
+  const copies = ccList(cc, to);
 
   const whatsappPreview = invoiceWhatsApp({
-    invoiceNo: bill.invoiceNo,
-    amount, date: invoiceDate, dueDate,
-    us: company.name ?? "",
-    contact: bill.contactName,
-    /* The preview shows what WILL be said if the email goes, which is the
-       plan on screen — not a guess about whether it will succeed. */
+    ...composed.facts,
+    /* What WILL be said if the email goes — the plan on screen, not a
+       guess about whether it will succeed. */
     emailedTo: plan.channels.includes("email") ? to.trim() : "",
   });
 
   const send = async () => {
     if (!api) { toast("Sending needs a deployed site.", "bad"); return; }
     setBusy(true);
-    let emailed = "";
-    let whatsapped = "";
-    const failed: { channel: string; error: string }[] = [];
-
     try {
-      if (plan.channels.includes("email")) {
-        try {
-          const base64 = await asBase64(file);
-          const content = { body, sender, company, quotation: null, attachmentName: file.name };
-          await api.sendEmail({
-            to: to.trim(),
-            subject,
-            message: buildEmailText(content),
-            html: buildEmailHtml(content),
-            attachment: { base64, filename: file.name },
-            companyId,
-          });
-          emailed = to.trim();
-        } catch (err) {
-          failed.push({
-            channel: "Email",
-            error: err instanceof IntegrationError || err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
+      const base64 = await fileAsBase64(file);
+      const { message, html } = invoiceEmailBodies({
+        body, sender: composed.sender, company: composed.company, attachmentName: file.name,
+      });
+      const result = await sendInvoiceToCustomer(api, {
+        to, cc: copies, phone, subject,
+        body: message, html,
+        attachment: { base64, filename: file.name },
+        companyId,
+        facts: composed.facts,
+        wantEmail, wantWhatsApp,
+      });
 
-      if (plan.channels.includes("whatsapp")) {
-        try {
-          /* Rebuilt from what actually happened, not from the preview: if
-             the email failed, the message must not say a copy was sent. */
-          await api.sendWhatsApp(cleanPhone(phone), invoiceWhatsApp({
-            invoiceNo: bill.invoiceNo,
-            amount, date: invoiceDate, dueDate,
-            us: company.name ?? "",
-            contact: bill.contactName,
-            emailedTo: emailed,
-          }));
-          whatsapped = cleanPhone(phone);
-        } catch (err) {
-          failed.push({
-            channel: "WhatsApp",
-            error: err instanceof IntegrationError || err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
-
-      const report = deliveryReport({ emailed, whatsapped, failed, blocked: plan.blocked });
-      toast(report.message, report.ok ? "good" : emailed || whatsapped ? "warn" : "bad");
+      toast(result.message, result.ok ? "good" : result.emailed || result.whatsapped ? "warn" : "bad");
       /* CLOSED ONLY WHEN SOMETHING WENT. A dialog that shuts on a total
-         failure takes the typed message with it, and the invoice still has
-         to reach the customer. */
-      if (emailed || whatsapped) onClose();
+         failure takes the typed message with it, and the invoice still
+         has to reach the customer. */
+      if (result.emailed || result.whatsapped) onClose();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
     } finally {
       setBusy(false);
     }
@@ -190,7 +103,7 @@ export function SendInvoiceDialog({
     <Modal
       open
       title="Send this invoice to the customer"
-      description={`${bill.invoiceNo || file.name} · ${amount}`}
+      description={`${bill.invoiceNo || file.name} · ${moneyList(bill.amount, bill.currency)}`}
       onClose={onClose}
       footer={
         <>
@@ -207,6 +120,9 @@ export function SendInvoiceDialog({
       }
     >
       <div className="stack-wide">
+        {/* Why this opened at all, when it opened by itself. */}
+        {reason ? <div className="notice notice-bad"><span>{reason}</span></div> : null}
+
         <div className="stack">
           <label className="check">
             <input type="checkbox" checked={wantEmail} onChange={(e) => setWantEmail(e.target.checked)} />
@@ -216,13 +132,25 @@ export function SendInvoiceDialog({
             <input type="checkbox" checked={wantWhatsApp} onChange={(e) => setWantWhatsApp(e.target.checked)} />
             <span><MessageCircle size={14} /> Message it on WhatsApp</span>
           </label>
-          {plan.blocked.map((why) => <p key={why} className="field-msg">{why}</p>)}
+          {plan.blocked.map((whyNot) => <p key={whyNot} className="field-msg">{whyNot}</p>)}
         </div>
 
         {wantEmail ? (
           <div className="stack">
             <Field label="To">
               <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="accounts@customer.example" />
+            </Field>
+            <Field
+              label="Cc"
+              hint={copies.length
+                ? `Copying ${copies.join(", ")} — they can see each other and reply to all.`
+                : "Their purchase manager, whoever approves the spend. Separate them with commas."}
+            >
+              <Input
+                value={cc}
+                onChange={(e) => setCc(e.target.value)}
+                placeholder="purchase@customer.example, finance@customer.example"
+              />
             </Field>
             <Field label="Subject">
               <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
