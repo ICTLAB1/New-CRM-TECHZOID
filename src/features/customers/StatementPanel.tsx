@@ -16,7 +16,7 @@ import { retraction } from "../../domain/customers/statementEntry";
  * dollars, and the honest way to show a number that cannot be computed is
  * not to print a column of blanks but to say why it is missing.
  */
-export function StatementPanel({ statement, onRetract, busyId }: {
+export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, sendingId }: {
   statement: Statement;
   /**
    * Take this line off the account.
@@ -37,6 +37,19 @@ export function StatementPanel({ statement, onRetract, busyId }: {
   onRetract?: (row: LedgerRow) => void;
   /** The line being retracted right now, if any. */
   busyId?: string;
+  /**
+   * Send this invoice to the customer again, with the filed PDF attached.
+   *
+   * ASKED: "use same invoice pdf .. do not change it.. i want it to be
+   * attached in email." The invoice is raised in Tally and uploaded
+   * here; that file is what goes, and the CRM never draws one of its own
+   * in its place.
+   *
+   * Only invoice lines that have a bill behind them: a line the ledger
+   * merely lists, from a CRM document, has no uploaded file to send.
+   */
+  onSendInvoice?: (row: LedgerRow) => void;
+  sendingId?: string;
 }) {
   const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
 
@@ -92,7 +105,7 @@ export function StatementPanel({ statement, onRetract, busyId }: {
               <th className="num">Charged</th>
               <th className="num">Received</th>
               {mixed ? null : <th className="num">Balance</th>}
-              {onRetract ? <th aria-label="Correct a line" /> : null}
+              {onSendInvoice || onRetract ? <th aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -114,9 +127,24 @@ export function StatementPanel({ statement, onRetract, busyId }: {
                     {r.balance === null ? "" : moneyList(r.balance, currency)}
                   </td>
                 )}
-                {onRetract ? (
-                  <td data-label="">
-                    {(() => {
+                {onSendInvoice || onRetract ? (
+                  <td data-label="" className="row-tight">
+                    {/* THE FILED PDF, SENT AGAIN. Offered only where there
+                        is a bill behind the line to have filed one: a CRM
+                        document the ledger merely lists has no uploaded
+                        invoice. */}
+                    {onSendInvoice && r.kind === "invoice" && r.id.startsWith("invoice:") && !r.id.startsWith("invoice:doc:") ? (
+                      <button
+                        type="button"
+                        className="row-open"
+                        disabled={sendingId === r.id}
+                        title={`Email ${r.label} to the customer with the invoice attached`}
+                        onClick={() => onSendInvoice(r)}
+                      >
+                        {sendingId === r.id ? "Opening…" : "Email"}
+                      </button>
+                    ) : null}
+                    {onRetract ? (() => {
                       const can = retraction(r, statement);
                       /* A LINE THAT CANNOT BE RETRACTED HERE SAYS WHY,
                          quietly, instead of showing a button that would
@@ -136,7 +164,7 @@ export function StatementPanel({ statement, onRetract, busyId }: {
                           {busyId === r.id ? "Working…" : can.verb}
                         </button>
                       );
-                    })()}
+                    })() : null}
                   </td>
                 ) : null}
               </tr>

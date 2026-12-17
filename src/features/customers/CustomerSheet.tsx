@@ -19,7 +19,8 @@ import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
 import { voucherModel } from "../../domain/receipts/voucherModel";
 import { fmtCurrencyPdf } from "../../domain/currency/format";
 import { cancelVoucher, listVouchers } from "../../data/receiptVouchers";
-import { deleteBill, removePayment } from "../../data/paymentTracker";
+import { deleteBill, getBill, removePayment } from "../../data/paymentTracker";
+import { filedInvoiceFor } from "../../data/filedInvoice";
 import { retraction } from "../../domain/customers/statementEntry";
 import type { LedgerRow } from "../../domain/customers/ledger";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
@@ -346,6 +347,46 @@ export function CustomerSheet({
     } finally {
       setRetractBusy("");
       setRetracting(null);
+    }
+  };
+
+  /**
+   * Send an invoice to the customer again, with the filed PDF attached.
+   *
+   * ASKED: "use same invoice pdf .. do not change it.. i want it to be
+   * attached in email."
+   *
+   * THE FILE THAT GOES IS THE ONE THAT WAS UPLOADED — the invoice as
+   * Tally made it, carrying the company's own numbering, declaration and
+   * bank details. The CRM does not draw a tax invoice of its own and must
+   * never substitute one here.
+   *
+   * It opens the same Send dialog the upload uses, so the address, the Cc
+   * and the wording can be checked before it goes a second time. A
+   * re-send is usually a re-send because something was wrong the first
+   * time.
+   */
+  const [sendingFiled, setSendingFiled] = useState("");
+
+  const sendInvoiceAgain = async (row: LedgerRow) => {
+    const billId = row.id.slice("invoice:".length);
+    setSendingFiled(row.id);
+    try {
+      const bill = await getBill(billId);
+      if (!bill) { toast("That invoice is no longer here.", "bad"); return; }
+      const filed = await filedInvoiceFor(billId);
+      if (!filed) {
+        /* NO FILE, NO SEND. Offering to email an invoice and attaching
+           nothing is worse than saying so: the customer would get a
+           letter about a document that is not there. */
+        toast(`No invoice file is filed against ${bill.invoiceNo}. Upload it first and it will go with the email.`, "warn");
+        return;
+      }
+      setSendingInvoice({ bill, file: filed.file });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setSendingFiled("");
     }
   };
 
@@ -909,6 +950,11 @@ export function CustomerSheet({
                statement nobody can rely on. */
             onRetractEntry={canReassign ? setRetracting : undefined}
             retractingId={retractBusy}
+            /* Anyone who may see the account may send the customer their
+               own invoice again — it is their document, and the dialog
+               shows what is going before it goes. */
+            onSendInvoice={currentUser ? (row) => void sendInvoiceAgain(row) : undefined}
+            sendingInvoiceId={sendingFiled}
             sendingAdvanceId={sendingAdvance}
           />
         ) : null}

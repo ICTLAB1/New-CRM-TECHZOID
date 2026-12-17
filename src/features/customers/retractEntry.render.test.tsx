@@ -73,6 +73,28 @@ describe("correcting a line of the statement", () => {
     expect(within(row).getByTitle(/Invoices screen/)).toBeTruthy();
   });
 
+  it("offers to email an invoice that has a bill behind it", () => {
+    /* ASKED: "use same invoice pdf .. do not change it.. i want it to be
+       attached in email." The uploaded file is what goes. */
+    const onSendInvoice = vi.fn();
+    render(<StatementPanel statement={doubled()} onSendInvoice={onSendInvoice} />);
+    fireEvent.click(within(rowFor(/^Invoice TTPL/)).getByRole("button", { name: "Email" }));
+    expect(onSendInvoice).toHaveBeenCalledWith(expect.objectContaining({ kind: "invoice" }));
+  });
+
+  it("does not offer to email a line that has no uploaded invoice", () => {
+    /* A CRM document the ledger merely lists has no file filed against
+       it, and a button that attaches nothing is worse than no button. */
+    const s = buildStatement([bill({ id: "doc:q7" })], []);
+    render(<StatementPanel statement={s} onSendInvoice={vi.fn()} />);
+    expect(within(rowFor(/^Invoice TTPL/)).queryByRole("button", { name: "Email" })).toBeNull();
+  });
+
+  it("offers it on nothing but the invoice lines", () => {
+    render(<StatementPanel statement={doubled()} onSendInvoice={vi.fn()} />);
+    expect(screen.getAllByRole("button", { name: "Email" })).toHaveLength(1);
+  });
+
   it("names the line it is working on, and will not do it twice", () => {
     const s = doubled();
     const advanceRow = s.rows.find((r) => r.kind === "advance")!;

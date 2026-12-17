@@ -285,6 +285,23 @@ export async function saveBill(bill: PaymentBill): Promise<PaymentBill> {
 }
 
 /**
+ * One bill by id.
+ *
+ * The statement's rows carry the bill's id and nothing else — it is a
+ * ledger, not a copy of the record. Sending the invoice again needs the
+ * bill itself: the number, the dates and the customer the email is
+ * addressed from.
+ */
+export async function getBill(id: string): Promise<PaymentBill | null> {
+  if (!id) return null;
+  if (!hasBackend()) return (demoBills ?? sampleBills()).find((b) => b.id === id) ?? null;
+  const { data, error } = await getDb().from("payment_bills").select("*").eq("id", id).limit(1);
+  if (error) throw new Error(error.message);
+  const row = (data as Record<string, unknown>[] | null)?.[0];
+  return row ? toBill(row) : null;
+}
+
+/**
  * Take one payment off a bill.
  *
  * REPORTED, from the customer's statement: the same money had been

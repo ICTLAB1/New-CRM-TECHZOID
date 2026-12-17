@@ -31,6 +31,7 @@ export type AccountSection =
 export function Customer360Panel({
   profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
+  onSendInvoice, sendingInvoiceId,
 }: {
   profile: CustomerProfile;
   unavailable?: string[];
@@ -44,6 +45,9 @@ export function Customer360Panel({
   /** Correct a wrong line on the statement. Absent for anyone who may not. */
   onRetractEntry?: (row: LedgerRow) => void;
   retractingId?: string;
+  /** Send an invoice to the customer again, with its filed PDF attached. */
+  onSendInvoice?: (row: LedgerRow) => void;
+  sendingInvoiceId?: string;
 }) {
   const {
     contacts, documents, activities, licences, renewals, outstanding, statement,
@@ -89,7 +93,15 @@ export function Customer360Panel({
           which is the next thing asked and the only one that settles an
           argument about it. */}
       {show("money")
-        ? <StatementPanel statement={statement} onRetract={onRetractEntry} busyId={retractingId} />
+        ? (
+          <StatementPanel
+            statement={statement}
+            onRetract={onRetractEntry}
+            busyId={retractingId}
+            onSendInvoice={onSendInvoice}
+            sendingId={sendingInvoiceId}
+          />
+        )
         : null}
 
       {/* What we are holding of theirs, and the voucher each arrived on.
