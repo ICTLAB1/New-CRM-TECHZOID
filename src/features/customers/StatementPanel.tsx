@@ -1,6 +1,7 @@
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
-import type { Statement } from "../../domain/customers/ledger";
+import type { LedgerRow, Statement } from "../../domain/customers/ledger";
+import { retraction } from "../../domain/customers/statementEntry";
 
 /**
  * The statement of account, as the customer would read it.
@@ -15,7 +16,28 @@ import type { Statement } from "../../domain/customers/ledger";
  * dollars, and the honest way to show a number that cannot be computed is
  * not to print a column of blanks but to say why it is missing.
  */
-export function StatementPanel({ statement }: { statement: Statement }) {
+export function StatementPanel({ statement, onRetract, busyId }: {
+  statement: Statement;
+  /**
+   * Take this line off the account.
+   *
+   * REPORTED: the same money appeared twice — a payment on the invoice
+   * and an advance held — and there was no way to remove either. "no
+   * delete options showing".
+   *
+   * WHAT each line's retraction actually does is decided in
+   * domain/customers/statementEntry, not here: a receipt voucher is
+   * cancelled, a payment and a tracker bill are deleted, and an invoice
+   * raised in the CRM is left to the screen that owns it. This panel
+   * only asks and reports.
+   *
+   * Absent for anyone who may not correct the account — and then the
+   * column is not drawn at all, rather than drawn full of dead buttons.
+   */
+  onRetract?: (row: LedgerRow) => void;
+  /** The line being retracted right now, if any. */
+  busyId?: string;
+}) {
   const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
 
   if (rows.length === 0) {
@@ -70,6 +92,7 @@ export function StatementPanel({ statement }: { statement: Statement }) {
               <th className="num">Charged</th>
               <th className="num">Received</th>
               {mixed ? null : <th className="num">Balance</th>}
+              {onRetract ? <th aria-label="Correct a line" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -91,6 +114,31 @@ export function StatementPanel({ statement }: { statement: Statement }) {
                     {r.balance === null ? "" : moneyList(r.balance, currency)}
                   </td>
                 )}
+                {onRetract ? (
+                  <td data-label="">
+                    {(() => {
+                      const can = retraction(r, statement);
+                      /* A LINE THAT CANNOT BE RETRACTED HERE SAYS WHY,
+                         quietly, instead of showing a button that would
+                         do nothing — "where do I delete this" is the
+                         question that started all of it. */
+                      if (!can.can) {
+                        return <span className="muted" title={can.why}>—</span>;
+                      }
+                      return (
+                        <button
+                          type="button"
+                          className="row-open"
+                          disabled={busyId === r.id}
+                          title={`${can.verb} ${can.what}`}
+                          onClick={() => onRetract(r)}
+                        >
+                          {busyId === r.id ? "Working…" : can.verb}
+                        </button>
+                      );
+                    })()}
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>

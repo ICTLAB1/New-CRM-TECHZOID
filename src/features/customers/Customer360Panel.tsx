@@ -5,6 +5,7 @@ import { StatementPanel } from "./StatementPanel";
 import { AdvancesPanel } from "./AdvancesPanel";
 import { paidAgainst } from "../../domain/customers/paidAgainst";
 import type { DocSource } from "../../domain/customers/documents";
+import type { LedgerRow } from "../../domain/customers/ledger";
 import type { CustomerProfile } from "../../domain/customers/profile";
 
 /**
@@ -29,7 +30,7 @@ export type AccountSection =
 
 export function Customer360Panel({
   profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance,
-  onDownloadAdvance, onSendAdvance, sendingAdvanceId,
+  onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
 }: {
   profile: CustomerProfile;
   unavailable?: string[];
@@ -40,6 +41,9 @@ export function Customer360Panel({
   onSendAdvance?: (advanceId: string) => void;
   /** The advance currently being sent, so its button can say so. */
   sendingAdvanceId?: string;
+  /** Correct a wrong line on the statement. Absent for anyone who may not. */
+  onRetractEntry?: (row: LedgerRow) => void;
+  retractingId?: string;
 }) {
   const {
     contacts, documents, activities, licences, renewals, outstanding, statement,
@@ -84,7 +88,9 @@ export function Customer360Panel({
       {/* The balance says how much; the statement says how it got there,
           which is the next thing asked and the only one that settles an
           argument about it. */}
-      {show("money") ? <StatementPanel statement={statement} /> : null}
+      {show("money")
+        ? <StatementPanel statement={statement} onRetract={onRetractEntry} busyId={retractingId} />
+        : null}
 
       {/* What we are holding of theirs, and the voucher each arrived on.
           Beside the statement rather than inside it: the statement says

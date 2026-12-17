@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePlus, FileUp, IndianRupee } from "lucide-react";
-import { Modal } from "../../components/Modal";
+import { Confirm, Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
 import type { PaymentBill } from "../../data/paymentTracker";
@@ -18,7 +18,10 @@ import { RefundAdvanceDialog } from "./RefundAdvanceDialog";
 import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
 import { voucherModel } from "../../domain/receipts/voucherModel";
 import { fmtCurrencyPdf } from "../../domain/currency/format";
-import { listVouchers } from "../../data/receiptVouchers";
+import { cancelVoucher, listVouchers } from "../../data/receiptVouchers";
+import { deleteBill, removePayment } from "../../data/paymentTracker";
+import { retraction } from "../../domain/customers/statementEntry";
+import type { LedgerRow } from "../../domain/customers/ledger";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 import { sendInvoiceToCustomer } from "../../data/invoiceSend";
 import { autoSendDecision, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
@@ -299,6 +302,50 @@ export function CustomerSheet({
       toast(err instanceof Error ? err.message : String(err), "bad");
     } finally {
       setSendingAdvance("");
+    }
+  };
+
+  /**
+   * Correcting a wrong line on the statement.
+   *
+   * REPORTED, against a statement showing the same ₹2,21,250 twice — a
+   * payment on the invoice and an advance held: "no delete options
+   * showing". The money had been entered twice, the statement said so
+   * correctly, and there was no way to take either entry off.
+   *
+   * ASKED FIRST, ALWAYS, and the question names the line and says what it
+   * does to the balance — these are the figures somebody reads down the
+   * phone to the customer's accounts department.
+   *
+   * WHAT each kind of line does is `retraction`'s business, in
+   * domain/customers/statementEntry. A receipt voucher is cancelled and
+   * not deleted, because its serial must stay spent.
+   */
+  const [retracting, setRetracting] = useState<LedgerRow | null>(null);
+  const [retractBusy, setRetractBusy] = useState("");
+  /* Worked out once: the dialog's title, its body, its button and what
+     the confirm then does all have to be the same decision. */
+  const retractPlan = retracting ? retraction(retracting, profile?.statement) : null;
+
+  const doRetract = async (row: LedgerRow) => {
+    const plan = retraction(row, profile?.statement);
+    if (!plan.can) { toast(plan.why, "warn"); return; }
+    setRetractBusy(row.id);
+    try {
+      if (plan.action.do === "cancel-voucher") await cancelVoucher(plan.action.voucherId);
+      else if (plan.action.do === "delete-payment") await removePayment(plan.action.billId, plan.action.paymentId);
+      else await deleteBill(plan.action.billId);
+      /* Both lists are re-read: the statement is built from the bills and
+         the vouchers together, and showing one of them stale is how a
+         corrected account still looks wrong. */
+      onBillAdded?.();
+      reloadVouchers();
+      toast(`${plan.what} removed from the account.`, "good");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setRetractBusy("");
+      setRetracting(null);
     }
   };
 
@@ -856,6 +903,12 @@ export function CustomerSheet({
             onRefundAdvance={currentUser ? (id) => void openRefund(id) : undefined}
             onDownloadAdvance={(id) => void downloadAdvance(id)}
             onSendAdvance={currentUser ? (id) => void sendAdvanceAgain(id) : undefined}
+            /* CORRECTING THE ACCOUNT IS ADMIN AND MANAGER WORK. The
+               database agrees — deleting a receipt voucher is privileged
+               only there — and a statement anybody can edit is a
+               statement nobody can rely on. */
+            onRetractEntry={canReassign ? setRetracting : undefined}
+            retractingId={retractBusy}
             sendingAdvanceId={sendingAdvance}
           />
         ) : null}
@@ -1009,6 +1062,28 @@ export function CustomerSheet({
           onIssued={() => { onBillAdded?.(); reloadVouchers(); }}
         />
       ) : null}
+
+      {/* THE QUESTION NAMES THE LINE AND WHAT IT DOES TO THE BALANCE.
+          These are the figures somebody reads down the phone to an
+          accounts department, so "are you sure?" on its own is not
+          enough to decide by. */}
+      <Confirm
+        open={!!retracting}
+        title={retractPlan?.can
+          ? `${retractPlan.verb} this line?`
+          : "This line cannot be corrected here"}
+        body={!retractPlan ? "" : retractPlan.can
+          ? `${retractPlan.what} — ${moneyList(Math.abs(retracting!.change), retracting!.currency)}.${retractPlan.warning ? ` ${retractPlan.warning}` : ""}`
+          : retractPlan.why}
+        confirmLabel={retractPlan?.can ? retractPlan.verb : "Close"}
+        tone="danger"
+        onConfirm={() => {
+          if (!retracting) return;
+          if (!retractPlan?.can) { setRetracting(null); return; }
+          void doRetract(retracting);
+        }}
+        onCancel={() => setRetracting(null)}
+      />
 
       {takingAdvance && currentUser ? (
         <RecordAdvanceDialog

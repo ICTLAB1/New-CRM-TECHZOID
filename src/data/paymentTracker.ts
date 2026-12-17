@@ -1,7 +1,7 @@
 import { getDb, hasBackend } from "./backend";
 import { fnPath, fnToken } from "./functions";
 import { squashCompanyName } from "../domain/customers/nameMatch";
-import { DEFAULT_SCHEDULE, dueDateFor, type ReminderSchedule } from "../domain/paymentTracker/schedule";
+import { DEFAULT_SCHEDULE, dueDateFor, statusAfterPayments, type ReminderSchedule } from "../domain/paymentTracker/schedule";
 import { formatNumber, splitNumber } from "../domain/integrations/interakt";
 import { localISO } from "../domain/dates";
 
@@ -282,6 +282,48 @@ export async function saveBill(bill: PaymentBill): Promise<PaymentBill> {
   if (error) throw new Error(error.message);
   const row = (data as Record<string, unknown>[] | null)?.[0];
   return row ? toBill(row) : next;
+}
+
+/**
+ * Take one payment off a bill.
+ *
+ * REPORTED, from the customer's statement: the same money had been
+ * recorded twice and there was no way to take either entry off. This is
+ * the half that corrects a payment; a wrongly recorded advance is
+ * cancelled on its voucher instead.
+ *
+ * THE BILL GOES BACK TO BEING CHASED. statusAfterPayments decides that,
+ * not this function — a bill marked paid by a payment that is then
+ * removed has to start being chased again, or the correction has quietly
+ * written the balance off. A bill written off stays written off.
+ *
+ * Read, modify, write: the payments live in the row's `data` blob, and
+ * `saveBill` is what keeps `amount_paid` in step with them.
+ */
+export async function removePayment(billId: string, paymentId: string): Promise<void> {
+  if (!billId || !paymentId) throw new Error("No payment to remove.");
+  if (!hasBackend()) {
+    demoBills ??= sampleBills();
+    const bill = demoBills.find((b) => b.id === billId);
+    if (!bill) throw new Error("That invoice is no longer here.");
+    await saveBill(withoutPayment(bill, paymentId));
+    return;
+  }
+  const { data, error } = await getDb()
+    .from("payment_bills").select("*").eq("id", billId).limit(1);
+  if (error) throw new Error(error.message);
+  const row = (data as Record<string, unknown>[] | null)?.[0];
+  if (!row) throw new Error("That invoice is no longer here.");
+  await saveBill(withoutPayment(toBill(row), paymentId));
+}
+
+function withoutPayment(bill: PaymentBill, paymentId: string): PaymentBill {
+  const payments = bill.payments.filter((p) => p.id !== paymentId);
+  if (payments.length === bill.payments.length) {
+    throw new Error("That payment is no longer on this invoice.");
+  }
+  const paidNow = paidOf(payments);
+  return { ...bill, payments, status: statusAfterPayments(bill.status, bill.amount, paidNow) };
 }
 
 export async function deleteBill(id: string): Promise<void> {

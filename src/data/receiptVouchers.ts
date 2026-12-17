@@ -162,6 +162,31 @@ export async function saveVoucher(v: ReceiptVoucher): Promise<ReceiptVoucher> {
   return row ? toVoucher(row) : next;
 }
 
+/**
+ * Cancel a receipt voucher.
+ *
+ * A VOUCHER IS NEVER DELETED. It is a tax document with a serial on it,
+ * and the serial has to stay spent — the comment on the table says the
+ * same, and the delete policy there is privileged-only for the same
+ * reason. Cancelling takes it off the statement (buildStatement skips a
+ * cancelled advance) while the number it used stays accounted for.
+ *
+ * The usual reason is the one that was reported: the same money entered
+ * twice, once as a payment and once as an advance.
+ */
+export async function cancelVoucher(id: string): Promise<void> {
+  if (!id) throw new Error("No receipt voucher to cancel.");
+  if (!hasBackend()) {
+    demo = (demo ?? []).map((v) => (v.id === id ? { ...v, state: "cancelled" } : v));
+    return;
+  }
+  const { error } = await getDb()
+    .from("receipt_vouchers")
+    .update({ state: "cancelled", updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
 /* ── refunds ─────────────────────────────────────────────────────────── */
 
 function refundToRow(r: RefundVoucher): Record<string, unknown> {
