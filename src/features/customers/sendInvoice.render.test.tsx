@@ -50,13 +50,27 @@ const mount = (api: Partial<IntegrationsApi>) => {
   return { close };
 };
 
+/**
+ * Press Send, once the dialog knows which mailbox it goes from.
+ *
+ * The button says "Checking the sender…" and is disabled until then —
+ * deliberately, because sending first and finding out afterwards is what
+ * sent invoices out from a salesperson's own mailbox. A person would
+ * wait the same fraction of a second.
+ */
+const pressSend = async () => {
+  const button = await screen.findByRole("button", { name: /^Send it$/i });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(button);
+};
+
 describe("sending an uploaded invoice to the customer", () => {
   it("attaches the uploaded file to the email, and names it", async () => {
     const sendEmail = vi.fn(async (_req: unknown) => ({ via: "microsoft" as const }));
     mount({ sendEmail, sendWhatsApp: vi.fn(async () => {}) });
 
     expect(screen.getByText(/INV-0142\.pdf attached/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
 
     await waitFor(() => expect(sendEmail).toHaveBeenCalled());
     const sent = sendEmail.mock.calls[0]![0] as unknown as Record<string, unknown>;
@@ -70,7 +84,7 @@ describe("sending an uploaded invoice to the customer", () => {
     const sendWhatsApp = vi.fn(async () => {});
     mount({ sendEmail: vi.fn(async () => ({ via: "microsoft" as const })), sendWhatsApp });
 
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     await waitFor(() => expect(sendWhatsApp).toHaveBeenCalled());
 
     const [to, message] = sendWhatsApp.mock.calls[0] as unknown as [string, string];
@@ -87,7 +101,7 @@ describe("sending an uploaded invoice to the customer", () => {
       sendWhatsApp,
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     await waitFor(() => expect(sendWhatsApp).toHaveBeenCalled());
 
     const message = (sendWhatsApp.mock.calls[0] as unknown as [string, string])[1];
@@ -101,7 +115,7 @@ describe("sending an uploaded invoice to the customer", () => {
       sendWhatsApp: vi.fn(async () => { throw new Error("WhatsApp isn't connected yet."); }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     /* One sentence that says both halves: what went, and what did not. */
     await waitFor(() => expect(
       screen.getByText(/Invoice emailed to rajesh@trident\.example\. But WhatsApp: WhatsApp isn't connected yet\./),
@@ -114,7 +128,7 @@ describe("sending an uploaded invoice to the customer", () => {
       sendWhatsApp: vi.fn(async () => { throw new Error("not connected"); }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     await waitFor(() => expect(screen.getByText(/The invoice was not sent/)).toBeTruthy());
     expect(close).not.toHaveBeenCalled();
   });
@@ -148,7 +162,7 @@ describe("copying other people on the invoice", () => {
     );
 
     expect(screen.getByText(/Copying purchase@trident\.example, finance@trident\.example/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     await waitFor(() => expect(sendEmail).toHaveBeenCalled());
     expect((sendEmail.mock.calls[0]![0] as Record<string, unknown>).cc)
       .toBe("purchase@trident.example, finance@trident.example");
@@ -174,7 +188,7 @@ describe("copying other people on the invoice", () => {
     fireEvent.change(screen.getByLabelText(/^Cc/), {
       target: { value: "rajesh@trident.example; purchase@trident.example" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Send it/i }));
+    await pressSend();
     await waitFor(() => expect(sendEmail).toHaveBeenCalled());
     /* The addressee is dropped: a duplicate in one inbox, and a reply
        thread showing the same person twice. */

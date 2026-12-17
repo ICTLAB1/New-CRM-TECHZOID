@@ -121,10 +121,15 @@ export function SendInvoiceDialog({
           <Button
             tone="primary"
             loading={busy}
-            disabled={plan.channels.length === 0}
+            /* NOT UNTIL THE FROM ADDRESS IS KNOWN. Sending first and
+               finding out afterwards is what sent invoices from a
+               salesperson's own mailbox. */
+            disabled={plan.channels.length === 0 || !sender}
             onClick={() => void send()}
           >
-            {plan.channels.length === 0 ? "Nowhere to send it" : "Send it"}
+            {plan.channels.length === 0 ? "Nowhere to send it"
+              : !sender ? "Checking the sender…"
+              : "Send it"}
           </Button>
         </>
       }

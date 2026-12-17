@@ -8,7 +8,7 @@ import { IntegrationError, type IntegrationsApi, type MailboxConnection } from "
 import { integrationStatus, testVerificationConnection, type IntegrationStatus } from "../../data/verification";
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
-import { readInvoiceFrom } from "../../domain/customers/invoiceSender";
+import { defaultAccountsMailbox, readInvoiceFrom } from "../../domain/customers/invoiceSender";
 
 /**
  * Settings → Integrations.
@@ -718,18 +718,22 @@ function InvoicingPanel({
      accounts department replies to, so it should not go out under
      whoever happened to be signed in. */
   const [fromAccountId, setFromAccountId] = useState(readInvoiceFrom(settings));
-  const [mailboxes, setMailboxes] = useState<{ id: string; email: string }[]>([]);
+  const [mailboxes, setMailboxes] = useState<{ id: string; email: string; isMine?: boolean }[]>([]);
   useEffect(() => {
     void (async () => {
       try {
         const { mySendingAccounts } = await import("../../data/outreach");
         const rows = await mySendingAccounts();
-        setMailboxes(rows.map((r) => ({ id: r.id, email: r.email })));
+        setMailboxes(rows.map((r) => ({ id: r.id, email: r.email, isMine: r.isMine })));
       } catch {
         setMailboxes([]);
       }
     })();
   }, []);
+
+  /* What the automatic choice lands on, so the screen says it rather
+     than leaving somebody to wonder what "default" means here. */
+  const autoPick = defaultAccountsMailbox(mailboxes);
 
   const save = () => {
     onChange({
@@ -785,7 +789,11 @@ function InvoicingPanel({
               disabled={!canEdit || mailboxes.length === 0}
               onChange={(e) => setFromAccountId(e.target.value)}
             >
-              <option value="">Whoever is signed in</option>
+              <option value="">
+                {autoPick
+                  ? `The accounts mailbox — ${autoPick.email}`
+                  : "Whoever is signed in"}
+              </option>
               {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
             </Select>
           </Field>
@@ -795,9 +803,15 @@ function InvoicingPanel({
             No shared mailbox is connected. Connect accounts@ under Shared mailboxes above, and it
             can be chosen here.
           </p>
+        ) : !fromAccountId && autoPick ? (
+          <p className="field-msg">
+            Invoices already go out from <strong>{autoPick.email}</strong> — it is recognised as the
+            accounts mailbox, so nothing needs setting. Choose one here to override that.
+          </p>
         ) : !fromAccountId ? (
           <p className="field-msg">
             Invoices go out from whoever presses Send, so the customer replies to that person.
+            Nothing here is named like an accounts mailbox, so one has to be chosen.
           </p>
         ) : (
           <p className="field-msg">

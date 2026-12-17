@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { invoiceSender, readInvoiceFrom, type InvoiceSender } from "../../domain/customers/invoiceSender";
+import { invoiceSender, type InvoiceSender, type Mailbox } from "../../domain/customers/invoiceSender";
 
 /**
  * Which mailbox this person's invoices will leave from.
@@ -14,28 +14,23 @@ import { invoiceSender, readInvoiceFrom, type InvoiceSender } from "../../domain
  * checks against, so the screen cannot offer a mailbox the send would
  * then refuse.
  *
- * NOTHING IS ASKED WHERE NOTHING IS CONFIGURED. Most workspaces have no
- * accounts mailbox, and the answer is then "your own" with no lookup to
- * wait for — a dialog that refuses the first press while it checks
- * something it did not need to check is its own fault.
- *
- * WHERE ONE IS CONFIGURED the answer is null until the server has said
- * which mailboxes this person may use, and a caller must wait rather
- * than assume. Assuming "none configured" for a second would send that
- * invoice from the wrong address — the exact fault this exists to fix.
+ * THE LIST IS ALWAYS FETCHED, even with nothing configured: a mailbox
+ * plainly called accounts@ is the default, and it cannot be recognised
+ * without looking. So the answer is null until the server has replied,
+ * and a caller must WAIT rather than assume. Assuming "my own" for a
+ * second would send that invoice from the wrong address — the exact
+ * fault this exists to fix.
  */
 export function useInvoiceSender(settings: Record<string, unknown>): InvoiceSender | null {
-  const wanted = readInvoiceFrom(settings);
-  const [mailboxes, setMailboxes] = useState<{ id: string; email: string }[] | null>(null);
+  const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null);
 
   useEffect(() => {
-    if (!wanted) return;
     let live = true;
     void (async () => {
       try {
         const { mySendingAccounts } = await import("../../data/outreach");
         const rows = await mySendingAccounts();
-        if (live) setMailboxes(rows.map((r) => ({ id: r.id, email: r.email })));
+        if (live) setMailboxes(rows.map((r) => ({ id: r.id, email: r.email, isMine: r.isMine })));
       } catch {
         /* A list that could not be read is an empty one: the configured
            mailbox then reads as "not granted to you", which is refused
@@ -44,9 +39,8 @@ export function useInvoiceSender(settings: Record<string, unknown>): InvoiceSend
       }
     })();
     return () => { live = false; };
-  }, [wanted]);
+  }, []);
 
-  if (!wanted) return invoiceSender({ settings, mailboxes: [] });
   if (mailboxes === null) return null;
   return invoiceSender({ settings, mailboxes });
 }

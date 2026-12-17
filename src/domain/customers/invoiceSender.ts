@@ -32,6 +32,35 @@
 export interface Mailbox {
   id: string;
   email: string;
+  /** The caller's own mailbox, rather than a company one. */
+  isMine?: boolean;
+}
+
+/**
+ * The local parts that mean "this is the accounts mailbox".
+ *
+ * ASKED: "now set accounts mailbox as default sender". Rather than every
+ * workspace having to find a dropdown, a mailbox that is plainly the
+ * accounts one is used by default. Nothing is guessed from a person's
+ * name or from "the one that is not mine" — an admin sees every mailbox
+ * in the company, their colleagues' own included, and defaulting to one
+ * of those would be worse than defaulting to their own.
+ */
+const ACCOUNTS_NAMES = /^(accounts?|accounting|billing|invoice|invoices|invoicing|finance)$/i;
+
+/** The mailbox that is obviously the accounts one, or null. */
+export function defaultAccountsMailbox(mailboxes: readonly Mailbox[]): Mailbox | null {
+  const named = mailboxes.filter((m) => {
+    /* A person's own mailbox is never the company's accounts mailbox,
+       whatever it is called. */
+    if (m.isMine) return false;
+    const local = String(m.email ?? "").split("@")[0] ?? "";
+    return ACCOUNTS_NAMES.test(local.trim());
+  });
+  /* TWO CANDIDATES IS NOT A DEFAULT. accounts@ and billing@ both existing
+     is a choice somebody has to make, and making it for them is how an
+     invoice goes out from the wrong one for a year before anyone looks. */
+  return named.length === 1 ? (named[0] ?? null) : null;
 }
 
 export type InvoiceSender =
@@ -63,7 +92,17 @@ export function invoiceSender(opts: {
   mailboxes: readonly Mailbox[];
 }): InvoiceSender {
   const wanted = readInvoiceFrom(opts.settings);
+
+  /* NOTHING CHOSEN, SO THE OBVIOUS ONE IS USED. An admin's explicit
+     choice always wins over this; where they have made none, a mailbox
+     plainly called accounts@ is what an invoice should leave from, and
+     having to find a dropdown first is how it keeps going out from a
+     salesperson. */
   if (!wanted) {
+    const fallback = defaultAccountsMailbox(opts.mailboxes);
+    if (fallback) {
+      return { from: "mailbox", accountId: fallback.id, email: fallback.email };
+    }
     return {
       from: "me",
       why: "Invoices go out from your own mailbox. An admin can set an accounts mailbox in Settings → Integrations.",

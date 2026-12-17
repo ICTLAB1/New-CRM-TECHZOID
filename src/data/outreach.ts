@@ -545,6 +545,16 @@ export interface SendingAccount {
   email: string;
   displayName: string;
   isDefault: boolean;
+  /**
+   * This is the caller's OWN mailbox, not a company one.
+   *
+   * The list carries both — your own, plus anything granted to you, plus
+   * every mailbox in the company if you are privileged. Telling them
+   * apart matters where a company address is being chosen on somebody's
+   * behalf: picking "the one that is not mine" would hand an admin a
+   * colleague's personal mailbox.
+   */
+  isMine: boolean;
 }
 
 /**
@@ -566,6 +576,7 @@ export async function mySendingAccounts(): Promise<SendingAccount[]> {
     email: String(r.email ?? ""),
     displayName: String(r.display_name ?? ""),
     isDefault: !!r.is_default,
+    isMine: !!r.is_mine,
   }));
 }
 
