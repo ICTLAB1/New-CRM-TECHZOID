@@ -30,6 +30,12 @@ const show = () => {
     customerName: "Northwind Advisory Private Limited",
     invoiceNo: "TTPL/2026-27/399",
     invoiceDate: "2026-12-17",
+    /* BOTH DATES ARE FIXED. blankBill dates a new bill today and works
+       its due date out from that, so a fixture that set only the invoice
+       date was really asserting against the day the suite happened to
+       run — it passed on 17 December and failed on the 18th. */
+    creditDays: 30,
+    dueDate: "2027-01-16",
     amount: 221250,
     currency: "INR",
     email: "accounts@northwind.example",
