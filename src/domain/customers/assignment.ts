@@ -70,6 +70,31 @@ export function mayAssign(role: string | null | undefined): boolean {
   return role === "Admin";
 }
 
+/**
+ * Who may move a customer from one person to another.
+ *
+ * ASKED FOR, right after the prompt was narrowed: "lead assign option
+ * also must be with admin". Not only the dialog that opens by itself —
+ * the Reassign button on the list and the Owner box on the record too.
+ *
+ * WHO OWNS AN ACCOUNT IS WHO IS PAID FOR IT. Reassigning moves the
+ * customer's quotations, orders and subscriptions with them, so it moves
+ * the commission trail; that is an owner's decision about the business,
+ * not a convenience for whoever is senior enough to see the button.
+ *
+ * THE SAME RULE AS `mayAssign`, and deliberately a separate function
+ * from it rather than the same one reused: they answer different
+ * questions — "may I be asked whose this is" and "may I move it" — and
+ * if the business ever wants them to differ, the place to change one
+ * without the other should already exist.
+ *
+ * It is NARROWER than the database, which allows anyone privileged. The
+ * database stops a salesperson; this stops everybody but an Admin.
+ */
+export function mayReassign(role: string | null | undefined): boolean {
+  return role === "Admin";
+}
+
 /** Hand it to somebody. The question is answered either way, so the flag
  *  comes off whether the owner changed or not. */
 export function assignTo(c: Customer, ownerId: string, when = Date.now()): Customer {

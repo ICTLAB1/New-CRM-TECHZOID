@@ -122,6 +122,16 @@ export interface CustomerSheetProps {
   users: { id: string; name: string }[];
   customFields: { id: string; label: string }[];
   canReassign: boolean;
+  /**
+   * May this person correct a wrong line on the statement.
+   *
+   * SEPARATE FROM `canReassign` ON PURPOSE. The two rode on one flag
+   * until reassignment was narrowed to Admins, at which point taking a
+   * duplicated advance off an account would have quietly become an
+   * Admin-only job as well — a change nobody asked for, made invisibly
+   * by a rename. Different questions, different flags.
+   */
+  canCorrectAccount?: boolean;
   /** Every review request on file, so the record itself can say whether
    *  anybody has already asked this customer, and who. */
   feedbackRequests?: readonly FeedbackRequest[];
@@ -169,7 +179,7 @@ export interface CustomerSheetProps {
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, canCorrectAccount = false, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
 }: CustomerSheetProps) {
   /* The accountant's upload, in two steps: read and file it, then send it.
      Separate state, because the first can succeed and the second be put
@@ -767,7 +777,9 @@ export function CustomerSheet({
               <Input numeric value={String(f.value ?? "")} onChange={set("value")} />
             </Field>
             <Field label="Next follow-up"><Input type="date" value={f.nextFollowUp ?? ""} onChange={set("nextFollowUp")} /></Field>
-            <Field label="Owner" hint={canReassign ? "Reassigning moves this customer's quotations, orders and subscriptions too." : "Only an admin or manager can reassign."}>
+            <Field label="Owner" hint={canReassign
+              ? "Reassigning moves this customer's quotations, orders and subscriptions too."
+              : "Only an admin can reassign a customer."}>
               <Select value={f.ownerId} onChange={set("ownerId")} disabled={!canReassign}>
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
@@ -980,8 +992,10 @@ export function CustomerSheet({
             /* CORRECTING THE ACCOUNT IS ADMIN AND MANAGER WORK. The
                database agrees — deleting a receipt voucher is privileged
                only there — and a statement anybody can edit is a
-               statement nobody can rely on. */
-            onRetractEntry={canReassign ? setRetracting : undefined}
+               statement nobody can rely on. Its own flag, not
+               `canReassign`: that one is Admins only now, and this is
+               not. */
+            onRetractEntry={canCorrectAccount ? setRetracting : undefined}
             retractingId={retractBusy}
             /* Anyone who may see the account may send the customer their
                own invoice again — it is their document, and the dialog

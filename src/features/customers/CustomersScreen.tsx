@@ -21,7 +21,7 @@ import { Confirm } from "../../components/Modal";
 import { removeAttachmentsFor } from "../../data/attachments";
 import { ReassignDialog } from "./ReassignDialog";
 import { AssignLeadsDialog } from "./AssignLeadsDialog";
-import { awaitingAssignment, mayAssign } from "../../domain/customers/assignment";
+import { awaitingAssignment, mayAssign, mayReassign } from "../../domain/customers/assignment";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { loadFeedbackRequests } from "../../data/feedback";
 import { previewWhatsApp, sendWhatsApp } from "../../data/whatsapp";
@@ -147,7 +147,15 @@ export function CustomersScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent?.n]);
 
-  const canReassign = currentUser.role === "Admin" || currentUser.role === "Manager";
+  /* ADMINS ONLY. Asked for: "lead assign option also must be with
+     admin" — the button on the row and the Owner box on the record, not
+     just the prompt that opens by itself. The rule lives in
+     domain/customers/assignment so the three places that ask cannot
+     drift apart. */
+  const canReassign = mayReassign(currentUser.role);
+  /* NOT the same question, so not the same flag: correcting a wrong line
+     on a statement stays with managers. */
+  const canCorrectAccount = currentUser.role === "Admin" || currentUser.role === "Manager";
 
   /* ── the leads nobody has claimed ─────────────────────────────────────
      Website leads are written by a background job with nobody present, so
@@ -718,6 +726,7 @@ export function CustomersScreen({
           users={users}
           customFields={customFields}
           canReassign={canReassign}
+          canCorrectAccount={canCorrectAccount}
           feedbackRequests={requests}
           onRequestFeedback={() => { if (editing) setAsking([editing]); }}
           currentUser={currentUser}

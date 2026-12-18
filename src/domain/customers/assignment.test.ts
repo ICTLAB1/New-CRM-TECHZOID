@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { assignTo, awaitingAssignment, isAwaitingAssignment, keepAsIs, mayAssign } from "./assignment";
+import {
+  assignTo, awaitingAssignment, isAwaitingAssignment, keepAsIs, mayAssign, mayReassign,
+} from "./assignment";
 import type { Customer } from "./customer";
 
 /**
@@ -84,5 +86,25 @@ describe("answering the question", () => {
     expect(next.company).toBe(waiting.company);
     expect(next.stage).toBe(waiting.stage);
     expect(next.createdAt).toBe(1_000);
+  });
+});
+
+describe("who may move a customer to somebody else", () => {
+  it("is an Admin, and nobody else", () => {
+    /* ASKED: "lead assign option also must be with admin" — the Reassign
+       button and the Owner box, not only the prompt. Reassigning moves
+       the customer's quotations, orders and subscriptions with them, so
+       it moves the commission trail. */
+    expect(mayReassign("Admin")).toBe(true);
+    expect(mayReassign("Manager")).toBe(false);
+    expect(mayReassign("Sales")).toBe(false);
+    expect(mayReassign("")).toBe(false);
+    expect(mayReassign(undefined)).toBe(false);
+  });
+
+  it("answers the same as being asked whose a new lead is", () => {
+    for (const role of ["Admin", "Manager", "Sales", "", undefined]) {
+      expect(mayReassign(role)).toBe(mayAssign(role));
+    }
   });
 });

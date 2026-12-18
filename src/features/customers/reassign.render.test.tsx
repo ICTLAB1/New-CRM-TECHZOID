@@ -72,9 +72,15 @@ describe("reassigning from the customer list", () => {
     expect(screen.getAllByRole("button", { name: "Reassign" }).length).toBeGreaterThan(0);
   });
 
-  it("offers it to a Manager too", () => {
+  it("DOES NOT OFFER IT TO A MANAGER", () => {
+    /* ASKED FOR, after the assignment prompt was narrowed the same way:
+       "lead assign option also must be with admin". Reassigning moves
+       the customer's quotations, orders and subscriptions with them, so
+       it moves the commission trail — an owner's decision about the
+       business, not a convenience for whoever is senior enough to see
+       the button. A manager can still be HANDED a customer. */
     screenFor("Manager");
-    expect(screen.getAllByRole("button", { name: "Reassign" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Reassign" })).toBeNull();
   });
 
   it("DOES NOT OFFER IT TO A SALESPERSON", () => {

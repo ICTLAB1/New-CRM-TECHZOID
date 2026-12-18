@@ -20,6 +20,7 @@ import { AppShell, PageHead } from "./AppShell";
 import { BroadcastPopup } from "../features/broadcasts/BroadcastPopup";
 import { Card } from "../components/primitives";
 import { CustomersScreen } from "../features/customers/CustomersScreen";
+import { mayReassign } from "../domain/customers/assignment";
 import { PipelineBoard } from "../features/pipeline/PipelineBoard";
 import { CustomerSheet } from "../features/customers/CustomerSheet";
 import { Presence } from "../components/Presence";
@@ -429,7 +430,7 @@ export function Workbench({
               customer={record}
               users={team}
               customFields={customFields}
-              canReassign={isAdmin || user.role === "Manager"}
+              canReassign={mayReassign(user.role)}
               currentUser={user}
               settings={settings}
               /* So a won deal can be checked against its own paperwork —
