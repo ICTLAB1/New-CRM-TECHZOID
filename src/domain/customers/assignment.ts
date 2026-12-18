@@ -49,14 +49,25 @@ export function awaitingAssignment(customers: readonly Customer[]): Customer[] {
 /**
  * Who may answer the question.
  *
- * The same rule as reassignment, and for the same reason: the database's
- * policy on customers lets a salesperson leave a row only if they own it
- * themselves, so handing a lead to a colleague is refused for anybody
- * else whatever the browser sends. A dialog a salesperson could not act
- * on would be a dialog that lies to them.
+ * ADMINS ONLY. Asked for after managers started being interrupted by it:
+ * "why manager also getting popups to assign the leads? this option must
+ * be with admin only."
+ *
+ * WHO A LEAD GOES TO IS THE BUSINESS'S DECISION, not a question to put to
+ * whoever happens to open the screen first. A manager answering it was
+ * deciding the division of new business for the whole team, and the
+ * dialog opens by itself — so it was being decided by accident, by
+ * whoever logged in that morning.
+ *
+ * A SALESPERSON COULD NOT ACT ON IT ANYWAY. The database's policy on
+ * customers lets somebody leave a row only if they own it or they are
+ * privileged, so for them the dialog would be one that lies. This rule is
+ * narrower than the database's, deliberately: a manager still CAN be
+ * handed a lead, and still has Reassign on the list for a change somebody
+ * asked them to make. What they no longer get is the unprompted question.
  */
 export function mayAssign(role: string | null | undefined): boolean {
-  return role === "Admin" || role === "Manager";
+  return role === "Admin";
 }
 
 /** Hand it to somebody. The question is answered either way, so the flag

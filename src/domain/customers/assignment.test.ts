@@ -35,12 +35,17 @@ describe("which leads are waiting", () => {
 });
 
 describe("who may answer", () => {
-  it("is an Admin or a Manager, the same rule as reassigning", () => {
+  it("is an Admin, and nobody else", () => {
     /* The database refuses a salesperson handing a row to a colleague
        whatever the browser sends, so a dialog they could not act on
        would be a dialog that lies to them. */
     expect(mayAssign("Admin")).toBe(true);
-    expect(mayAssign("Manager")).toBe(true);
+    /* REPORTED: "why manager also getting popups to assign the leads?
+       this option must be with admin only." Who a lead goes to is the
+       business's decision, and this dialog opens by itself — so a
+       manager was deciding the division of new business by accident,
+       simply by being the first to log in. */
+    expect(mayAssign("Manager")).toBe(false);
     expect(mayAssign("Sales")).toBe(false);
     expect(mayAssign(undefined)).toBe(false);
   });
