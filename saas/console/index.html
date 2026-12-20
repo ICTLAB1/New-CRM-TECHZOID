@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
-<title>Nexora CRM · Licence Console</title>
+<title>ZoidFlow · Licence Console</title>
 <style>
   :root {
     --navy: #0b1f3a; --navy-2: #12305a; --ink: #0e1726; --muted: #5d6b7e; --line: #e3e8ef;
@@ -194,7 +194,7 @@ async function api(action, body = {}) {
 function renderGate(mode = "login") {
   $("#root").innerHTML = `
     <div class="gate"><div class="card stack">
-      <div class="mark" style="color:var(--ink)"><i>₹</i><div>Licence Console<small style="color:var(--muted)">Nexora CRM</small></div></div>
+      <div class="mark" style="color:var(--ink)"><i>₹</i><div>Licence Console<small style="color:var(--muted)">ZoidFlow</small></div></div>
       <h1>${mode === "setup" ? "First-time setup" : "Sign in"}</h1>
       <p class="sub" style="margin:0">${mode === "setup" ? "Create the owner account. Only the email set as PLATFORM_OWNER_EMAIL can do this, once." : "For the people who sell and manage the CRM."}</p>
       <label>Email<input id="e" type="email" autocomplete="username" /></label>
@@ -238,7 +238,7 @@ function renderShell() {
   $("#root").innerHTML = `
     <div class="app">
       <aside class="spine">
-        <div class="mark"><i>₹</i><div>Licence Console<small>Nexora CRM</small></div></div>
+        <div class="mark"><i>₹</i><div>Licence Console<small>ZoidFlow</small></div></div>
         <nav class="nav">
           <button data-v="customers" class="${state.view === "customers" ? "on" : ""}">Customers <span class="num">${ts.length}</span></button>
           <button data-v="renewals" class="${state.view === "renewals" ? "on" : ""}">Needs attention <span class="num">${attention}</span></button>

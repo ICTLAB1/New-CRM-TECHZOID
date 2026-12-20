@@ -15,7 +15,11 @@ export const IS_SAAS: boolean = String(env.VITE_SAAS ?? "").trim().toLowerCase()
 
 /** What the product calls itself on screens that are not one company's. */
 export const PRODUCT_NAME: string =
-  String(env.VITE_PRODUCT_NAME ?? "").trim() || (IS_SAAS ? "Nexora CRM" : "TechZoid CRM");
+  String(env.VITE_PRODUCT_NAME ?? "").trim() || (IS_SAAS ? "ZoidFlow" : "TechZoid CRM");
+
+/** The subscription edition's tagline, shown on sign-in. */
+export const PRODUCT_TAGLINE: string =
+  String(env.VITE_PRODUCT_TAGLINE ?? "").trim() || (IS_SAAS ? "Where Business Flows Better." : "");
 
 /** "you@company.com"-style placeholders instead of TechZoid's addresses. */
 export const sampleEmail = (local: string, techzoid: string): string =>

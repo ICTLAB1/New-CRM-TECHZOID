@@ -3,7 +3,7 @@ import { parseFrom, sendPlatformMail } from "./support.mjs";
 
 describe("support email sender", () => {
   it("reads the address out of a display-name From", () => {
-    expect(parseFrom("Nexora CRM Support <no-reply@techzoidtechnologies.com>")).toBe("no-reply@techzoidtechnologies.com");
+    expect(parseFrom("ZoidFlow Support <no-reply@techzoidtechnologies.com>")).toBe("no-reply@techzoidtechnologies.com");
     expect(parseFrom("DoNotReply@abc.azurecomm.net")).toBe("DoNotReply@abc.azurecomm.net");
     expect(parseFrom("")).toBe("");
   });

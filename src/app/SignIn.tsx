@@ -3,7 +3,7 @@ import { Button, Field, Input } from "../components/primitives";
 import { sendPasswordReset, signIn, signInWithMicrosoft, usesMicrosoftSignIn } from "../data/session";
 import { COMPANY_LOCKUP_PATH, MICROSOFT_MARK_PATH, SIGNIN_BACKDROP_PATH } from "./brand";
 import { NavIcon } from "./NavIcon";
-import { IS_SAAS, PRODUCT_NAME } from "../domain/edition";
+import { IS_SAAS, PRODUCT_NAME, PRODUCT_TAGLINE } from "../domain/edition";
 import { getWorkspace, isValidCode, normaliseCode, setWorkspace } from "../saas/workspace";
 import { forgetSupabase } from "../data/supabase";
 
@@ -98,7 +98,7 @@ function Aside() {
 
       <div className="signin-aside-ink">
         <p className="signin-eyebrow"><span className="signin-eyebrow-rule" aria-hidden="true" />{IS_SAAS ? PRODUCT_NAME : "Sales CRM"}</p>
-        <h1 className="signin-head">Everything about a deal, in one place.</h1>
+        <h1 className="signin-head">{IS_SAAS && PRODUCT_TAGLINE ? PRODUCT_TAGLINE : "Everything about a deal, in one place."}</h1>
         <p className="signin-sub">
           Quotations, proformas, invoices, orders and the conversations around them — for the
           whole team, on one screen.

@@ -21,7 +21,7 @@ LOCATION="${LOCATION:-centralindia}"
 PREFIX="${PREFIX:-tzsaas}"
 OWNER_EMAIL="${OWNER_EMAIL:-abhinav.jain@techzoidtechnologies.com}"
 SUPPORT_EMAIL="${SUPPORT_EMAIL:-$OWNER_EMAIL}"
-PRODUCT_NAME="${PRODUCT_NAME:-Nexora CRM}"
+PRODUCT_NAME="${PRODUCT_NAME:-ZoidFlow}"
 
 SUB="$(az account show --query id -o tsv)"
 SFX="$(echo "$SUB" | tr -dc 'a-z0-9' | cut -c1-6)"
