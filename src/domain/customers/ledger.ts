@@ -1,3 +1,4 @@
+import type { AgainstLink } from "../paymentTracker/against";
 /**
  * The statement of account: every transaction on one customer, in order.
  *
@@ -38,6 +39,8 @@
 export interface LedgerBill {
   id: string;
   invoiceNo: string;
+  /** The quotation or proforma this invoice bills, if it says. */
+  against?: AgainstLink | null;
   invoiceDate: string;
   dueDate?: string;
   amount: number;
@@ -154,6 +157,14 @@ export interface LedgerRow {
   balance: number | null;
   /** This invoice has been written off: it is history, not a debt. */
   writtenOff: boolean;
+  /**
+   * The document this line bills, on the invoice line only.
+   *
+   * REPORTED: "Everything must be interconnected." A statement that
+   * names the invoice but not the quotation behind it still leaves
+   * somebody reading two lists to join them up.
+   */
+  against?: AgainstLink | null;
 }
 
 export interface Statement {
@@ -262,6 +273,7 @@ export function buildStatement(
       currency: cur,
       balance: null,
       writtenOff,
+      against: bill.against ?? null,
     });
 
     let paidOnThisBill = 0;

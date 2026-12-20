@@ -4,6 +4,7 @@ import { DocumentsPanel } from "./DocumentsPanel";
 import { StatementPanel } from "./StatementPanel";
 import { AdvancesPanel } from "./AdvancesPanel";
 import { paidAgainst } from "../../domain/customers/paidAgainst";
+import { billsAgainst } from "../../domain/paymentTracker/against";
 import type { DocSource } from "../../domain/customers/documents";
 import type { LedgerRow } from "../../domain/customers/ledger";
 import type { CustomerProfile } from "../../domain/customers/profile";
@@ -61,6 +62,16 @@ export function Customer360Panel({
      section that failed to load. */
   const show = (part: AccountSection) => section !== "none" && (section === "all" || section === part);
   const paid = paidAgainst(statement);
+  /* WHICH INVOICE BILLED WHICH DOCUMENT, read off the statement rather
+     than off the outstanding list: an invoice that has been PAID still
+     billed that quotation, and a quotation that stopped saying so the
+     moment the money arrived would be worse than one that never said
+     it. */
+  const billedBy = billsAgainst(
+    statement.rows
+      .filter((r) => r.kind === "invoice" && !!r.against?.id)
+      .map((r) => ({ id: r.id, invoiceNo: r.invoiceNo, against: r.against })),
+  );
 
   return (
     <div className="stack-wide">
@@ -103,6 +114,7 @@ export function Customer360Panel({
             onSendInvoice={onSendInvoice}
             sendingId={sendingInvoiceId}
             onWhatsAppInvoice={onWhatsAppInvoice}
+            onOpenDocument={onOpenDocument}
           />
         )
         : null}
@@ -121,7 +133,16 @@ export function Customer360Panel({
       ) : null}
 
       {show("documents")
-        ? <DocumentsPanel documents={documents} paid={paid} onOpen={onOpenDocument} />
+        ? (
+          <DocumentsPanel
+            documents={documents}
+            paid={paid}
+            /* Built from the customer's own bills, so a quotation shows
+               the invoice that billed it. */
+            billedBy={billedBy}
+            onOpen={onOpenDocument}
+          />
+        )
         : null}
 
       {show("people") && contacts.length > 0 ? (

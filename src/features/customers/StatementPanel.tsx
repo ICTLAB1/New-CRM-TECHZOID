@@ -2,6 +2,7 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import type { LedgerRow, Statement } from "../../domain/customers/ledger";
 import { retraction } from "../../domain/customers/statementEntry";
+import type { DocSource } from "../../domain/customers/documents";
 
 /**
  * The statement of account, as the customer would read it.
@@ -16,7 +17,9 @@ import { retraction } from "../../domain/customers/statementEntry";
  * dollars, and the honest way to show a number that cannot be computed is
  * not to print a column of blanks but to say why it is missing.
  */
-export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, sendingId, onWhatsAppInvoice }: {
+export function StatementPanel({
+  statement, onRetract, busyId, onSendInvoice, sendingId, onWhatsAppInvoice, onOpenDocument,
+}: {
   statement: Statement;
   /**
    * Take this line off the account.
@@ -58,6 +61,9 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
    * department in this trade actually reads things.
    */
   onWhatsAppInvoice?: (row: LedgerRow) => void;
+  /** Open the quotation an invoice line bills. Absent where the panel is
+   *  shown somewhere that cannot navigate, and then the number is text. */
+  onOpenDocument?: (source: DocSource, id: string) => void;
 }) {
   const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
 
@@ -123,6 +129,24 @@ export function StatementPanel({ statement, onRetract, busyId, onSendInvoice, se
                 <td data-label="Particulars">
                   {r.label}
                   {r.writtenOff ? <> <span className="chip neutral">written off</span></> : null}
+                  {/* WHAT IT BILLS, under the invoice it bills it on.
+                      REPORTED: "Everything must be interconnected." A
+                      statement naming the invoice but not the quotation
+                      behind it still leaves two lists to join by eye. */}
+                  {r.against?.number ? (
+                    <div className="muted">
+                      against{" "}
+                      {onOpenDocument && r.against.id ? (
+                        <button
+                          type="button"
+                          className="row-open"
+                          onClick={() => onOpenDocument(r.against!.source, r.against!.id)}
+                        >
+                          {r.against.number}
+                        </button>
+                      ) : r.against.number}
+                    </div>
+                  ) : null}
                 </td>
                 <td data-label="Charged" className="num">
                   {r.kind === "invoice" ? moneyList(r.change, r.currency) : ""}

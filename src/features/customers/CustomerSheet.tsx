@@ -1134,6 +1134,11 @@ export function CustomerSheet({
           sellerNames={[String((settings["company"] as { name?: string } | undefined)?.name ?? "").trim()]
             .filter(Boolean)}
           advances={vouchers}
+          /* THE THREAD BACK TO THE QUOTATION. The account already knows
+             every document raised for this customer; without handing
+             them over, an invoice uploaded here could only ever be filed
+             against nothing. */
+          documents={profile?.documents ?? []}
           onClose={() => setUploading(false)}
           onAdded={(bill, file) => {
             setUploading(false);

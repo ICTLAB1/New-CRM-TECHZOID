@@ -24,7 +24,13 @@ const { blankBill } = await import("../../data/paymentTracker");
 afterEach(cleanup);
 beforeEach(() => saveBill.mockClear());
 
-const show = () => {
+const QUOTE = {
+  id: "q1", number: "TZ/QT/2627/0117", kind: "Quotation",
+  source: "quotation" as const, date: "2026-12-01", status: "Sent",
+  amount: "221250", currency: "INR",
+};
+
+const show = (documents: typeof QUOTE[] = []) => {
   const bill = {
     ...blankBill("u1", null),
     customerName: "Northwind Advisory Private Limited",
@@ -46,6 +52,7 @@ const show = () => {
       bill={bill}
       customers={[]}
       existing={[]}
+      documents={documents}
       onClose={() => {}}
       onSaved={() => {}}
     />,
@@ -120,5 +127,44 @@ describe("filing an invoice that has already been paid", () => {
     const saved = saveBill.mock.calls[0]?.[0] as { payments: unknown[]; status: string };
     expect(saved.payments).toHaveLength(0);
     expect(saved.status).toBe("open");
+  });
+});
+
+/**
+ * REPORTED: "There are no options to upload invoice against some order or
+ * some quotation ... Invoice must be against a quotation."
+ */
+describe("saying which quotation an invoice bills", () => {
+  it("offers the customer's quotations", () => {
+    show([QUOTE]);
+    expect(screen.getByText("Against")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /TZ\/QT\/2627\/0117/ })).toBeTruthy();
+  });
+
+  it("suggests the only unbilled one whose total matches, and stores it", async () => {
+    /* One glance and no typing in the common case; still confirmed by a
+       person, because the wrong quotation is worse than none. */
+    show([QUOTE]);
+    saveIt();
+    await waitFor(() => expect(saveBill).toHaveBeenCalled());
+    const saved = saveBill.mock.calls[0]?.[0] as { against: unknown };
+    expect(saved.against).toEqual({
+      source: "quotation", id: "q1", number: "TZ/QT/2627/0117",
+    });
+  });
+
+  it("lets it be filed against nothing, deliberately", async () => {
+    /* A renewal billed straight from Tally, a walk-in. Refusing those
+       would leave money owed with nothing chasing it. */
+    show([QUOTE]);
+    fireEvent.change(screen.getByDisplayValue(/TZ\/QT\/2627\/0117/), { target: { value: "" } });
+    saveIt();
+    await waitFor(() => expect(saveBill).toHaveBeenCalled());
+    expect((saveBill.mock.calls[0]?.[0] as { against: unknown }).against).toBeNull();
+  });
+
+  it("asks nothing where the customer has no quotation to bill", () => {
+    show([]);
+    expect(screen.queryByText("Against")).toBeNull();
   });
 });

@@ -34,11 +34,20 @@ const TONE: Record<string, string> = {
  * statement, to be matched up by eye.
  */
 export function DocumentsPanel({
-  documents, paid, onOpen, title = "Quotations, proformas and invoices",
+  documents, paid, billedBy, onOpen, title = "Quotations, proformas and invoices",
 }: {
   documents: Row[];
   /** What has been paid against each invoice number — see paidAgainst. */
   paid?: Map<string, PaidState>;
+  /**
+   * The invoices raised against each document, by document id.
+   *
+   * THE OTHER END OF THE THREAD. An invoice says which quotation it
+   * bills; without this the quotation would not say it had been billed,
+   * and "did we ever invoice that quote?" would still mean reading two
+   * lists side by side. See domain/paymentTracker/against.
+   */
+  billedBy?: Map<string, { id: string; invoiceNo: string }[]>;
   onOpen?: (source: DocSource, id: string) => void;
   title?: string;
 }) {
@@ -91,7 +100,18 @@ export function DocumentsPanel({
                       )
                       : d.number}
                   </td>
-                  <td data-label="What">{d.kind}</td>
+                  <td data-label="What">
+                    {d.kind}
+                    {(() => {
+                      const bills = billedBy?.get(d.id) ?? [];
+                      if (bills.length === 0) return null;
+                      return (
+                        <div className="muted">
+                          invoiced by {bills.map((b) => b.invoiceNo || "(no number)").join(", ")}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td data-label="Date">{fmtDate(d.date)}</td>
                   <td data-label="Status">
                     <span className={`chip ${TONE[d.status ?? ""] ?? "neutral"}`}>{d.status}</span>

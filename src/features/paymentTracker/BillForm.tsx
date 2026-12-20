@@ -7,6 +7,9 @@ import { moneyList } from "../../domain/currency/format";
 import { dueDateFor, daysBetween, statusAfterPayments } from "../../domain/paymentTracker/schedule";
 import { phoneForStorage, saveBill, type PaymentBill } from "../../data/paymentTracker";
 import { applyAdvance, refundable } from "../../domain/receipts/refund";
+import {
+  alreadyBilledWarning, billableDocuments, linkTo, suggestAgainst, type OfferedDocument,
+} from "../../domain/paymentTracker/against";
 import { saveVoucher } from "../../data/receiptVouchers";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
 
@@ -15,7 +18,7 @@ const CURRENCIES = ["INR", "USD", "AED", "EUR", "GBP", "NOK"];
 
 /** Adding or editing one bill given on credit. */
 export function BillForm({
-  open, bill, customers, existing, onClose, onSaved, scan, advances = [],
+  open, bill, customers, existing, onClose, onSaved, scan, advances = [], documents = [],
 }: {
   open: boolean;
   bill: PaymentBill;
@@ -29,6 +32,16 @@ export function BillForm({
    * statement.
    */
   advances?: ReceiptVoucher[];
+  /**
+   * This customer's quotations and proformas, so the invoice can say
+   * which one it bills.
+   *
+   * REPORTED: "Invoice must be against a quotation ... Everything must
+   * be interconnected." A bill filed from a customer's account knew the
+   * customer and nothing else, so nothing in the CRM could answer "did
+   * we ever invoice that quote?".
+   */
+  documents?: OfferedDocument[];
   customers: { id: string; company?: string; contact?: string; email?: string; phone?: string; gstin?: string }[];
   /** Set when this bill was read from a scanned/uploaded invoice. */
   scan?: { fileName: string; previewUrl: string; isPdf: boolean; matched: string | null; notes: string; remaining: number };
@@ -58,6 +71,28 @@ export function BillForm({
      Offered on a NEW bill only. An existing one records its payments
      through the Payment Tracker, which has the whole history; a second
      way in here is how the same money gets entered twice. */
+  /* ── WHICH DOCUMENT DOES THIS INVOICE BILL? ───────────────────────
+     Suggested, never chosen: `suggestAgainst` fills the box from the
+     reference printed on the invoice, or from the one unbilled document
+     whose total matches, so the common case is a glance and no typing.
+     The person still confirms it — an invoice attached to the WRONG
+     quotation is worse than one attached to none. */
+  const offered = useMemo(() => billableDocuments(documents), [documents]);
+  const suggested = useMemo(
+    () => (isNew && !bill.against
+      ? suggestAgainst({
+        documents, bills: existing,
+        reference: `${bill.invoiceNo} ${bill.notes ?? ""}`,
+        amount: bill.amount,
+      })
+      : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [againstId, setAgainstId] = useState(bill.against?.id ?? suggested?.id ?? "");
+  const chosenDoc = offered.find((d) => d.id === againstId) ?? null;
+  const billedWarning = alreadyBilledWarning(againstId, existing, b.id);
+
   const [paidAlready, setPaidAlready] = useState(false);
   const [paidText, setPaidText] = useState("");
   const [paidOn, setPaidOn] = useState(bill.invoiceDate || "");
@@ -118,7 +153,15 @@ export function BillForm({
     setSaving(true);
     setError(null);
     try {
-      let next: PaymentBill = { ...b, amount, phone: phoneStored, invoiceNo: b.invoiceNo.trim() };
+      let next: PaymentBill = {
+        ...b,
+        amount,
+        phone: phoneStored,
+        invoiceNo: b.invoiceNo.trim(),
+        /* The id AND the number, so the invoice still says what it
+           billed even if that quotation is later deleted. */
+        against: chosenDoc ? linkTo(chosenDoc) : null,
+      };
 
       /* MONEY THAT ARRIVED BEFORE THE INVOICE WAS FILED. Recorded as an
          ordinary payment, so the statement, the reminders and the email
@@ -260,6 +303,36 @@ export function BillForm({
             <Input type="date" value={b.invoiceDate} onChange={(e) => set({ invoiceDate: e.target.value })} />
           </Field>
         </div>
+
+        {/* WHAT THIS INVOICE BILLS. Directly under the invoice number,
+            because it is part of saying what this document IS — not an
+            afterthought below the reminder settings. */}
+        {offered.length > 0 ? (
+          <Field
+            label="Against"
+            hint={chosenDoc
+              ? `${chosenDoc.kind} dated ${fmtDate(chosenDoc.date)} · ${moneyList(Number(chosenDoc.amount) || 0, chosenDoc.currency || b.currency)}`
+              : "Which quotation or proforma this invoice bills."}
+          >
+            <Select value={againstId} onChange={(e) => setAgainstId(e.target.value)}>
+              {/* AN ANSWER, NOT A BLANK. Most invoices here answer a
+                  quotation; some genuinely do not, and saying so is a
+                  decision somebody makes rather than a box they skipped. */}
+              <option value="">No quotation — raised outside the CRM</option>
+              {offered.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.number} · {d.kind} · {moneyList(Number(d.amount) || 0, d.currency || b.currency)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+
+        {billedWarning ? (
+          <div className="notice notice-bad">
+            <span>{billedWarning}</span>
+          </div>
+        ) : null}
 
         <div className="grid grid-2">
           <Field label="Amount (incl. GST)">

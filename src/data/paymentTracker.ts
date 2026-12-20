@@ -4,6 +4,7 @@ import { squashCompanyName } from "../domain/customers/nameMatch";
 import { DEFAULT_SCHEDULE, dueDateFor, statusAfterPayments, type ReminderSchedule } from "../domain/paymentTracker/schedule";
 import { formatNumber, splitNumber } from "../domain/integrations/interakt";
 import { localISO } from "../domain/dates";
+import type { AgainstLink } from "../domain/paymentTracker/against";
 
 /**
  * Payment Tracker — its own tables, read and written only from here.
@@ -47,6 +48,25 @@ export interface PaymentBill {
   pausedUntil: string | null;
   payments: PaymentEntry[];
   notes: string;
+  /**
+   * The quotation or proforma this invoice bills, if any.
+   *
+   * REPORTED: "Invoice must be against a quotation ... Everything must be
+   * interconnected." A bill filed from a customer's account knew the
+   * customer and nothing else, so nothing could answer "did we ever
+   * invoice that quote?". See domain/paymentTracker/against.
+   */
+  against?: AgainstLink | null;
+  /**
+   * Everything else the row's data blob holds.
+   *
+   * KEPT AND WRITTEN BACK. `toRow` used to rebuild `data` from the two
+   * fields it knew about, so anything the SERVER had put there — the
+   * WhatsApp send log, for one — was silently dropped the next time
+   * somebody saved the bill in a browser. A store that forgets what it
+   * was not expecting is a store nothing else can safely use.
+   */
+  extra?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
 }
@@ -159,10 +179,49 @@ const paidOf = (payments: PaymentEntry[]): number =>
 /* ── row mapping ───────────────────────────────────────────────────── */
 
 const str = (v: unknown) => (v == null ? "" : String(v));
+
+/**
+ * A stored link, or null.
+ *
+ * Read rather than cast: the blob is untyped JSON that older rows do not
+ * have at all, and a half-written link is worse than none — a bill
+ * claiming a document by an id with no number cannot be read by a person.
+ */
+function readAgainst(value: unknown): AgainstLink | null {
+  const v = (value ?? null) as Partial<AgainstLink> | null;
+  if (!v || typeof v !== "object") return null;
+  const id = str(v.id).trim();
+  const number = str(v.number).trim();
+  const source = str(v.source).trim();
+  if (!id || !number) return null;
+  if (source !== "quotation" && source !== "proforma" && source !== "invoice") return null;
+  return { source, id, number };
+}
 const day = (v: unknown) => str(v).slice(0, 10);
 
+/**
+ * The storage contract, both ways.
+ *
+ * EXPORTED SO IT CAN BE TESTED DIRECTLY. The demo store keeps whole
+ * objects and never goes near a row, so a test that saves and re-reads
+ * through it proves nothing about what the database round-trip does —
+ * it passed happily while `toRow` was dropping the server's own data.
+ */
+export function billFromRow(r: Record<string, unknown>): PaymentBill {
+  return toBill(r);
+}
+
+export function billToRow(b: PaymentBill): Record<string, unknown> {
+  return toRow(b);
+}
+
 function toBill(r: Record<string, unknown>): PaymentBill {
-  const data = (r.data ?? {}) as { payments?: PaymentEntry[]; notes?: string };
+  const data = (r.data ?? {}) as Record<string, unknown>;
+  /* The named fields come off; whatever else is in there is carried
+     through untouched so a save does not drop it. */
+  const { payments, notes, against, ...extra } = data as {
+    payments?: PaymentEntry[]; notes?: string; against?: AgainstLink | null;
+  } & Record<string, unknown>;
   return {
     id: str(r.id),
     ownerId: str(r.owner_id),
@@ -183,8 +242,10 @@ function toBill(r: Record<string, unknown>): PaymentBill {
     status: (str(r.status) || "open") as BillStatus,
     remindersOn: r.reminders_on !== false,
     pausedUntil: r.paused_until ? day(r.paused_until) : null,
-    payments: Array.isArray(data.payments) ? data.payments : [],
-    notes: str(data.notes),
+    payments: Array.isArray(payments) ? payments : [],
+    notes: str(notes),
+    against: readAgainst(against),
+    extra,
     createdAt: str(r.created_at),
     updatedAt: str(r.updated_at),
   };
@@ -211,7 +272,14 @@ function toRow(b: PaymentBill): Record<string, unknown> {
     status: b.status,
     reminders_on: b.remindersOn,
     paused_until: b.pausedUntil,
-    data: { payments: b.payments, notes: b.notes },
+    /* The unknown keys FIRST, so the fields this file owns always win —
+       stale copies of them in `extra` must not overwrite the live ones. */
+    data: {
+      ...(b.extra ?? {}),
+      payments: b.payments,
+      notes: b.notes,
+      against: readAgainst(b.against),
+    },
     updated_at: new Date().toISOString(),
   };
 }
@@ -271,7 +339,17 @@ export async function listBills(companyId: string | null): Promise<PaymentBill[]
 }
 
 export async function saveBill(bill: PaymentBill): Promise<PaymentBill> {
-  const next: PaymentBill = { ...bill, amountPaid: paidOf(bill.payments), updatedAt: new Date().toISOString() };
+  const next: PaymentBill = {
+    ...bill,
+    amountPaid: paidOf(bill.payments),
+    /* NORMALISED BEFORE EITHER STORE SEES IT. The live store reads the
+       link back through `readAgainst` and the demo one does not go
+       through a row at all, so without this the preview workspace would
+       keep a half-written link the real one refuses. A demo that behaves
+       differently is a demo that teaches the wrong thing. */
+    against: readAgainst(bill.against),
+    updatedAt: new Date().toISOString(),
+  };
   if (!hasBackend()) {
     demoBills ??= sampleBills();
     const i = demoBills.findIndex((b) => b.id === next.id);

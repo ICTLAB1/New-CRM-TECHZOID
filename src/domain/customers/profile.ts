@@ -1,6 +1,7 @@
 import { documentsForCustomer, type DocumentRow } from "./documents";
 import { buildStatement, ledgerBills, type LedgerAdvance, type Statement } from "./ledger";
 import type { SalesDocument } from "../documents/create";
+import type { AgainstLink } from "../paymentTracker/against";
 import type { Customer, CustomerNote } from "./customer";
 import type { Subscription } from "../subscriptions/expiry";
 
@@ -67,6 +68,8 @@ export interface ProfileBill {
   /** open | paid | written_off */
   status?: string;
   payments?: { id?: string; date?: string; amount?: number; method?: string; reference?: string }[];
+  /** The quotation or proforma this invoice bills, if it says. */
+  against?: AgainstLink | null;
 }
 
 /** A product this customer holds, and how many of it. */

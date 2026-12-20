@@ -104,7 +104,7 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
         const days = due && due < today
           ? Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000)
           : 0;
-        const blob = (r.data ?? {}) as { payments?: unknown };
+        const blob = (r.data ?? {}) as { payments?: unknown; against?: unknown };
         return {
           id: str(r.id),
           invoiceNo: str(r.invoice_no),
@@ -115,6 +115,15 @@ export async function loadCustomer360(customerId: string): Promise<Customer360> 
           currency: str(r.currency) || "INR",
           status: str(r.status) || "open",
           daysOverdue: days,
+          /* WHAT THIS INVOICE BILLS, so the statement can say so. Read
+             defensively: the blob is untyped JSON and older bills carry
+             no link at all. */
+          against: (() => {
+            const a = (blob.against ?? null) as { source?: string; id?: string; number?: string } | null;
+            if (!a || !a.id || !a.number) return null;
+            const source = a.source === "proforma" ? "proforma" : a.source === "invoice" ? "invoice" : "quotation";
+            return { source, id: str(a.id), number: str(a.number) };
+          })(),
           payments: rows(blob.payments).map((p) => ({
             id: str(p.id),
             date: str(p.date).slice(0, 10),

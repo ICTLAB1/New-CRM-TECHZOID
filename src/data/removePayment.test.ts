@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { blankBill, listBills, removePayment, saveBill } from "./paymentTracker";
+import {
+  billFromRow, billToRow, blankBill, listBills, removePayment, saveBill,
+  type PaymentBill,
+} from "./paymentTracker";
 
 /**
  * Taking a payment back off a bill.
@@ -81,5 +84,69 @@ describe("removing a payment from a bill", () => {
   it("refuses an empty id rather than guessing at one", async () => {
     await expect(removePayment("", "p1")).rejects.toThrow(/No payment to remove/);
     await expect(removePayment("b1", "")).rejects.toThrow(/No payment to remove/);
+  });
+});
+
+/**
+ * The row's data blob is shared, so saving a bill must not empty it.
+ *
+ * FOUND while wiring invoices to their quotations: `toRow` rebuilt
+ * `data` from the two fields it knew about, so the WhatsApp send log the
+ * SERVER writes there was dropped the next time anybody saved that bill
+ * in a browser. A store that forgets what it was not expecting is a
+ * store nothing else can safely build on.
+ */
+describe("saving a bill", () => {
+  /* THROUGH THE ROW, not through the demo store. The demo store keeps
+     whole objects, so a save-and-reread there proves nothing about the
+     database round-trip — this exact test passed while `toRow` was
+     dropping the server's own data. */
+  const roundTrip = (b: PaymentBill) => billFromRow({
+    ...billToRow(b),
+    /* The columns a real row carries back that toRow does not write. */
+    id: b.id, created_at: b.createdAt,
+  });
+
+  it("keeps what the server put in the row that this file knows nothing about", async () => {
+    const bill = await billWith([]);
+    /* As the WhatsApp tax-invoice send does, server-side. */
+    const withLog: PaymentBill = {
+      ...bill,
+      extra: { whatsappSends: [{ wamid: "wamid.X", status: "accepted" }] },
+    };
+
+    const after = roundTrip(withLog);
+    expect((after.extra?.whatsappSends as unknown[])?.length).toBe(1);
+  });
+
+  it("lets this file's own fields win over a stale copy in that blob", async () => {
+    /* `extra` is spread first on purpose. An old `payments` left in
+       there must not overwrite the live one. */
+    const bill = await billWith([{ id: "p1", amount: 500 }]);
+    const after = roundTrip({ ...bill, extra: { payments: [], notes: "stale" } });
+    expect(after.payments).toHaveLength(1);
+    expect(after.notes).toBe(bill.notes);
+  });
+
+  it("keeps the quotation the invoice bills", async () => {
+    const bill = await billWith([]);
+    const after = roundTrip({
+      ...bill,
+      against: { source: "quotation", id: "q1", number: "TZ/QT/2627/0117" },
+    });
+    expect(after.against).toEqual({
+      source: "quotation", id: "q1", number: "TZ/QT/2627/0117",
+    });
+  });
+
+  it("refuses a half-written link rather than storing one nobody can read", async () => {
+    /* An id with no number is a bill claiming a document that cannot be
+       named on screen. */
+    const bill = await billWith([]);
+    expect(roundTrip({ ...bill, against: { source: "quotation", id: "q1", number: "" } }).against)
+      .toBeNull();
+    /* And the live store agrees with the demo one. */
+    await saveBill({ ...bill, against: { source: "quotation", id: "q1", number: "" } });
+    expect((await reread(bill.id)).against).toBeNull();
   });
 });
