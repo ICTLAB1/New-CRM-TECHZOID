@@ -528,7 +528,14 @@ export function Workbench({
         /* Every vendor invoice, against the order it answers. The
            accountant's screen: it is where the PDFs are downloaded
            from and where what is owed to each vendor is read. */
-        <PurchaseInvoicesScreen companyId={activeCompanyId} currentUser={user} />
+        <PurchaseInvoicesScreen
+          companyId={activeCompanyId}
+          currentUser={user}
+          /* So a bill can be filed from this screen too — against an
+             order, never from nowhere. See ChooseOrderDialog. */
+          purchaseOrders={purchaseOrders}
+          onOpenOrders={() => setView("purchase-orders")}
+        />
       ) : view === "purchase-orders" ? (
         <QuotationsScreen
           companyId={activeCompanyId}

@@ -13,6 +13,8 @@ import {
 import {
   outstandingOf, payablesByVendor, taxShape, type PurchaseBill,
 } from "../../domain/purchasing/purchaseBill";
+import { ChooseOrderDialog, type OrderChoice } from "./ChooseOrderDialog";
+import { PurchaseBillDialog } from "./PurchaseBillDialog";
 
 /**
  * Every vendor invoice, in one place, against the order it answers.
@@ -35,9 +37,22 @@ import {
 
 type Filter = "unpaid" | "all" | "disputed";
 
-export function PurchaseInvoicesScreen({ companyId, currentUser }: {
+export function PurchaseInvoicesScreen({ companyId, currentUser, purchaseOrders = [], onOpenOrders }: {
   companyId: string | null;
   currentUser: { id: string; name: string; role?: string };
+  /* ── FILING A BILL FROM HERE ──────────────────────────────────────
+     The rule is unchanged: a vendor invoice answers a purchase order,
+     and there is still no path that files one answering nothing. What
+     changed is the ROUTE. This screen used to say "they are uploaded
+     from the purchase order they answer" and then give nobody a way to
+     reach one — correct, and a dead end. Reported: "no option to
+     upload invoices".
+
+     So the orders come in, the picker asks which one, and the same
+     dialog the Purchase orders screen opens does the filing. */
+  purchaseOrders?: readonly OrderChoice[];
+  /** Takes them to Purchase orders, when there is none to bill against. */
+  onOpenOrders?: () => void;
 }) {
   const toast = useToast();
   const [bills, setBills] = useState<PurchaseBill[] | null>(null);
@@ -46,6 +61,9 @@ export function PurchaseInvoicesScreen({ companyId, currentUser }: {
   const [filter, setFilter] = useState<Filter>("unpaid");
   const [reloads, setReloads] = useState(0);
   const [paying, setPaying] = useState<PurchaseBill | null>(null);
+  /* Two steps, deliberately: which order, then the bill against it. */
+  const [choosing, setChoosing] = useState(false);
+  const [billing, setBilling] = useState<OrderChoice | null>(null);
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -153,9 +171,14 @@ export function PurchaseInvoicesScreen({ companyId, currentUser }: {
 
       <Card
         title="Invoices received"
-        actions={bills && bills.length > 0
-          ? <Chip tone="neutral">{shown.length} shown</Chip>
-          : null}
+        actions={
+          <span className="row-tight">
+            {bills && bills.length > 0 ? <Chip tone="neutral">{shown.length} shown</Chip> : null}
+            <Button tone="primary" size="sm" onClick={() => setChoosing(true)}>
+              File an invoice
+            </Button>
+          </span>
+        }
       >
         <div className="grid grid-2">
           <Field label="Search">
@@ -180,8 +203,11 @@ export function PurchaseInvoicesScreen({ companyId, currentUser }: {
           <Empty
             title="Nothing here"
             body={(bills.length === 0)
-              ? "No vendor invoice has been filed yet. They are uploaded from the purchase order they answer."
+              ? "No vendor invoice has been filed yet. Every one is filed against the purchase order it answers."
               : "No invoice matches that."}
+            action={bills.length === 0
+              ? <Button tone="primary" onClick={() => setChoosing(true)}>File an invoice</Button>
+              : undefined}
           />
         ) : (
           <>
@@ -257,6 +283,34 @@ export function PurchaseInvoicesScreen({ companyId, currentUser }: {
           </>
         )}
       </Card>
+
+      <ChooseOrderDialog
+        open={choosing}
+        orders={purchaseOrders}
+        onNewOrder={onOpenOrders ? () => { setChoosing(false); onOpenOrders(); } : undefined}
+        onPick={(order) => { setChoosing(false); setBilling(order); }}
+        onClose={() => setChoosing(false)}
+      />
+
+      {/* THE SAME DIALOG THE PURCHASE ORDERS SCREEN OPENS, with the order
+          chosen a moment ago. One filing path, so the figures, the
+          duplicate check and the attached file behave identically
+          whichever screen somebody started from. */}
+      {billing ? (
+        <PurchaseBillDialog
+          open
+          order={{
+            id: billing.id,
+            number: String(billing.number ?? ""),
+            vendorName: String(billing.vendorName ?? ""),
+            vendorGstin: String(billing.vendorGstin ?? ""),
+            currency: billing.currency,
+          }}
+          currentUser={{ id: currentUser.id, name: currentUser.name }}
+          companyId={companyId}
+          onClose={() => { setBilling(null); setReloads((n) => n + 1); }}
+        />
+      ) : null}
 
       {paying ? (
         <RecordPayment
