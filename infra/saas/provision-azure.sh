@@ -25,7 +25,6 @@ PRODUCT_NAME="${PRODUCT_NAME:-Sales CRM}"
 
 SUB="$(az account show --query id -o tsv)"
 SFX="$(echo "$SUB" | tr -dc 'a-z0-9' | cut -c1-6)"
-PG="${PREFIX}-pg-${SFX}"
 ST="${PREFIX}st${SFX}"
 FA="${PREFIX}-fn-${SFX}"
 WEB="${PREFIX}-web"
@@ -34,81 +33,46 @@ rand() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 say() { echo "::group::$*"; }
 done_() { echo "::endgroup::"; }
 
-say "database server $PG"
+say "database server"
 PG_PASS=""
 fa_setting() { az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='$1'].value | [0]" -o tsv 2>/dev/null || true; }
-STATE="$(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv 2>/dev/null || true)"
 HAVE_URL="$(fa_setting CONTROL_DATABASE_URL)"
-if [ -n "$STATE" ] && [ "$STATE" != "Ready" ] && [ -z "$HAVE_URL" ]; then
-  # A server left half-made by an earlier failed attempt: start it again.
-  echo "server is in state '$STATE' and was never used: removing it"
-  [ "$STATE" = "Dropping" ] || az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none 2>/dev/null || true
-  for i in $(seq 1 40); do
-    az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null || break
-    sleep 15
-  done
-  STATE=""
-fi
-if [ -n "$STATE" ] && [ -z "$HAVE_URL" ]; then
-  # Exists, but its password never reached the app: set a fresh one.
+# Use the server already in the group if there is a working one. Each
+# region gets its own name: a failed create keeps its name reserved in that
+# region for a while, so a retry elsewhere needs a different name.
+PG="$(az postgres flexible-server list -g "$RG" --query "[?state=='Ready'].name | [0]" -o tsv 2>/dev/null || true)"
+if [ -n "$PG" ]; then
+  echo "using $PG"
+  if [ -z "$HAVE_URL" ]; then
+    # Exists, but its password never reached the app: set a fresh one.
+    PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
+    az postgres flexible-server update -g "$RG" -n "$PG" --admin-password "$PG_PASS" -o none
+  fi
+else
   PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
-  az postgres flexible-server update -g "$RG" -n "$PG" --admin-password "$PG_PASS" -o none
-  az postgres flexible-server db show -g "$RG" -s "$PG" -d crm_control -o none 2>/dev/null || \
-    az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
-fi
-if [ -z "$STATE" ]; then
-  PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
-  # Azure sometimes has no capacity for a size in a region for a given
-  # subscription ("SkuNotAvailable"). Ask Azure which sizes each nearby
-  # region offers this subscription, and use the first that fits.
+  # Central India refuses new PostgreSQL servers for this subscription
+  # (SkuNotAvailable, Dec 2026) although it lists the sizes, so it is tried
+  # last. South India is the nearest alternative.
   made=""
-  for loc in centralindia southindia westindia southeastasia eastasia uaenorth; do
-    az postgres flexible-server list-skus -l "$loc" -o json > /tmp/skus.json 2>/dev/null || echo '[]' > /tmp/skus.json
-    offered="$(python3 - <<'PY'
-import json
-d = json.load(open("/tmp/skus.json"))
-out = set()
-def walk(x, inside=False):
-    if isinstance(x, dict):
-        name = x.get("name")
-        here = inside or name == "Burstable"
-        if inside and isinstance(name, str) and name.startswith("Standard_B"):
-            st = str(x.get("status") or "available").lower()
-            if st in ("available", "default", "visible") and str(x.get("restricted") or "").lower() != "enabled":
-                out.add(name)
-        for v in x.values(): walk(v, here)
-    elif isinstance(x, list):
-        for v in x: walk(v, inside)
-walk(d)
-print(" ".join(sorted(out)))
-PY
-)"
-    [ -n "$offered" ] || python3 -c 'import json,re;t=open("/tmp/skus.json").read();print(sorted(set(re.findall(r"\"(Standard_B[0-9a-z]+)\"",t)))[:8]); i=t.find("Burstable"); print(t[i-200:i+900] if i>=0 else "no Burstable in list")'
-    echo "$loc offers Burstable: ${offered:-none}"
+  for loc in southindia centralindia southeastasia uaenorth eastasia; do
     for sku in Standard_B1ms Standard_B2s; do
-      case " $offered " in *" $sku "*) ;; *) continue ;; esac
-      echo "creating $sku in $loc"
-      if az postgres flexible-server create -g "$RG" -n "$PG" -l "$loc" \
+      cand="${PREFIX}-pg-${SFX}-$(echo "$loc" | tr -dc 'a-z' | cut -c1-8)"
+      echo "trying $sku in $loc as $cand"
+      if az postgres flexible-server create -g "$RG" -n "$cand" -l "$loc" \
            --tier Burstable --sku-name "$sku" --storage-size 32 --version 16 \
            --admin-user crmadmin --admin-password "$PG_PASS" \
            --public-access 0.0.0.0 --backup-retention 7 --yes -o none 2>/tmp/pgerr; then
-        made="$sku in $loc"; break 2
+        made="$sku in $loc"; PG="$cand"; break 2
       fi
-      grep -v "^WARNING" /tmp/pgerr | head -5
-      # Clear any half-made server before trying elsewhere.
-      az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none 2>/dev/null || true
-      for i in $(seq 1 40); do
-        az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null || break
-        sleep 15
-      done
+      grep -E "^(ERROR|Code)" /tmp/pgerr | head -2
+      grep -q "SkuNotAvailable" /tmp/pgerr || continue 2
     done
   done
-  [ -n "$made" ] || { echo "::error::no PostgreSQL size was available in any nearby region"; exit 1; }
-  echo "database server created: $made"
-  az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
-else
-  echo "exists"
+  [ -n "$made" ] || { echo "::error::no PostgreSQL server could be created in any nearby region"; exit 1; }
+  echo "database server created: $PG ($made)"
 fi
+az postgres flexible-server db show -g "$RG" -s "$PG" -d crm_control -o none 2>/dev/null || \
+  az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
 PG_HOST="$(az postgres flexible-server show -g "$RG" -n "$PG" --query fullyQualifiedDomainName -o tsv)"
 done_
 
