@@ -40,27 +40,49 @@ export function cleanAttachments(list) {
 const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /**
- * Platform email through Resend (RESEND_API_KEY + SAAS_EMAIL_FROM).
- * Exported so tests can replace it. Never throws.
+ * Platform email through Azure Communication Services Email
+ * (ACS_CONNECTION_STRING + SAAS_EMAIL_FROM, both set by
+ * infra/saas/provision-azure.sh). SAAS_EMAIL_FROM may be a bare address or
+ * "Display Name <address>"; the display name itself is configured on the
+ * sender in Azure. Exported so tests can replace it. Never throws.
  */
+export function parseFrom(from) {
+  const m = String(from ?? "").match(/<\s*([^>\s]+@[^>\s]+)\s*>/);
+  return (m ? m[1] : String(from ?? "").trim()) || "";
+}
+
+let emailClient = null;
+async function acsClient(conn) {
+  if (emailClient?.conn === conn) return emailClient.client;
+  /* Imported here so the rest of the API runs where the package is absent. */
+  const { EmailClient } = await import("@azure/communication-email");
+  emailClient = { conn, client: new EmailClient(conn) };
+  return emailClient.client;
+}
+
 export let sendPlatformMail = async ({ to, subject, text, replyTo }) => {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.SAAS_EMAIL_FROM;
-  if (!key || !from || !to) {
-    console.warn(`support mail not sent (${!key ? "no RESEND_API_KEY" : !from ? "no SAAS_EMAIL_FROM" : "no recipient"}): ${subject}`);
+  const conn = process.env.ACS_CONNECTION_STRING;
+  const sender = parseFrom(process.env.SAAS_EMAIL_FROM);
+  if (!conn || !sender || !to) {
+    console.warn(`support mail not sent (${!conn ? "no ACS_CONNECTION_STRING" : !sender ? "no SAAS_EMAIL_FROM" : "no recipient"}): ${subject}`);
     return { ok: false };
   }
   try {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from, to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}),
+    const client = await acsClient(conn);
+    const poller = await client.beginSend({
+      senderAddress: sender,
+      content: {
+        subject,
+        plainText: text,
         html: `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;color:#0e1726;white-space:pre-wrap">${escapeHtml(text)}</div>`,
-      }),
+      },
+      recipients: { to: [{ address: to }] },
+      ...(replyTo ? { replyTo: [{ address: replyTo }] } : {}),
     });
-    if (!r.ok) console.warn("support mail refused:", r.status, (await r.text()).slice(0, 200));
-    return { ok: r.ok };
+    const result = await poller.pollUntilDone();
+    const ok = String(result?.status ?? "").toLowerCase() === "succeeded";
+    if (!ok) console.warn("support mail not delivered:", result?.status, result?.error?.message ?? "");
+    return { ok };
   } catch (err) {
     console.warn("support mail failed:", err?.message ?? err);
     return { ok: false };

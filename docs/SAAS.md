@@ -46,7 +46,7 @@ For reference, Indian CRMs list roughly ₹800–₹2,500 per user per month; th
 1. Azure Cloud Shell → `bash infra/saas/create.sh` (new resource group `techzoid-saas`; secrets generated, never shown).
 2. Re-run **deploy the subscription edition** in GitHub Actions (every push to the branch redeploys after that).
 3. Open `https://<site>/console/` → *First time here? Set up* with the owner email.
-4. Optional: own domain on the Static Web App; `RESEND_API_KEY` + `SAAS_EMAIL_FROM` for ticket emails.
+4. Optional: own domain on the Static Web App; ticket emails go through Azure Communication Services Email (set up by `infra/saas/provision-azure.sh`); from no-reply@techzoidtechnologies.com once its DNS records are added, from an Azure address until then.
 
 ## Trying it on one machine
 

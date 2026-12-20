@@ -133,15 +133,77 @@ done_
 echo "Customers: https://${WEB_HOST}/   Console: https://${WEB_HOST}/console/"
 
 # ---------------------------------------------------------------------------
-# Support-ticket email: from TechZoid's no-reply address, through Resend.
-# The Resend key itself is added once by the owner (Function App >
-# Environment variables > RESEND_API_KEY); this only sets the From.
-say "support email"
-EMAIL_FROM_SAAS="${EMAIL_FROM_SAAS:-${PRODUCT_NAME} Support <no-reply@techzoidtechnologies.com>}"
-az functionapp config appsettings set -g "$RG" -n "$FA" -o none --settings "SAAS_EMAIL_FROM=$EMAIL_FROM_SAAS"
-if [ -n "$(get RESEND_API_KEY)" ]; then
-  echo "ticket emails on, from: $EMAIL_FROM_SAAS"
-else
-  echo "::warning::RESEND_API_KEY not set on $FA yet; ticket emails stay off (tickets still show in the console)"
+# Support-ticket email through Azure Communication Services Email.
+#
+# Two sending domains:
+#  - an Azure-managed one (DoNotReply@<id>.azurecomm.net) that works at once;
+#  - techzoidtechnologies.com, which works once TechZoid adds the DNS records
+#    printed below. While it is unverified, mail goes from the Azure address.
+# The connection string belongs to this group's own resource and goes
+# straight into the app settings; it is masked and never printed.
+say "support email (Azure Communication Services)"
+az extension add -n communication --only-show-errors -o none 2>/dev/null || az extension update -n communication --only-show-errors -o none 2>/dev/null || true
+ACS="${PREFIX}-acs-${SFX}"
+ECS="${PREFIX}-email-${SFX}"
+CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-techzoidtechnologies.com}"
+SENDER_USER="${SENDER_USER:-no-reply}"
+DISPLAY="${PRODUCT_NAME} Support"
+
+az communication email show -g "$RG" -n "$ECS" -o none 2>/dev/null || \
+  az communication email create -g "$RG" -n "$ECS" --location global --data-location India -o none
+az communication show -g "$RG" -n "$ACS" -o none 2>/dev/null || \
+  az communication create -g "$RG" -n "$ACS" --location global --data-location India -o none
+
+# Azure-managed domain (instant).
+az communication email domain show -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain -o none 2>/dev/null || \
+  az communication email domain create -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain \
+    --location global --domain-management AzureManaged -o none
+MANAGED_ID="$(az communication email domain show -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain --query id -o tsv)"
+MANAGED_FROM="DoNotReply@$(az communication email domain show -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain --query mailFromSenderDomain -o tsv)"
+
+# TechZoid's own domain (needs DNS records).
+az communication email domain show -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" -o none 2>/dev/null || \
+  az communication email domain create -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" \
+    --location global --domain-management CustomerManaged -o none
+CUSTOM_ID="$(az communication email domain show -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" --query id -o tsv)"
+az communication email domain sender-username show -g "$RG" --email-service-name "$ECS" --domain-name "$CUSTOM_DOMAIN" -n "$SENDER_USER" -o none 2>/dev/null || \
+  az communication email domain sender-username create -g "$RG" --email-service-name "$ECS" --domain-name "$CUSTOM_DOMAIN" \
+    -n "$SENDER_USER" --username "$SENDER_USER" --display-name "$DISPLAY" -o none
+az communication email domain show -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" -o json > /tmp/domain.json
+VERIFIED="$(python3 - <<'PY'
+import json
+d = json.load(open("/tmp/domain.json"))
+st = d.get("verificationStates") or {}
+need = ["Domain", "SPF", "DKIM", "DKIM2"]
+ok = all(str((st.get(k) or {}).get("status", "")).lower() == "verified" for k in need)
+print("yes" if ok else "no")
+if not ok:
+    recs = d.get("verificationRecords") or {}
+    print("DNS records TechZoid must add for " + d.get("name", "") + ":", file=__import__("sys").stderr)
+    for k in need:
+        r = recs.get(k) or {}
+        s = (st.get(k) or {}).get("status", "")
+        print(f"  [{k}] {r.get('type','')}  name: {r.get('name','')}  value: {r.get('value','')}  ttl: {r.get('ttl','')}  (now: {s})", file=__import__("sys").stderr)
+PY
+)"
+if [ "$VERIFIED" != "yes" ]; then
+  # Ask Azure to look at the DNS again; harmless if records are missing.
+  for k in Domain SPF DKIM DKIM2; do
+    az communication email domain initiate-verification -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" --verification-type "$k" -o none 2>/dev/null || true
+  done
 fi
+
+if [ "$VERIFIED" = "yes" ]; then
+  LINKED="$CUSTOM_ID $MANAGED_ID"; FROM_ADDR="${SENDER_USER}@${CUSTOM_DOMAIN}"
+else
+  LINKED="$MANAGED_ID"; FROM_ADDR="$MANAGED_FROM"
+fi
+az communication update -g "$RG" -n "$ACS" --linked-domains $LINKED -o none
+ACS_CONN="$(az communication list-key -g "$RG" -n "$ACS" --query primaryConnectionString -o tsv)"
+echo "::add-mask::$ACS_CONN"
+az functionapp config appsettings set -g "$RG" -n "$FA" -o none \
+  --settings "ACS_CONNECTION_STRING=$ACS_CONN" "SAAS_EMAIL_FROM=${DISPLAY} <${FROM_ADDR}>"
+az functionapp config appsettings delete -g "$RG" -n "$FA" --setting-names RESEND_API_KEY -o none 2>/dev/null || true
+echo "ticket emails go from: ${FROM_ADDR}"
+[ "$VERIFIED" = "yes" ] || echo "::warning::${CUSTOM_DOMAIN} is not verified for Azure email yet; see the DNS records above. Until then emails come from ${MANAGED_FROM}."
 done_
