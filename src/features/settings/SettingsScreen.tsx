@@ -4,6 +4,7 @@ import { FollowUpPanel } from "./FollowUpPanel";
 import { BankAccountsPanel } from "./BankAccountsPanel";
 import { SignaturePanel } from "./SignaturePanel";
 import { FeedbackTemplatePanel } from "./FeedbackTemplatePanel";
+import { SalariesPanel } from "./SalariesPanel";
 import { WhatsAppPanel } from "./WhatsAppPanel";
 import { RenewalRemindersPanel } from "./RenewalRemindersPanel";
 import type { IntegrationsApi } from "../../integrations/api";
@@ -49,13 +50,17 @@ export interface SettingsScreenProps {
   currentUser?: { name?: string; email?: string; designation?: string };
   /** Which company's WhatsApp setup the WhatsApp tab asks about. */
   companyId?: string | null;
+  /** The team, for the salary each person's incentive plan is measured
+   *  against. Optional: a caller that does not pass it gets the scheme
+   *  editor alone rather than an empty salary table. */
+  users?: { id: string; name: string; role: string }[];
 }
 
 type Tab = "company" | "document" | "numbering" | "terms" | "features" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback";
 
 const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, currentUser, companyId, onRestore, onChange }: SettingsScreenProps) {
+export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, currentUser, companyId, users = [], onRestore, onChange }: SettingsScreenProps) {
   const [tab, setTab] = useState<Tab>("company");
 
   return (
@@ -99,7 +104,16 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
         {tab === "whatsapp" ? <WhatsAppPanel settings={settings} canEdit={canEdit} companyId={companyId ?? null} onChange={onChange} /> : null}
         {tab === "renewals" ? <RenewalRemindersPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "feedback" ? <FeedbackTemplatePanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
-        {tab === "incentives" ? <IncentivesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
+        {tab === "incentives" ? (
+          <div className="stack">
+            {/* ABOVE THE SCHEME EDITOR, because the plan of 26/11/2026 is
+                measured in multiples of salary and is meaningless without
+                these — a scheme configured over blank salaries pays
+                nobody, and the reason is up here. */}
+            {users.length ? <SalariesPanel settings={settings} canEdit={canEdit} users={users} onChange={onChange} /> : null}
+            <IncentivesPanel settings={settings} canEdit={canEdit} onChange={onChange} />
+          </div>
+        ) : null}
         {tab === "features" ? <FeatureNotesPanel settings={settings} canEdit={canEdit} api={api} onChange={onChange} /> : null}
         {tab === "fields" ? <FieldsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "backup" ? (

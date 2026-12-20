@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { PageHead } from "../../app/AppShell";
-import { Card, Chip, Empty, Meter, Select, StatTile, SummaryBar } from "../../components/primitives";
+import { Card, Chip, Meter, Select, StatTile, SummaryBar } from "../../components/primitives";
 import {
   DEFAULT_REVENUE_BASIS, REVENUE_BASES, activeSchemes, calcMetrics, computePayout, nextTarget,
   type IncentiveScheme,
 } from "../../domain/incentives/incentives";
 import { inr, inrShort } from "../../domain/currency/format";
 import type { Workspace } from "../../domain/analytics/dashboard";
+import { ProfitPlanCard } from "./ProfitPlanCard";
 
 /**
  * What someone has earned.
@@ -26,6 +27,15 @@ export interface IncentivesScreenProps {
 
 const canViewOthers = (role: string) => role === "Admin" || role === "Manager";
 
+/** One person's monthly salary, as Settings → Incentives stores it. Zero
+ *  when nobody has filled it in, which the plan card reports rather than
+ *  dividing by. */
+function salaryOf(settings: Record<string, unknown>, userId: string): number {
+  const all = (settings["monthlySalaries"] ?? {}) as Record<string, unknown>;
+  const n = Number(all[userId]);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 export function IncentivesScreen({ workspace, settings, users, currentUser }: IncentivesScreenProps) {
   const [viewing, setViewing] = useState(currentUser.id);
   const schemes = activeSchemes(settings["incentiveSchemes"] as IncentiveScheme[] | undefined);
@@ -37,7 +47,7 @@ export function IncentivesScreen({ workspace, settings, users, currentUser }: In
     <main className="page">
       <PageHead
         title={mine ? "My incentives" : `${person.name}'s incentives`}
-        sub="Worked out from deals actually closed, not from targets typed in."
+        sub="Worked out from the documents themselves, not from targets typed in."
         actions={canViewOthers(currentUser.role) && users.length > 1 ? (
           <Select value={viewing} aria-label="Whose incentives to show" onChange={(e) => setViewing(e.target.value)}>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -45,15 +55,21 @@ export function IncentivesScreen({ workspace, settings, users, currentUser }: In
         ) : null}
       />
 
+      {/* THE CURRENT PLAN FIRST. The circular of 26/11/2026 discontinues
+          every earlier scheme from 01 Dec 2026, so it leads — and anything
+          still configured below it is shown underneath rather than
+          deleted, because a scheme that paid somebody in November is
+          still the record of what they were paid. */}
+      <ProfitPlanCard
+        invoices={workspace.invoices ?? []}
+        ownerId={viewing}
+        personName={mine ? "you" : person.name}
+        salary={salaryOf(settings, viewing)}
+        sellerState={sellerState}
+      />
+
       {schemes.length === 0 ? (
-        <Card>
-          <Empty
-            title="No scheme is running"
-            body={currentUser.role === "Admin"
-              ? "Settings → Incentives is where a scheme is created and switched on."
-              : "Nothing is set up yet — worth asking your manager."}
-          />
-        </Card>
+        null
       ) : (
         <div className="stack">
           {schemes.map((scheme) => (

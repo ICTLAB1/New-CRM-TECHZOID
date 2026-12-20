@@ -59,9 +59,16 @@ const mount = (api: Partial<IntegrationsApi>) => {
  * wait the same fraction of a second.
  */
 const pressSend = async () => {
-  const button = await screen.findByRole("button", { name: /^Send it$/i });
-  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
-  fireEvent.click(button);
+  /* RE-QUERIED AT CLICK TIME, not held from before the wait. The dialog
+     re-renders when the sender lookup settles, which replaces the button
+     node — clicking the node captured earlier then lands on something
+     detached from the document and does nothing at all, so the test sees
+     no result and times out. Intermittent, because it depends on whether
+     the re-render falls between the wait and the click. */
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /^Send it$/i }).hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Send it$/i }));
 };
 
 describe("sending an uploaded invoice to the customer", () => {

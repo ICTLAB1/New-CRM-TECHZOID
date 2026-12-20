@@ -665,6 +665,7 @@ export function Workbench({
         <SettingsScreen
           currentUser={user}
           companyId={activeCompanyId}
+          users={team}
           settings={settings}
           canEdit={canEditSettings}
           onChange={onSettingsChange}
