@@ -73,7 +73,8 @@ def walk(x, inside=False):
         name = x.get("name")
         here = inside or name == "Burstable"
         if inside and isinstance(name, str) and name.startswith("Standard_B"):
-            if str(x.get("status", "Available")).lower() in ("available", "default", "visible", ""):
+            st = str(x.get("status") or "available").lower()
+            if st in ("available", "default", "visible") and str(x.get("restricted") or "").lower() != "enabled":
                 out.add(name)
         for v in x.values(): walk(v, here)
     elif isinstance(x, list):
@@ -82,7 +83,7 @@ walk(d)
 print(" ".join(sorted(out)))
 PY
 )"
-    [ -n "$offered" ] || head -c 400 /tmp/skus.json; echo
+    [ -n "$offered" ] || python3 -c 'import json,re;t=open("/tmp/skus.json").read();print(sorted(set(re.findall(r"\"(Standard_B[0-9a-z]+)\"",t)))[:8]); i=t.find("Burstable"); print(t[i-200:i+900] if i>=0 else "no Burstable in list")'
     echo "$loc offers Burstable: ${offered:-none}"
     for sku in Standard_B1ms Standard_B2s; do
       case " $offered " in *" $sku "*) ;; *) continue ;; esac
