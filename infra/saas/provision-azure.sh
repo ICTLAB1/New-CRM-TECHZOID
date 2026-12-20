@@ -71,8 +71,8 @@ else
   [ -n "$made" ] || { echo "::error::no PostgreSQL server could be created in any nearby region"; exit 1; }
   echo "database server created: $PG ($made)"
 fi
-az postgres flexible-server db show -g "$RG" -s "$PG" -d crm_control -o none 2>/dev/null || \
-  az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
+az postgres flexible-server db show -g "$RG" -s "$PG" -n crm_control -o none 2>/dev/null || \
+  az postgres flexible-server db create -g "$RG" -s "$PG" -n crm_control -o none
 PG_HOST="$(az postgres flexible-server show -g "$RG" -n "$PG" --query fullyQualifiedDomainName -o tsv)"
 done_
 
