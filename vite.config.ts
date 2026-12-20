@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
    product name; TechZoid's own build is unchanged. */
 const env = loadEnv(mode, process.cwd(), "VITE_");
 const saas = env.VITE_SAAS === "on";
-const product = env.VITE_PRODUCT_NAME || "Sales CRM";
+const product = env.VITE_PRODUCT_NAME || "Nexora CRM";
 return {
   plugins: [
     saas && {

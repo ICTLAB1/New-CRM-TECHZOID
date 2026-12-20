@@ -469,7 +469,7 @@ export async function handleWorkspace(request) {
   const l = t.licence ?? {};
   const out = {
     slug: t.slug, companyName: t.companyName,
-    productName: t.branding?.productName || process.env.SAAS_PRODUCT_NAME || "Sales CRM",
+    productName: t.branding?.productName || process.env.SAAS_PRODUCT_NAME || "Nexora CRM",
     accent: t.branding?.accent || null,
     status: l.status, endsOn: l.endsOn, daysLeft: l.daysLeft ?? 0, expiringSoon: !!l.expiringSoon,
     graceDaysLeft: l.graceDaysLeft ?? null, lockInDays: l.lockInDays ?? null, plan: l.plan,

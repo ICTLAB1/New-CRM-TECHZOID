@@ -97,7 +97,7 @@ function Aside() {
       </div>
 
       <div className="signin-aside-ink">
-        <p className="signin-eyebrow"><span className="signin-eyebrow-rule" aria-hidden="true" />Sales CRM</p>
+        <p className="signin-eyebrow"><span className="signin-eyebrow-rule" aria-hidden="true" />{IS_SAAS ? PRODUCT_NAME : "Sales CRM"}</p>
         <h1 className="signin-head">Everything about a deal, in one place.</h1>
         <p className="signin-sub">
           Quotations, proformas, invoices, orders and the conversations around them — for the

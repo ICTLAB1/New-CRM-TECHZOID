@@ -21,7 +21,7 @@ LOCATION="${LOCATION:-centralindia}"
 PREFIX="${PREFIX:-tzsaas}"
 OWNER_EMAIL="${OWNER_EMAIL:-abhinav.jain@techzoidtechnologies.com}"
 SUPPORT_EMAIL="${SUPPORT_EMAIL:-$OWNER_EMAIL}"
-PRODUCT_NAME="${PRODUCT_NAME:-Sales CRM}"
+PRODUCT_NAME="${PRODUCT_NAME:-Nexora CRM}"
 
 SUB="$(az account show --query id -o tsv)"
 SFX="$(echo "$SUB" | tr -dc 'a-z0-9' | cut -c1-6)"
@@ -131,3 +131,17 @@ done_
   echo "FA=$FA"; echo "WEB=$WEB"; echo "PG=$PG"; echo "WEB_HOST=$WEB_HOST"
 } >> "${GITHUB_ENV:-/dev/null}"
 echo "Customers: https://${WEB_HOST}/   Console: https://${WEB_HOST}/console/"
+
+# ---------------------------------------------------------------------------
+# Support-ticket email: from TechZoid's no-reply address, through Resend.
+# The Resend key itself is added once by the owner (Function App >
+# Environment variables > RESEND_API_KEY); this only sets the From.
+say "support email"
+EMAIL_FROM_SAAS="${EMAIL_FROM_SAAS:-${PRODUCT_NAME} Support <no-reply@techzoidtechnologies.com>}"
+az functionapp config appsettings set -g "$RG" -n "$FA" -o none --settings "SAAS_EMAIL_FROM=$EMAIL_FROM_SAAS"
+if [ -n "$(get RESEND_API_KEY)" ]; then
+  echo "ticket emails on, from: $EMAIL_FROM_SAAS"
+else
+  echo "::warning::RESEND_API_KEY not set on $FA yet; ticket emails stay off (tickets still show in the console)"
+fi
+done_
