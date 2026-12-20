@@ -63,13 +63,22 @@ function screenFor(role: string, onChange = vi.fn()) {
   return onChange;
 }
 
+/* The row's actions live behind one ⋮ now — six text buttons made every
+   row six lines tall on a laptop. Open it, then ask the same questions. */
+const openRowMenu = (): void => {
+  const menus = screen.queryAllByRole("button", { name: /^More for / });
+  if (menus[0]) fireEvent.click(menus[0]);
+};
+const reassignItems = () => screen.queryAllByRole("menuitem", { name: "Reassign" });
+
 describe("reassigning from the customer list", () => {
   it("OFFERS AN ADMIN THE ACTION ON THE ROW", () => {
     /* The setting already existed on the customer sheet, below the GSTIN
        checks and the address. Being able to reach it from the list, beside
        the Owner column, is the whole point of this. */
     screenFor("Admin");
-    expect(screen.getAllByRole("button", { name: "Reassign" }).length).toBeGreaterThan(0);
+    openRowMenu();
+    expect(reassignItems().length).toBeGreaterThan(0);
   });
 
   it("DOES NOT OFFER IT TO A MANAGER", () => {
@@ -80,30 +89,35 @@ describe("reassigning from the customer list", () => {
        business, not a convenience for whoever is senior enough to see
        the button. A manager can still be HANDED a customer. */
     screenFor("Manager");
-    expect(screen.queryByRole("button", { name: "Reassign" })).toBeNull();
+    openRowMenu();
+    expect(reassignItems()).toEqual([]);
   });
 
   it("DOES NOT OFFER IT TO A SALESPERSON", () => {
     screenFor("Sales");
-    expect(screen.queryByRole("button", { name: "Reassign" })).toBeNull();
+    openRowMenu();
+    expect(reassignItems()).toEqual([]);
   });
 
   it("does not offer it to Accounts, who see everything and own nothing", () => {
     screenFor("Accounts");
-    expect(screen.queryByRole("button", { name: "Reassign" })).toBeNull();
+    openRowMenu();
+    expect(reassignItems()).toEqual([]);
   });
 
   it("SAYS WHAT ELSE MOVES BEFORE ANYTHING MOVES", () => {
     /* The toast after a handover already reports the count. That is the
        wrong moment: by then it has happened. */
     screenFor("Admin");
-    fireEvent.click(screen.getAllByRole("button", { name: "Reassign" })[0]!);
+    openRowMenu();
+    fireEvent.click(reassignItems()[0]!);
     expect(screen.getByText(/3 related records/i)).toBeTruthy();
   });
 
   it("MOVES THE CUSTOMER AND EVERYTHING TIED TO IT", () => {
     const onChange = screenFor("Admin");
-    fireEvent.click(screen.getAllByRole("button", { name: "Reassign" })[0]!);
+    openRowMenu();
+    fireEvent.click(reassignItems()[0]!);
     fireEvent.change(screen.getByLabelText("New owner"), { target: { value: "u2" } });
     fireEvent.click(screen.getByRole("button", { name: /Reassign to Priya Nair/ }));
 
@@ -121,9 +135,8 @@ describe("reassigning from the customer list", () => {
   it("will not reassign to the owner it already has", () => {
     /* A no-op save that announces a handover is a lie in a toast. */
     screenFor("Admin");
-    fireEvent.click(screen.getAllByRole("button", { name: "Reassign" })[0]!);
-    /* Scoped to the dialog: the row's own button carries the same word, and
-       `getByRole` across the document finds both. */
+    openRowMenu();
+    fireEvent.click(reassignItems()[0]!);
     const dialog = screen.getByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Reassign" });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);

@@ -61,7 +61,13 @@ describe("no decoration", () => {
     //                 rule being relaxed to "buttons", precisely so that
     //                 the second gradient button has to come back to this
     //                 comment and make its own case.
-    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$/;
+    //   .hero-photo   NOT paint: this one is a mask, the ramp that fades
+    //                 the company's photograph into the banner's navy so
+    //                 the picture has no seam where it begins. Drawn as
+    //                 a background it would be decoration; drawn as a
+    //                 mask it is the edge treatment that makes one
+    //                 object out of a band and a photograph.
+    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.hero-photo$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$/;
     const uses = [...allCode.matchAll(/([^{}]*)\{[^}]*(linear|radial|conic)-gradient[^}]*\}/g)]
       .map((m) => (m[1] ?? "").trim().split("\n").pop()?.trim() ?? "");
     for (const selector of uses) {
@@ -138,6 +144,12 @@ describe("one accent", () => {
       if (name === "tokens.css") continue;
       const hexes = code(text)
         .replace(/url\("data:[^"]*"\)/g, "")   // the SVG caret carries its own stroke colour
+        /* A MASK IS NOT PAINT. The stops in a mask-image are an alpha
+           ramp — nothing in them is ever shown — so a #000 there cannot
+           introduce a colour to the product, which is the only thing
+           this rule exists to stop. Everything that is actually painted
+           is still held to the tokens. */
+        .replace(/-?(webkit-)?mask-image:[^;]+;/g, "")
         .match(/#[0-9A-Fa-f]{3,8}\b/g) ?? [];
       expect(hexes, `${name} should use tokens, found ${hexes.join(", ")}`).toEqual([]);
     }

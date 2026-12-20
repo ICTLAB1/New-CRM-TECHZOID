@@ -3,7 +3,6 @@ import { motion } from "motion/react";
 import { layoutSpring } from "../../components/motion";
 import type { Intent } from "../../app/intent";
 import { Presence } from "../../components/Presence";
-import { PageHead } from "../../app/AppShell";
 import { ShareLinkDialog } from "../leads/ShareLinkDialog";
 import { Button, Card, Chip, Empty, Input, Select, Tabs } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
@@ -29,19 +28,67 @@ import { sendFeedbackRequests } from "../../data/feedbackSend";
 import { agoLabel, askedRecently, lastRequest, type FeedbackRequest } from "../../domain/feedback/history";
 import { DEFAULT_TEMPLATE, type FeedbackTemplate } from "../../domain/feedback/template";
 import { STAGES, stageOf } from "../../domain/pipeline/stages";
-import { moneyList } from "../../domain/currency/format";
+import { moneyList, moneyShort, formatTotals } from "../../domain/currency/format";
 import { fmtDate, isOverdue } from "../../domain/dates";
+import { customerBoard } from "../../domain/customers/customerBoard";
+import { initialsOf, toneOf } from "../../domain/customers/avatar";
+import { PAGE_SIZES, pageNumbers, pageOf } from "../../domain/pagination";
+import { csvFilename, downloadCsv, toCsv } from "../../domain/reports/csv";
+import { StatTile, SummaryBar } from "../../components/primitives";
+import { RowMenu } from "../../components/RowMenu";
 import { CustomerSheet } from "./CustomerSheet";
 
-/* A star, for asking somebody to leave one. Drawn here in the same 24px
-   grid and 1.8 stroke every other icon in this product uses, rather than
-   pulled from a set whose weight would not match the row it sits in. */
+/* The icons this screen draws. All on the same 24px grid and 1.8 stroke
+   every other icon in this product uses, rather than pulled from a set
+   whose weight would not match the row it sits in. */
 const G = {
   width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
   strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true,
 };
 const IconStar = () => (
   <svg {...G}><path d="m12 3.5 2.7 5.5 6 .9-4.35 4.25 1.03 6-5.38-2.83L6.62 20.2l1.03-6L3.3 9.9l6-.9Z" /></svg>
+);
+const IconPerson = () => (
+  <svg {...G}><circle cx="12" cy="8" r="3.4" /><path d="M5 20c.6-3.6 3.5-5.4 7-5.4s6.4 1.8 7 5.4" /></svg>
+);
+const IconPhone = () => (
+  <svg {...G}><path d="M6.5 3.5h3l1.5 4-2 1.4a12 12 0 0 0 6.1 6.1l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z" /></svg>
+);
+const IconPin = () => (
+  <svg {...G}><path d="M12 21s6.5-6 6.5-11a6.5 6.5 0 1 0-13 0C5.5 15 12 21 12 21Z" /><circle cx="12" cy="10" r="2.4" /></svg>
+);
+const IconCalendar = () => (
+  <svg {...G}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+);
+const IconMail = () => (
+  <svg {...G}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="m3.6 7 8.4 6 8.4-6" /></svg>
+);
+const IconDoc = () => (
+  <svg {...G}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></svg>
+);
+const IconUsers = () => (
+  <svg {...G}><circle cx="9.5" cy="8" r="3.2" /><path d="M3 19c.5-3.2 3.2-4.8 6.5-4.8S15.5 15.8 16 19" /><path d="M16 5.2a3.2 3.2 0 0 1 0 6M18 19c-.2-1.6-.7-2.9-1.6-3.9" /></svg>
+);
+const IconHandshake = () => (
+  <svg {...G}><path d="m3 11 3-3.5h5l2 1.8L11 11l2.5 2.5M21 11l-3-3.5h-4" /><path d="m12.5 12.5 4.5 4.5M10.5 14.5 14 18M8.5 16.5 11 19" /></svg>
+);
+const IconTrophy = () => (
+  <svg {...G}><path d="M7 4h10v5a5 5 0 0 1-10 0Z" /><path d="M7 5.5H4.5a3 3 0 0 0 3 3M17 5.5h2.5a3 3 0 0 1-3 3M10 14h4l.6 3.5h-5.2Z" /><path d="M7.5 20.5h9" /></svg>
+);
+const IconCross = () => (
+  <svg {...G}><circle cx="12" cy="12" r="8.5" /><path d="m9 9 6 6M15 9l-6 6" /></svg>
+);
+const IconRupee = () => (
+  <svg {...G}><path d="M7 4.5h10M7 8.5h10M7 19.5 13 13a4.25 4.25 0 0 0-3-8.5H7" /></svg>
+);
+const IconList = () => (
+  <svg {...G}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+);
+const IconGrid = () => (
+  <svg {...G}><rect x="4" y="4" width="7" height="7" rx="1.6" /><rect x="13" y="4" width="7" height="7" rx="1.6" /><rect x="4" y="13" width="7" height="7" rx="1.6" /><rect x="13" y="13" width="7" height="7" rx="1.6" /></svg>
+);
+const IconDownload = () => (
+  <svg {...G}><path d="M12 4v10m0 0 3.5-3.5M12 14l-3.5-3.5M5 17.5v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1" /></svg>
 );
 import { nextCustomerCode } from "../../data/customerCode";
 import { DuplicateWarning } from "./DuplicateWarning";
@@ -109,6 +156,15 @@ export function CustomersScreen({
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [owner, setOwner] = useState<string>("all");
+  /* Two more filters the redesign asks for. Both are drawn from what the
+     records actually hold rather than from a fixed list: a city nobody
+     sells to has no business being in the box, and a city somebody typed
+     last week must be in it. */
+  const [place, setPlace] = useState<string>("all");
+  const [segment, setSegment] = useState<string>("all");
+  const [view, setView] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState<number>(25);
   const [editing, setEditing] = useState<Customer | null>(null);
   /* Which part of the sheet the next open should land on. Cleared when the
      sheet closes, so opening a record normally afterwards shows the form. */
@@ -310,11 +366,43 @@ export function CustomersScreen({
   };
   const ownerName = (id: string): string => users.find((u) => u.id === id)?.name ?? "Unassigned";
 
+  /* ── the figures above the table ──────────────────────────────────────
+     Every one of them is counted from these records — see
+     domain/customers/customerBoard, which is also where the rule lives
+     that a trend with no history behind it shows nothing rather than an
+     invented percentage.
+
+     `now` is fixed for the visit rather than read on each render: a
+     dashboard whose figures change while you look at them is one nobody
+     trusts, and a Date.now() inside a useMemo is a dependency that lies. */
+  const [now] = useState(() => Date.now());
+  const board = useMemo(() => customerBoard(customers, now), [customers, now]);
+
+  /* The places and segments actually on the books, for the two pickers. */
+  const places = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const c of customers) {
+      const city = String(c.city ?? "").trim();
+      if (city) seen.set(city.toLowerCase(), city);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [customers]);
+  const segments = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const c of customers) {
+      const s = String(c.segment ?? "").trim();
+      if (s) seen.set(s.toLowerCase(), s);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [customers]);
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = customers.filter((c) => {
       if (stageFilter !== "all" && (c.stage ?? "lead") !== stageFilter) return false;
       if (owner !== "all" && c.ownerId !== owner) return false;
+      if (place !== "all" && String(c.city ?? "").trim().toLowerCase() !== place) return false;
+      if (segment !== "all" && String(c.segment ?? "").trim().toLowerCase() !== segment) return false;
       if (feedbackFilter === "never" && lastRequest(requests, c.id)) return false;
       if (feedbackFilter === "recent" && !askedRecently(requests, c.id)) return false;
       if (!q) return true;
@@ -338,7 +426,32 @@ export function CustomersScreen({
       .map((c, i) => ({ c, i }))
       .sort((a, b) => (Number(b.c.createdAt) || 0) - (Number(a.c.createdAt) || 0) || a.i - b.i)
       .map((x) => x.c);
-  }, [customers, query, stageFilter, owner, feedbackFilter, requests]);
+  }, [customers, query, stageFilter, owner, place, segment, feedbackFilter, requests]);
+
+  /* BACK TO PAGE ONE whenever the list underneath changes. Narrowing a
+     276-row list to four while sitting on page 12 otherwise shows an empty
+     table — pageOf clamps it, but the page number has to follow or the
+     next filter change jumps about. */
+  useEffect(() => { setPage(1); }, [query, stageFilter, owner, place, segment, feedbackFilter, perPage]);
+  const paged = pageOf(shown, page, perPage);
+
+  /* WHAT IS ON SCREEN, not every customer in the CRM — the same rule the
+     profile send follows. A filtered export that quietly includes the rows
+     you filtered out is how a price list reaches the wrong people. */
+  const exportCsv = () => {
+    const csv = toCsv(
+      ["Customer ID", "Company", "Contact", "Designation", "Email", "Phone", "City", "State",
+        "GSTIN", "Segment", "Stage", "Owner", "Next follow-up", "Deal value", "Currency"],
+      shown.map((c) => [
+        c.code ?? "", customerLabel(c), c.contact ?? "", c.designation ?? "", c.email ?? "", c.phone ?? "",
+        c.city ?? "", c.state ?? "", c.gstin ?? "", c.segment ?? "", stageOf(c.stage).label,
+        ownerName(c.ownerId), c.nextFollowUp ?? "",
+        Number(c.value) > 0 ? Number(c.value) : "", c.currency ?? "INR",
+      ]),
+    );
+    downloadCsv(csvFilename("customers", new Date().toISOString().slice(0, 10)), csv);
+    toast(`${shown.length} customer${shown.length === 1 ? "" : "s"} exported.`, "good");
+  };
 
   /** Commit a save, cascading ownership if the owner changed. */
   const commit = async (raw: Customer) => {
@@ -394,33 +507,102 @@ export function CustomersScreen({
 
   return (
     <main className="page">
-      <PageHead
-        title="Customers"
-        sub={`${customers.length} account${customers.length === 1 ? "" : "s"} in the CRM.`}
-        actions={
-          <>
-            {/* Sharing a link beats typing a customer's GSTIN from a phone
-                call, so it sits next to the manual route rather than being
-                buried in a menu. */}
-            <Button tone="default" onClick={() => setSharing(true)}>Share a registration link</Button>
-            {/* THE LIST ON SCREEN, not every customer in the CRM. Filter to
-                a stage, an owner or a search and this sends to exactly what
-                is in front of you — and the profile screen then shows the
-                list again, with a preview, before anything goes. */}
-            {onSendProfile && shown.length ? (
-              <Button
-                tone="default"
-                onClick={() => onSendProfile(shown.filter((c) => String(c.email ?? "").trim()).map((c) => c.id))}
-              >
-                Send company profile{shown.length === customers.length ? "" : ` to these ${shown.length}`}
-              </Button>
-            ) : null}
-            <Button tone="primary" onClick={() => { setIsNew(true); setEditing(blankCustomer(currentUser.id, uid())); }}>
-              New customer
+      {/* ── the banner ───────────────────────────────────────────────────
+          The company's own photograph, the one already on the quotation
+          letterhead — see public/brand/README.md, which records that the
+          building and the swoosh were supplied. Nothing here is generated
+          or approximated. */}
+      <section className="hero screen-hero" aria-labelledby="customers-title">
+        <div className="hero-ink screen-hero-ink">
+          <span className="hero-tile" aria-hidden><IconUsers /></span>
+          <span>
+            <h1 id="customers-title" className="hero-title">Customers</h1>
+            <p className="hero-sub">Manage your customers, accounts and relationships</p>
+          </span>
+        </div>
+        <span className="hero-swoosh" aria-hidden />
+        <img className="hero-photo" src="/brand/hero-building.png" alt="" aria-hidden />
+      </section>
+
+      <div className="page-head">
+        <div className="page-head-text">
+          <span className="page-eyebrow">TechZoid CRM</span>
+          <div className="page-sub">
+            {customers.length} account{customers.length === 1 ? "" : "s"} on the books.
+          </div>
+        </div>
+        <div className="row-tight wrap">
+          {/* Sharing a link beats typing a customer's GSTIN from a phone
+              call, so it sits next to the manual route rather than being
+              buried in a menu. */}
+          <Button tone="default" onClick={() => setSharing(true)}>Share a registration link</Button>
+          {/* THE LIST ON SCREEN, not every customer in the CRM. Filter to
+              a stage, an owner or a search and this sends to exactly what
+              is in front of you — and the profile screen then shows the
+              list again, with a preview, before anything goes. */}
+          {onSendProfile && shown.length ? (
+            <Button
+              tone="default"
+              onClick={() => onSendProfile(shown.filter((c) => String(c.email ?? "").trim()).map((c) => c.id))}
+            >
+              Send company profile{shown.length === customers.length ? "" : ` to these ${shown.length}`}
             </Button>
-          </>
-        }
-      />
+          ) : null}
+          <Button tone="primary" onClick={() => { setIsNew(true); setEditing(blankCustomer(currentUser.id, uid())); }}>
+            New customer
+          </Button>
+        </div>
+      </div>
+
+      {/* ── the six figures ──────────────────────────────────────────────
+          Counted from the records on every render. A tile whose trend is
+          null shows no chip at all, which is the honest reading of "these
+          records carry no history to compare" — see customerBoard. */}
+      <SummaryBar columns={6}>
+        {board.figures.map((f) => (
+          <StatTile
+            key={f.key}
+            label={f.label}
+            value={f.count}
+            tone={f.key === "won" ? "good" : f.key === "lost" ? "bad" : undefined}
+            icon={
+              f.key === "total" ? <IconUsers />
+                : f.key === "quoted" ? <IconDoc />
+                : f.key === "negotiation" ? <IconHandshake />
+                : f.key === "won" ? <IconTrophy />
+                : <IconCross />
+            }
+            trend={f.trend
+              ? {
+                text: `${f.trend.percent}%`,
+                direction: f.trend.direction,
+                /* Losing fewer deals is good news with a downward arrow
+                   on it, which is exactly the case StatTile separates
+                   colour from direction for. */
+                good: f.key === "lost" ? f.trend.direction === "down" : f.trend.direction === "up",
+              }
+              : undefined}
+            meta={f.trend ? `${f.trend.recent} in the last 30 days, ${f.trend.earlier} the 30 before` : undefined}
+            onClick={f.key === "total" ? () => setStageFilter("all") : () => setStageFilter(f.key)}
+          />
+        ))}
+        <StatTile
+          label="Pipeline Value"
+          icon={<IconRupee />}
+          /* MIXED CURRENCIES ARE SHOWN APART, never added. A single figure
+             here would be wrong by whatever the dollar deals come to, with
+             nothing on screen to say so — so the largest currency is the
+             headline and the others are spelled out underneath it, rather
+             than three figures fighting for one line. */
+          value={board.pipeline.length === 0 ? "—" : moneyShort(board.pipeline[0]!.total, board.pipeline[0]!.code)}
+          meta={(() => {
+            const deals = board.pipeline.reduce((n, t) => n + t.count, 0);
+            const rest = board.pipeline.slice(1);
+            const open = `${deals} open deal${deals === 1 ? "" : "s"}`;
+            return rest.length ? `${open} · and ${formatTotals(rest, moneyShort)}` : open;
+          })()}
+        />
+      </SummaryBar>
 
       <Card padded={false}>
         <SavedViews
@@ -437,12 +619,10 @@ export function CustomersScreen({
             active={stageFilter}
             onChange={setStageFilter}
             tabs={[
-              { id: "all", label: "All", count: customers.length },
-              ...STAGES.map((s) => ({
-                id: s.id,
-                label: s.label,
-                count: customers.filter((c) => (c.stage ?? "lead") === s.id).length,
-              })),
+              { id: "all", label: "All Customers", count: board.total },
+              /* The counts come off the same board the tiles do, so a tab
+                 and the tile above it can never disagree. */
+              ...STAGES.map((s) => ({ id: s.id, label: s.label, count: board.stages[s.id] })),
             ]}
           />
         </div>
@@ -479,8 +659,40 @@ export function CustomersScreen({
             <option value="never">Feedback not requested yet</option>
             <option value="recent">Requested in last 90 days</option>
           </Select>
+          {/* OFFERED ONLY WHEN THERE IS SOMETHING TO CHOOSE. A "Location:
+              Any" box on a CRM where nobody has filled in a city is a
+              control that cannot do anything. */}
+          {places.length > 1 ? (
+            <Select style={{ maxWidth: 170 }} value={place} onChange={(e) => setPlace(e.target.value)} aria-label="Location">
+              <option value="all">Any location</option>
+              {places.map((p) => <option key={p} value={p.toLowerCase()}>{p}</option>)}
+            </Select>
+          ) : null}
+          {segments.length > 1 ? (
+            <Select style={{ maxWidth: 180 }} value={segment} onChange={(e) => setSegment(e.target.value)} aria-label="Segment">
+              <option value="all">Any segment</option>
+              {segments.map((s) => <option key={s} value={s.toLowerCase()}>{s}</option>)}
+            </Select>
+          ) : null}
           <span className="grow" />
           <span className="field-hint">{shown.length} shown</span>
+          <div className="seg" role="group" aria-label="How the customers are laid out">
+            <button
+              type="button" className="seg-btn"
+              aria-pressed={view === "list"} title="Table" onClick={() => setView("list")}
+            >
+              <IconList />
+            </button>
+            <button
+              type="button" className="seg-btn"
+              aria-pressed={view === "grid"} title="Cards" onClick={() => setView("grid")}
+            >
+              <IconGrid />
+            </button>
+          </div>
+          <Button size="sm" tone="default" onClick={exportCsv} disabled={shown.length === 0} title="Download what is on screen as a spreadsheet">
+            <IconDownload /> Export
+          </Button>
         </div>
 
         {shown.length === 0 ? (
@@ -489,6 +701,52 @@ export function CustomersScreen({
             body={query ? `No customer matches “${query}”.` : "No customer sits in this stage yet."}
             action={query ? <Button tone="default" onClick={() => setQuery("")}>Clear the search</Button> : undefined}
           />
+        ) : view === "grid" ? (
+          /* THE SAME RECORDS, laid out as cards. Offered because the
+             reference design offers it, and because a card is easier to
+             read on a phone held in one hand than nine columns are. The
+             row's actions are deliberately not repeated here — the card
+             opens the record, which is where all of them live. */
+          <div className="card-grid">
+            {paged.rows.map((c) => {
+              const stage = stageOf(c.stage);
+              const overdue = isOverdue(c.nextFollowUp);
+              return (
+                <button
+                  type="button"
+                  key={c.id}
+                  className={overdue ? "mini-card needs-warn" : "mini-card"}
+                  onClick={() => { setIsNew(false); setFocusFiles(false); setEditing(c); }}
+                >
+                  <span className="cell-id">
+                    <span className="obj-tile obj-tile-md" data-obj={toneOf(customerLabel(c))} aria-hidden>
+                      {initialsOf(customerLabel(c))}
+                    </span>
+                    <span className="id-words">
+                      <span className="mini-card-name">{customerLabel(c)}</span>
+                      {c.code ? <span className="id-sub">{c.code}</span> : null}
+                    </span>
+                  </span>
+                  <span className="mini-card-rows">
+                    {c.contact ? <span className="cell-line muted"><IconPerson />{c.contact}</span> : null}
+                    {c.phone ? <span className="cell-line muted"><IconPhone />{c.phone}</span> : null}
+                    {c.city || c.state ? (
+                      <span className="cell-line muted"><IconPin />{[c.city, c.state].filter(Boolean).join(", ")}</span>
+                    ) : null}
+                    {c.nextFollowUp ? (
+                      <span className="cell-line muted" style={overdue ? { color: "var(--warn)" } : undefined}>
+                        <IconCalendar />{fmtDate(c.nextFollowUp)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mini-card-foot">
+                    <Chip tone={stage.tone} solid>{stage.label}</Chip>
+                    <span className="strong">{Number(c.value) > 0 ? moneyList(c.value, c.currency) : ""}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="table-wrap">
             {/* Motion owns the rows' transforms here, so the CSS entry
@@ -503,24 +761,35 @@ export function CustomersScreen({
                     <input
                       type="checkbox"
                       aria-label="Select every customer shown"
-                      checked={picked.size > 0 && picked.size === shown.length}
-                      ref={(el) => { if (el) el.indeterminate = picked.size > 0 && picked.size < shown.length; }}
-                      onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((c) => c.id)) : new Set())}
+                      /* THE PAGE, not the whole filtered list. A tick box
+                         that silently selects 276 customers when ten are
+                         on screen is how a feedback request goes to
+                         everybody. */
+                      checked={paged.rows.length > 0 && paged.rows.every((c) => picked.has(c.id))}
+                      ref={(el) => {
+                        if (el) el.indeterminate = paged.rows.some((c) => picked.has(c.id))
+                          && !paged.rows.every((c) => picked.has(c.id));
+                      }}
+                      onChange={(e) => setPicked((cur) => {
+                        const next = new Set(cur);
+                        for (const c of paged.rows) { if (e.target.checked) next.add(c.id); else next.delete(c.id); }
+                        return next;
+                      })}
                     />
                   </th>
                   <th>Company</th>
-                  <th>Contact</th>
+                  <th>Contact person</th>
                   <th>Location</th>
                   <th>Stage</th>
                   <th>Owner</th>
                   <th>Follow-up</th>
-                  <th className="num">Value</th>
+                  <th className="num">Deal value</th>
                   <th>Feedback</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {shown.map((c) => {
+                {paged.rows.map((c) => {
                   const stage = stageOf(c.stage);
                   const overdue = isOverdue(c.nextFollowUp);
                   return (
@@ -556,16 +825,48 @@ export function CustomersScreen({
                         />
                       </td>
                       <td data-head className="strong">
-                        <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setIsNew(false); setFocusFiles(false); setEditing(c); }}>
-                          {customerLabel(c)}
-                        </button>
+                        {/* The square is decoration for a sighted reader
+                            scanning a long list; the name is the control.
+                            So the square is hidden from screen readers
+                            rather than read out as two stray letters. */}
+                        <span className="cell-id">
+                          <span className="obj-tile obj-tile-md" data-obj={toneOf(customerLabel(c))} aria-hidden>
+                            {initialsOf(customerLabel(c))}
+                          </span>
+                          <span className="id-words">
+                            <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setIsNew(false); setFocusFiles(false); setEditing(c); }}>
+                              {customerLabel(c)}
+                            </button>
+                            {c.code ? <span className="id-sub">{c.code}</span> : null}
+                          </span>
+                        </span>
                       </td>
-                      <td data-label="Contact">{c.contact || "—"}</td>
-                      <td data-label="Location" className="muted">{[c.city, c.country].filter(Boolean).join(", ") || "—"}</td>
-                      <td data-label="Stage"><Chip tone={stage.tone}>{stage.label}</Chip></td>
-                      <td data-label="Owner">{ownerName(c.ownerId)}</td>
+                      <td data-label="Contact person">
+                        {c.contact || c.phone ? (
+                          <span className="cell-stack">
+                            {c.contact ? <span className="cell-line"><IconPerson />{c.contact}</span> : null}
+                            {c.phone ? <span className="cell-line muted"><IconPhone />{c.phone}</span> : null}
+                          </span>
+                        ) : "—"}
+                      </td>
+                      <td data-label="Location" className="muted">
+                        {[c.city, c.state || c.country].filter(Boolean).length
+                          ? <span className="cell-line"><IconPin />{[c.city, c.state || c.country].filter(Boolean).join(", ")}</span>
+                          : "—"}
+                      </td>
+                      <td data-label="Stage"><Chip tone={stage.tone} solid>{stage.label}</Chip></td>
+                      <td data-label="Owner">
+                        <span className="cell-line">
+                          <span className="who-mark sm" data-obj={toneOf(ownerName(c.ownerId))} aria-hidden>
+                            {initialsOf(ownerName(c.ownerId))}
+                          </span>
+                          {ownerName(c.ownerId)}
+                        </span>
+                      </td>
                       <td data-label="Follow-up" className={overdue ? "" : "muted"} style={overdue ? { color: "var(--warn)" } : undefined}>
-                        {fmtDate(c.nextFollowUp)}
+                        {c.nextFollowUp
+                          ? <span className="cell-line"><IconCalendar />{fmtDate(c.nextFollowUp)}</span>
+                          : "—"}
                       </td>
                       <td data-label="Value" className="num strong">{Number(c.value) > 0 ? moneyList(c.value, c.currency) : "—"}</td>
                       {/* WHETHER ANYBODY HAS ASKED THEM, visible without
@@ -584,82 +885,102 @@ export function CustomersScreen({
                           as not having the feature. This opens the record
                           with the documents in view. */}
                       <td data-actions>
-                        {/* ADMINS AND MANAGERS ONLY, and the database says so
-                            too — see the note in ReassignDialog. Shown here
-                            because the Owner column is here: changing it
-                            meant opening the record and scrolling past the
-                            GSTIN checks and the address to a select near the
-                            bottom of the sheet. */}
-                        {canReassign ? (
-                          <Button
-                            size="sm"
-                            tone="quiet"
-                            onClick={(e) => { e.stopPropagation(); setReassigning(c); }}
+                        {/* CALL AND WRITE, as the reference design puts
+                            them: the two things somebody does with a
+                            customer row all day, as the phone and the
+                            address already on the record rather than as
+                            anything new to fill in. Offered only when the
+                            record HAS the number or the address — an icon
+                            that opens an empty mail window teaches people
+                            to stop pressing the icons. */}
+                        {String(c.phone ?? "").trim() ? (
+                          <a
+                            className="icon-btn"
+                            href={`tel:${String(c.phone).replace(/[^\d+]/g, "")}`}
+                            title={`Call ${c.contact || customerLabel(c)} on ${c.phone}`}
+                            aria-label={`Call ${customerLabel(c)}`}
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            Reassign
-                          </Button>
+                            <IconPhone />
+                          </a>
                         ) : null}
-                        {/* ANYONE SIGNED IN MAY ASK — Sales and Admin
-                            alike, which is what the business wanted. The
-                            ninety-day guard, not a role, is what stops a
-                            customer being asked twice. */}
-                        <Button
-                          size="sm"
-                          tone="quiet"
-                          title={(() => {
-                            const last = lastRequest(requests, c.id);
-                            return last
-                              ? `Ask for a Google or Trustpilot review — last requested ${agoLabel(last.sentAt)}`
-                              : "Ask for a Google or Trustpilot review";
-                          })()}
-                          onClick={(e) => { e.stopPropagation(); setAsking([c]); }}
-                        >
-                          <IconStar /> Feedback
-                        </Button>
-                        <Button
-                          size="sm"
-                          tone="quiet"
+                        {String(c.email ?? "").trim() ? (
+                          <a
+                            className="icon-btn"
+                            href={`mailto:${String(c.email).trim()}`}
+                            title={`Write to ${String(c.email).trim()}`}
+                            aria-label={`Write to ${customerLabel(c)}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <IconMail />
+                          </a>
+                        ) : null}
+                        {/* THE PAPERWORK, which is the third thing people
+                            do with a row all day — straight to the files on
+                            the record rather than down a sheet nobody
+                            scrolled to. */}
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title={`Documents filed for ${customerLabel(c)}`}
+                          aria-label={`Documents for ${customerLabel(c)}`}
                           onClick={(e) => { e.stopPropagation(); setIsNew(false); setFocusFiles(true); setEditing(c); }}
                         >
-                          Documents
-                        </Button>
-                        {/* NEXT TO DOCUMENTS, because it is the other half
-                            of the same job: look at what we have sent
-                            them, then send them the next one. */}
-                        {onNewQuotation ? (
-                          <Button
-                            size="sm"
-                            tone="quiet"
-                            title={`Raise a quotation for ${customerLabel(c)}`}
-                            onClick={(e) => { e.stopPropagation(); onNewQuotation(c.id); }}
-                          >
-                            Quotation
-                          </Button>
-                        ) : null}
-                        {onSendProfile && String(c.email ?? "").trim() ? (
-                          <Button
-                            size="sm"
-                            tone="quiet"
-                            onClick={(e) => { e.stopPropagation(); onSendProfile([c.id]); }}
-                          >
-                            Send profile
-                          </Button>
-                        ) : null}
-                        {/* LAST IN THE ROW, deliberately. It sits furthest
-                            from Reassign and Feedback, which are the two
-                            next to it that get used all day. */}
-                        {canRemove ? (
-                          <Button
-                            size="sm"
-                            tone="quiet"
-                            title={mayDelete(removeWorkspace, c)
-                              ? "Delete this customer"
-                              : "Cannot be deleted — this customer has documents against them"}
-                            onClick={(e) => { e.stopPropagation(); askToRemove(c); }}
-                          >
-                            Delete
-                          </Button>
-                        ) : null}
+                          <IconDoc />
+                        </button>
+                        {/* AND THE REST BEHIND ONE BUTTON. Six text buttons
+                            on a row made the actions column wider than the
+                            company name and wrapped every row to six lines
+                            on a laptop. The roles each item needs have not
+                            changed — see RowMenu. */}
+                        <RowMenu
+                          label={`More for ${customerLabel(c)}`}
+                          items={[
+                            /* ANYONE SIGNED IN MAY ASK — Sales and Admin
+                               alike, which is what the business wanted. The
+                               ninety-day guard, not a role, is what stops a
+                               customer being asked twice. */
+                            {
+                              label: "Request feedback",
+                              icon: <IconStar />,
+                              title: (() => {
+                                const last = lastRequest(requests, c.id);
+                                return last
+                                  ? `Ask for a Google or Trustpilot review — last requested ${agoLabel(last.sentAt)}`
+                                  : "Ask for a Google or Trustpilot review";
+                              })(),
+                              onSelect: () => setAsking([c]),
+                            },
+                            ...(onNewQuotation ? [{
+                              label: "New quotation",
+                              icon: <IconDoc />,
+                              title: `Raise a quotation for ${customerLabel(c)}`,
+                              onSelect: () => onNewQuotation(c.id),
+                            }] : []),
+                            ...(onSendProfile && String(c.email ?? "").trim() ? [{
+                              label: "Send company profile",
+                              icon: <IconMail />,
+                              onSelect: () => onSendProfile([c.id]),
+                            }] : []),
+                            /* ADMINS ONLY, and the database says so too —
+                               see the note in ReassignDialog. */
+                            ...(canReassign ? [{
+                              label: "Reassign",
+                              icon: <IconPerson />,
+                              onSelect: () => setReassigning(c),
+                            }] : []),
+                            /* LAST, deliberately: furthest from the items
+                               above it, which are the ones used all day. */
+                            ...(canRemove ? [{
+                              label: "Delete",
+                              danger: true,
+                              title: mayDelete(removeWorkspace, c)
+                                ? "Delete this customer"
+                                : "Cannot be deleted — this customer has documents against them",
+                              onSelect: () => askToRemove(c),
+                            }] : []),
+                          ]}
+                        />
                       </td>
                     </motion.tr>
                   );
@@ -668,6 +989,62 @@ export function CustomersScreen({
             </table>
           </div>
         )}
+
+        {/* ── the footer ───────────────────────────────────────────────
+            Shown whenever there is anything at all, not only when there
+            is more than one page: "Showing 1 – 6 of 6" is the sentence
+            that tells somebody the filter did what they asked. The page
+            window itself comes from domain/pagination. */}
+        {shown.length > 0 ? (
+          <div className="row wrap pager">
+            <span className="field-hint">
+              Showing {paged.from} – {paged.to} of {paged.total} customer{paged.total === 1 ? "" : "s"}
+            </span>
+            <span className="grow" />
+            <label className="field-hint pager-size">
+              Rows per page
+              <Select
+                value={String(perPage)}
+                aria-label="Rows per page"
+                onChange={(e) => setPerPage(Number(e.target.value))}
+              >
+                {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+              </Select>
+            </label>
+            {paged.pages > 1 ? (
+              <nav className="pages" aria-label="Pages of customers">
+                <button
+                  type="button" className="page-btn" disabled={paged.page === 1}
+                  aria-label="Previous page" onClick={() => setPage(paged.page - 1)}
+                >
+                  ‹
+                </button>
+                {pageNumbers(paged.page, paged.pages).map((n, i) => (
+                  n === "gap"
+                    ? <span key={`gap${i}`} className="page-gap" aria-hidden>…</span>
+                    : (
+                      <button
+                        key={n}
+                        type="button"
+                        className={n === paged.page ? "page-btn is-on" : "page-btn"}
+                        aria-current={n === paged.page ? "page" : undefined}
+                        aria-label={`Page ${n}`}
+                        onClick={() => setPage(n)}
+                      >
+                        {n}
+                      </button>
+                    )
+                ))}
+                <button
+                  type="button" className="page-btn" disabled={paged.page === paged.pages}
+                  aria-label="Next page" onClick={() => setPage(paged.page + 1)}
+                >
+                  ›
+                </button>
+              </nav>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
 
       <Confirm

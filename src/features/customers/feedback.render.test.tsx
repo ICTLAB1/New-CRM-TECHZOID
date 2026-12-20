@@ -43,17 +43,25 @@ function show(customers: Customer[], history: Parameters<typeof feedbackData.loa
   );
 }
 
+/* The row's actions live behind one ⋮ now — six text buttons made every
+   row six lines tall on a laptop. Open it, then ask the same questions. */
+const feedbackItems = () => {
+  const menus = screen.queryAllByRole("button", { name: /^More for / });
+  if (menus[0]) fireEvent.click(menus[0]);
+  return screen.queryAllByRole("menuitem", { name: /Request feedback/ });
+};
+
 describe("asking for a review, from the Customers screen", () => {
   it("OFFERS THE ACTION TO A SALESPERSON, not only to an admin", () => {
     /* The business asked for Sales and Admin alike. What stops a customer
        being asked twice is the ninety-day history, not a role. */
     show([customer({})]);
-    expect(screen.getAllByRole("button", { name: /Feedback/ }).length).toBeGreaterThan(0);
+    expect(feedbackItems().length).toBeGreaterThan(0);
   });
 
   it("SHOWS THE EMAIL BEFORE IT SENDS ANYTHING", async () => {
     show([customer({})]);
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/A quick favour\?/)).toBeTruthy();
     expect(within(dialog).getByText(/Hi Priya,/)).toBeTruthy();
@@ -66,7 +74,7 @@ describe("asking for a review, from the Customers screen", () => {
     ]);
     /* The history loads asynchronously; the badge is what says it arrived. */
     await screen.findByText("12 days ago");
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Last requested 12 days ago/)).toBeTruthy();
     /* Send is held until "ask them again anyway" is ticked. */
@@ -121,7 +129,7 @@ describe("asking for a review, from the Customers screen", () => {
         companyId="co1" api={api as never} onChange={vi.fn()} onConnectMailbox={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/No mailbox connected/)).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: /Connect a mailbox/ })).toBeTruthy();
@@ -162,7 +170,7 @@ const openOn = async (
     preview instanceof Error ? async () => { throw preview; } : async () => preview,
   );
   show(customers, history);
-  fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+  fireEvent.click(feedbackItems()[0]!);
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("tab", { name: "WhatsApp" }));
   return dialog;
@@ -172,7 +180,7 @@ describe("asking for the review on WhatsApp instead", () => {
   it("OFFERS THE CHOICE, and starts on email so nothing changes by surprise", async () => {
     vi.spyOn(whatsappData, "previewWhatsApp").mockResolvedValue(waPreview());
     show([customer({})]);
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("tab", { name: "Email" }).getAttribute("aria-selected")).toBe("true");
     expect(within(dialog).getByRole("tab", { name: "WhatsApp" })).toBeTruthy();
@@ -204,7 +212,7 @@ describe("asking for the review on WhatsApp instead", () => {
         companyId="co1" api={api as never} onChange={vi.fn()} onConnectMailbox={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/No mailbox connected/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("tab", { name: "WhatsApp" }));
@@ -239,7 +247,7 @@ describe("asking for the review on WhatsApp instead", () => {
   it("HOLDS SEND WHILE IT IS STILL ASKING, rather than sending blind", async () => {
     vi.spyOn(whatsappData, "previewWhatsApp").mockImplementation(() => new Promise(() => {}));
     show([customer({})]);
-    fireEvent.click(screen.getAllByRole("button", { name: /Feedback/ })[0]!);
+    fireEvent.click(feedbackItems()[0]!);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("tab", { name: "WhatsApp" }));
     expect(within(dialog).getByText(/Asking WhatsApp what this message says/)).toBeTruthy();

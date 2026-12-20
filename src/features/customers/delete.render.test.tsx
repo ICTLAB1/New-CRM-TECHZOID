@@ -72,7 +72,16 @@ function show(opts: ShowOpts = {}) {
   return onChange;
 }
 
-const deleteButtons = () => screen.queryAllByRole("button", { name: "Delete" });
+/* The row's actions live behind one ⋮ now — six text buttons made every
+   row six lines tall on a laptop. Open it, then ask the same questions. */
+const openRowMenu = (): void => {
+  const menus = screen.queryAllByRole("button", { name: /^More for / });
+  if (menus[0]) fireEvent.click(menus[0]);
+};
+const deleteButtons = () => {
+  openRowMenu();
+  return screen.queryAllByRole("menuitem", { name: "Delete" });
+};
 
 describe("who is offered the delete", () => {
   it("OFFERS IT TO AN ADMIN", () => {
@@ -125,7 +134,7 @@ describe("deleting a customer with nothing against them", () => {
     const onChange = show();
     fireEvent.click(deleteButtons()[0]!);
     const confirm = screen.getAllByRole("button", { name: "Delete" })
-      .find((b) => b.closest("[role=dialog]") || !b.closest("td"));
+      .find((b) => b.closest("[role=dialog]"));
     fireEvent.click(confirm!);
     expect(onChange).toHaveBeenCalled();
     expect(onChange.mock.calls[0]![0]).toEqual([]);
