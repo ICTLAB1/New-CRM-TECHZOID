@@ -24,6 +24,7 @@ export const VIEWS: readonly string[] = [
   "invoices", "mail", "orders", "payment-tracker", "pipeline", "price-book",
   "whatsapp",
   "proformas", "prospects", "purchase-bills", "purchase-orders", "quotations", "receivables",
+  "suppliers",
   "renewals", "reports", "scan", "settings", "subscriptions", "tasks", "team",
 ];
 

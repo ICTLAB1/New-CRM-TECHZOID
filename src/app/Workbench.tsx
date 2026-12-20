@@ -29,6 +29,7 @@ import type { CrmEvent } from "../domain/notifications/events";
 import { Showcase } from "./Showcase";
 import { QuotationsScreen } from "../features/quotations/QuotationsScreen";
 import { PurchaseInvoicesScreen } from "../features/purchasing/PurchaseInvoicesScreen";
+import { VendorsScreen } from "../features/purchasing/VendorsScreen";
 import { OrdersScreen } from "../features/orders/OrdersScreen";
 import { DispatchScreen } from "../features/orders/DispatchScreen";
 import { RenewalsScreen } from "../features/subscriptions/RenewalsScreen";
@@ -523,6 +524,14 @@ export function Workbench({
           currentUser={user}
           settings={settings}
           onChange={(next) => onChange("invoices", next)}
+        />
+      ) : view === "suppliers" ? (
+        <VendorsScreen
+          companyId={activeCompanyId}
+          currentUser={user}
+          /* The names already on file, so day one is not an empty list. */
+          products={catalog}
+          purchaseOrders={purchaseOrders}
         />
       ) : view === "purchase-bills" ? (
         /* Every vendor invoice, against the order it answers. The
