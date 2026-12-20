@@ -97,9 +97,10 @@ jobs:
           get() { az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='$1'].value | [0]" -o tsv; }
           CONTROL_DATABASE_URL="$(get CONTROL_DATABASE_URL)"; echo "::add-mask::$CONTROL_DATABASE_URL"
           SAAS_PG_URL="$(get SAAS_PG_URL)"; echo "::add-mask::$SAAS_PG_URL"
+          [ -n "$CONTROL_DATABASE_URL" ] || { echo "::error::database settings missing on the function app"; exit 1; }
           IP="$(curl -fsS https://api.ipify.org)"
-          az postgres flexible-server firewall-rule create -g "$RG" -n "$PG" -r gh-deploy --start-ip-address "$IP" --end-ip-address "$IP" -o none
-          trap 'az postgres flexible-server firewall-rule delete -g "$RG" -n "$PG" -r gh-deploy --yes -o none' EXIT
+          az postgres flexible-server firewall-rule create -g "$RG" -s "$PG" -n gh-deploy --start-ip-address "$IP" --end-ip-address "$IP" -o none
+          trap 'az postgres flexible-server firewall-rule delete -g "$RG" -s "$PG" -n gh-deploy --yes -o none' EXIT
           CONTROL_DATABASE_URL="$CONTROL_DATABASE_URL" SAAS_PG_URL="$SAAS_PG_URL" node saas/upgrade.mjs
 
       - name: check it answers

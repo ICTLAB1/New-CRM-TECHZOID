@@ -36,7 +36,23 @@ done_() { echo "::endgroup::"; }
 
 say "database server $PG"
 PG_PASS=""
-if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; then
+fa_setting() { az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='$1'].value | [0]" -o tsv 2>/dev/null || true; }
+STATE="$(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv 2>/dev/null || true)"
+HAVE_URL="$(fa_setting CONTROL_DATABASE_URL)"
+if [ -n "$STATE" ] && [ "$STATE" != "Ready" ] && [ -z "$HAVE_URL" ]; then
+  # A server left half-made by an earlier failed attempt: start it again.
+  echo "server is in state '$STATE' and was never used: removing it"
+  az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none
+  STATE=""
+fi
+if [ -n "$STATE" ] && [ -z "$HAVE_URL" ]; then
+  # Exists, but its password never reached the app: set a fresh one.
+  PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
+  az postgres flexible-server update -g "$RG" -n "$PG" --admin-password "$PG_PASS" -o none
+  az postgres flexible-server db show -g "$RG" -s "$PG" -d crm_control -o none 2>/dev/null || \
+    az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
+fi
+if [ -z "$STATE" ]; then
   PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
   # Azure sometimes has no capacity for the smallest size in a region for
   # a given subscription ("SkuNotAvailable"). Try the nearest regions, and
