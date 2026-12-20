@@ -39,6 +39,6 @@ describe("navigation", () => {
     // "Collect" is the Payment Tracker: a separate section for bills on
     // credit and their automatic reminders, right after getting paid.
     expect(NAV.map((s) => s.label))
-      .toEqual(["Sell", "Find", "Buy", "Deliver", "Get paid", "Collect", "Understand", "Administer"]);
+      .toEqual(["Sell", "Grow", "Buy", "Deliver", "Finance", "Collect", "Analytics", "Administration"]);
   });
 });

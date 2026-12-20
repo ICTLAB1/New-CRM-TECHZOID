@@ -1,5 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+/* Inter, bundled rather than fetched from a font CDN: this is a PWA used
+   on Indian mobile data, and a blocking third-party request before the
+   first paint is a worse trade than the bytes. */
+import "@fontsource-variable/inter";
 import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/shell.css";

@@ -46,7 +46,7 @@ export const NAV: NavSection[] = [
        salesperson opens the CRM to work the pipeline, not to import a list.
        Its own group because outreach is a different job from selling to
        somebody who has already replied. */
-    label: "Find",
+    label: "Grow",
     items: [
       { id: "prospects", label: "Prospects" },
       { id: "campaigns", label: "Campaigns" },
@@ -72,7 +72,7 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    label: "Get paid",
+    label: "Finance",
     items: [
       { id: "invoices", label: "Tax invoices" },
       { id: "receivables", label: "Receivables" },
@@ -88,7 +88,7 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    label: "Understand",
+    label: "Analytics",
     items: [
       { id: "reports", label: "Reports" },
       { id: "activity", label: "Activity" },
@@ -97,7 +97,7 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    label: "Administer",
+    label: "Administration",
     items: [
       { id: "catalog", label: "Product catalog" },
       /* Next to the catalog and not in "Sell", although a BDE reads it

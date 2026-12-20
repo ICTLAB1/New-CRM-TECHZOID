@@ -36,114 +36,162 @@
      · The shell moved from a top tab bar to a LEFT RAIL, and went nearly
        black rather than charcoal.
 
-   TWO ORANGES, AND THE REASON IS CONTRAST. The brand orange in the
-   reference is bright — lovely as a fill, and about 3.3:1 on white,
-   which fails AA for anything at body size. So --brand PAINTS things
-   (icon tiles, the active rail item, chart bars, the hero band, and big
-   display text, where AA Large applies at 3:1) while --accent, a deeper
-   burnt orange at 5.9:1, carries every piece of INTERACTIVE TEXT: links,
-   small buttons, the focus ring. They are the same family and never the
-   same job. Using --brand for a 13px link is the one mistake this pair
+   THE PALETTE IS TECHZOID'S OWN, given in December 2026: navy #101B2B
+   and #091321 on the rail, brand orange #F36B21 with #D95712 for hover,
+   electric blue #24A7E8 with #EAF5FC behind it, a #F4F6FA canvas, white
+   cards, #172033 and #697386 for text, #E3E8F0 rules, and #16A34A /
+   #E9A23B / #DC2626 for success, warning and danger.
+
+   EVERY ONE OF THOSE IS HERE. Several appear twice, under two names,
+   and the reason is contrast — measured, not guessed:
+
+       #F36B21 on white   3.03:1       #24A7E8 on white   2.70:1
+       #16A34A on white   3.30:1       #E9A23B on white   2.17:1
+
+   AA wants 4.5:1 for text at body size. So each of those paints —
+   fills, tiles, bars, indicators, the active rail item, large display
+   text where AA Large applies at 3:1 — and each has a deeper sibling
+   that carries TEXT at that same meaning. --brand fills and --accent
+   writes; --blue fills and --blue-ink writes; --good-fill fills and
+   --good writes. They are the same colour doing two jobs, and using the
+   bright one for a 13px link is the single mistake this arrangement
    exists to prevent.
+
+   THE SAME GOES FOR A BUTTON LABEL. White on #F36B21 is 3.03:1, so a
+   primary button painted in the bright orange would have an unreadable
+   label. The primary fill is --accent, which is the brand orange taken
+   down until white on it clears 5.5:1, and it is still unmistakably the
+   brand's orange. Say so to anyone who asks why the button is not the
+   exact hex on the brand sheet: it is, one shade down, because the
+   label has to be legible.
    ───────────────────────────────────────────────────────────────────── */
 
 :root {
   /* ── ink ─────────────────────────────────────────────────────────── */
-  --ink:          #15161A;  /* values, headings */
-  --ink-2:        #2B2D33;  /* body copy */
-  --ink-3:        #5A5D66;  /* labels */
-  --ink-4:        #80838C;  /* meta, placeholders */
+  --ink:          #172033;  /* values, headings — TechZoid primary text */
+  --ink-2:        #273349;  /* body copy */
+  --ink-3:        #4C5768;  /* labels — 6.8:1 on the canvas */
+  --ink-4:        #646F82;  /* meta, placeholders — 4.7:1 on the canvas.
+                               The brand's #697386 is 4.41:1 there, a
+                               shade under AA, so meta text sits one
+                               step deeper and the brand value is kept
+                               for ink on white. */
+  --ink-muted:    #697386;  /* TechZoid secondary text, on white only */
 
   /* ── surfaces ────────────────────────────────────────────────────── */
-  --bg:           #F5F5F7;  /* the canvas the cards sit on */
+  --bg:           #F4F6FA;  /* the canvas the cards sit on */
   --surface:      #FFFFFF;  /* cards, tables, sheets */
-  --surface-2:    #F7F7F9;  /* table headers, inset panels */
-  --surface-3:    #ECECEF;  /* hover, track */
+  --surface-2:    #F8FAFD;  /* table headers, inset panels */
+  --surface-3:    #E9EDF5;  /* hover, track */
 
   /* ── rules ───────────────────────────────────────────────────────── */
-  --rule:         #EBEBEF;  /* hairline between things */
-  --rule-strong:  #D8D9DF;  /* card and control borders */
+  --rule:         #E3E8F0;  /* hairline between things */
+  --rule-strong:  #CDD5E3;  /* card and control borders */
 
   /* ── the brand orange: FILLS and display text, never small text ───── */
-  --brand:        #EE6A24;
-  --brand-lift:   #F79455;  /* the lighter end of a bar's gradient */
-  --brand-deep:   #D2550F;
-  --brand-weak:   #FFF3EB;  /* tile wash */
-  --brand-rule:   #FAD9C2;
+  --brand:        #F36B21;  /* TechZoid orange. Fills and large text. */
+  --brand-lift:   #F58A4E;  /* the lighter end of a bar's gradient */
+  --brand-deep:   #D95712;  /* TechZoid orange hover */
+  --brand-weak:   #FEF1E9;  /* tile wash */
+  --brand-rule:   #F9D5BE;
 
   /* ── the accent: interactive TEXT and controls. 5.9:1 on white ────── */
-  --accent:       #C2410C;
-  --accent-hover: #9A3412;
-  --accent-weak:  #FFF3EB;  /* selected row, focus halo */
-  --accent-rule:  #FAD9C2;
+  --accent:       #B4440D;  /* the same orange, deep enough to write and
+                               to take a white label: 5.6:1 either way */
+  --accent-hover: #933509;
+  --accent-weak:  #FEF1E9;  /* selected row, focus halo */
+  --accent-rule:  #F9D5BE;
   --on-accent:    #FFFFFF;
+
+  /* ── electric blue ─────────────────────────────────────────────────
+     The brand's second accent. --blue PAINTS (indicators, info tiles,
+     chart series) and --blue-ink WRITES, for the same reason the two
+     oranges exist. */
+  --blue:         #24A7E8;
+  --blue-ink:     #0B6FA4;  /* 5.5:1 on white */
+  --blue-weak:    #EAF5FC;  /* TechZoid light blue */
+  --blue-rule:    #BFE2F6;
   /* Text and glyphs sitting ON a filled brand or semantic shape. Its own
      name rather than #fff inline, so the no-loose-hex rule holds and a
      later change of mind has one place to make it. */
   --on-fill:      #FFFFFF;
 
   /* ── semantic: each means exactly one thing ──────────────────────── */
-  --good:         #15803D;  /* won, paid, delivered */
-  --good-weak:    #EDF8F1;
-  --good-rule:    #C6E7D2;
-  --warn:         #A5620A;  /* needs attention, due soon */
-  --warn-weak:    #FEF6E7;
-  --warn-rule:    #F6DFAE;
-  --bad:          #B42318;  /* overdue, lost, failed */
-  --bad-weak:     #FEF0EF;
-  --bad-rule:     #F6CFCB;
-  --neutral:      #5A5D66;  /* draft, inactive */
-  --neutral-weak: #F2F2F5;
-  --neutral-rule: #E2E2E8;
+  --good:         #107A37;  /* won, paid, delivered — text, 5.4:1 */
+  --good-fill:    #16A34A;  /* TechZoid success — dots, bars, fills */
+  --good-weak:    #E8F7EE;
+  --good-rule:    #BFE7CD;
+  --warn:         #8A5A08;  /* needs attention, due soon — text, 5.9:1 */
+  --warn-fill:    #E9A23B;  /* TechZoid warning — dots, bars, fills */
+  --warn-weak:    #FDF4E6;
+  --warn-rule:    #F5DFB5;
+  --bad:          #DC2626;  /* TechZoid danger — 4.8:1, writes and fills */
+  --bad-fill:     #DC2626;
+  --bad-weak:     #FDEDED;
+  --bad-rule:     #F7CECE;
+  --neutral:      #4C5768;  /* draft, inactive */
+  --neutral-weak: #F1F4F9;
+  --neutral-rule: #DDE3ED;
 
   /* ── the shell: a dark left rail ─────────────────────────────────────
      Nearly black rather than charcoal, so one warm orange on it reads as
      deliberate. Everything painted on the rail uses --shell-ink /
      --shell-ink-2; --ink is for content on white and is invisible here. */
-  --shell:        #141417;
-  --shell-2:      #1F2024;
-  --shell-3:      #2A2B31;
-  --shell-ink:    #F6F6F7;  /* 15:1 on the rail */
-  --shell-ink-2:  #A9ABB4;  /* 7:1 — muted, still AA for small text */
-  --shell-ink-3:  #6E7079;  /* group headings only: 4.6:1, never body text */
-  --shell-rule:   #26272C;
+  --shell:        #101B2B;  /* TechZoid primary navy */
+  --shell-2:      #16243A;
+  --shell-3:      #1E3047;
+  --shell-deep:   #091321;  /* TechZoid deep navy — the foot of the rail */
+  --shell-ink:    #F4F7FB;  /* 16:1 on the rail */
+  --shell-ink-2:  #A8B4C6;  /* 8.3:1 — muted, still AA for small text */
+  --shell-ink-3:  #8292A8;  /* group headings only: 5.5:1, never body text */
+  --shell-rule:   #1C2A3D;
 
   /* The hero band's gradient, and the warm glow at the foot of the rail.
      Named here because a loose hex in a stylesheet is how a product grows
      a second orange nobody decided on. */
-  --hero-from:    #1A1B1F;
-  --hero-mid:     #27262A;
-  --hero-to:      #6B3418;
-  --hero-scrim:   rgba(16, 16, 19, .86);
-  --hero-scrim-2: rgba(16, 16, 19, .24);
-  --glow-1:       rgba(238, 106, 36, .55);
-  --glow-2:       rgba(210, 85, 15, .45);
-  --rail-wash-1:  rgba(238, 106, 36, .26);
-  --rail-wash-2:  rgba(238, 106, 36, .10);
+  --hero-from:    #091321;
+  --hero-mid:     #16243A;
+  --hero-to:      #7A3613;
+  --hero-scrim:   rgba(9, 19, 33, .86);
+  --hero-scrim-2: rgba(9, 19, 33, .24);
+  --glow-1:       rgba(243, 107, 33, .55);
+  --glow-2:       rgba(217, 87, 18, .45);
+  --rail-wash-1:  rgba(243, 107, 33, .26);
+  --rail-wash-2:  rgba(243, 107, 33, .10);
   --on-tint:      rgba(255, 255, 255, .72);  /* the trend chip on a tinted tile */
 
   /* ── object colours ────────────────────────────────────────────────
      The coloured tile beside each page title, one per kind of record, so
      "this is a quotation" is recognisable before it is read. Identity,
-     not state: they never appear inside a status chip. */
-  --obj-1: #6366F1;  /* customers, team */
-  --obj-2: #EE6A24;  /* pipeline, deals */
-  --obj-3: #15803D;  /* quotations, proformas */
-  --obj-4: #0284C7;  /* orders, dispatch, purchasing */
-  --obj-5: #DB2777;  /* invoices, receivables */
-  --obj-6: #7C3AED;  /* reports, dashboard */
-  --obj-7: #0D9488;  /* renewals, subscriptions */
-  --obj-8: #5A5D66;  /* settings and the rest */
+     not state: they never appear inside a status chip.
+
+     ANCHORED ON THE BRAND, December 2026. These were an indigo, a
+     magenta and a violet — picked only to be told apart, and the result
+     was a dashboard carrying three hues the company does not own. They
+     are now drawn from navy, the two oranges, the two blues and the
+     status greens, which are still eight visibly different tiles and
+     all of them TechZoid's. */
+  --obj-1: #0B6FA4;  /* customers, team */
+  --obj-2: #F36B21;  /* pipeline, deals */
+  --obj-3: #107A37;  /* quotations, proformas */
+  --obj-4: #24A7E8;  /* orders, dispatch, purchasing */
+  --obj-5: #B4440D;  /* invoices, receivables */
+  --obj-6: #101B2B;  /* reports, dashboard */
+  --obj-7: #0E7490;  /* renewals, subscriptions */
+  --obj-8: #4C5768;  /* settings and the rest */
 
   /* ── chart series: fixed order, never reassigned ─────────────────────
-     CHOSEN TO BE TOLD APART, not to match the brand. A second burnt
-     orange a few percent from the first is two lines nobody can
-     separate, which is worse than an ugly palette. */
-  --series-1: #EE6A24;
-  --series-2: #0E7490;
-  --series-3: #15803D;
-  --series-4: #7C3AED;
-  --series-5: #BE185D;
+     TOLD APART FIRST, ON BRAND SECOND — and both are possible. A second
+     burnt orange a few percent from the first is two lines nobody can
+     separate, which is worse than an ugly palette. These five are drawn
+     from the brand's own navy, orange, blue and green, spaced far enough
+     apart in lightness AND hue that they survive a projector and a
+     colour-blind reader. */
+  --series-1: #F36B21;
+  --series-2: #0B6FA4;
+  --series-3: #107A37;
+  --series-4: #101B2B;
+  --series-5: #8A5A08;
 
   /* THE PIPELINE RAMP: one step per stage, early to late.
      TEAL TO ORANGE RATHER THAN PALE TO DEEP. The sequential ramp below
@@ -152,22 +200,26 @@
      an invisible arc and a legend dot nobody could see. These five are
      ordered — they still read as a journey from left to right — but
      every one of them is visible on white, which is the job. */
-  --stage-1: #0E7490;
-  --stage-2: #3C9FAE;
-  --stage-3: #7FC9AE;
-  --stage-4: #F0A055;
-  --stage-5: #EE6A24;
+  --stage-1: #0B6FA4;
+  --stage-2: #24A7E8;
+  --stage-3: #86C9E8;
+  --stage-4: #F3A268;
+  --stage-5: #F36B21;
 
   /* A SEQUENTIAL ramp, pale to deep along one hue, for intensity rather
      than identity — so a heatmap reads as more-and-less at a glance. */
-  --ramp-1: #FFF3EB;
+  --ramp-1: #FEF1E9;
   --ramp-2: #FBD9C0;
-  --ramp-3: #F4A86F;
-  --ramp-4: #EE6A24;
-  --ramp-5: #A63C0B;
+  --ramp-3: #F7A972;
+  --ramp-4: #F36B21;
+  --ramp-5: #A83E0C;
 
   /* ── type ─────────────────────────────────────────────────────────── */
-  --sans: -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Inter, self-hosted. Not fetched from a font CDN: this is a PWA used
+     on Indian mobile data, and a blocking third-party request to render
+     the first screen is a worse trade than the bytes. The system stack
+     stays behind it for the moment before the face loads. */
+  --sans: "Inter Variable", "Inter", -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --t-micro:  11px;
