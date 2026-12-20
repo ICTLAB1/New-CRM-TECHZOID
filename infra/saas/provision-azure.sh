@@ -38,10 +38,25 @@ say "database server $PG"
 PG_PASS=""
 if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; then
   PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
-  az postgres flexible-server create -g "$RG" -n "$PG" -l "$LOCATION" \
-    --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 \
-    --admin-user crmadmin --admin-password "$PG_PASS" \
-    --public-access 0.0.0.0 --backup-retention 7 --yes -o none
+  # Azure sometimes has no capacity for the smallest size in a region for
+  # a given subscription ("SkuNotAvailable"). Try the nearest regions, and
+  # the next size up, rather than failing the deploy.
+  made=""
+  for loc in centralindia southindia westindia southeastasia; do
+    for sku in Standard_B1ms Standard_B2s; do
+      echo "trying $sku in $loc"
+      if az postgres flexible-server create -g "$RG" -n "$PG" -l "$loc" \
+           --tier Burstable --sku-name "$sku" --storage-size 32 --version 16 \
+           --admin-user crmadmin --admin-password "$PG_PASS" \
+           --public-access 0.0.0.0 --backup-retention 7 --yes -o none 2>/tmp/pgerr; then
+        made="$sku in $loc"; break 2
+      fi
+      grep -q "SkuNotAvailable\|not available\|NoRegisteredProviderFound\|LocationIsOfferRestricted" /tmp/pgerr || { cat /tmp/pgerr; exit 1; }
+      echo "  not available: $(head -c 200 /tmp/pgerr)"
+    done
+  done
+  [ -n "$made" ] || { echo "::error::no PostgreSQL size was available in any nearby region"; exit 1; }
+  echo "database server created: $made"
   az postgres flexible-server db create -g "$RG" -s "$PG" -d crm_control -o none
 else
   echo "exists"
