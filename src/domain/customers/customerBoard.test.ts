@@ -8,6 +8,7 @@ import {
   trendOf,
   type BoardCustomer,
 } from "./customerBoard";
+import { countsAsWon, wonAmount } from "../pipeline/stages";
 
 /** A fixed "now", so none of these figures depend on the day they run. */
 const NOW = Date.parse("2026-12-20T10:00:00Z");
@@ -65,8 +66,25 @@ describe("the deal value behind the pipeline figure", () => {
 
   it("prefers what a won deal was actually worth over what it was requoted at", () => {
     expect(dealValue({ stage: "won", value: 90000, wonValue: 250000 })).toBe(250000);
-    // …but an open deal has no snapshot to prefer.
-    expect(dealValue({ stage: "quoted", value: 90000, wonValue: 250000 })).toBe(90000);
+  });
+
+  it("ANSWERS THE SAME AS THE PIPELINE BOARD, because it asks the same rule", () => {
+    /* The Pipeline board's amount column is
+         countsAsWon(c) ? wonAmount(c) : Number(c.value) || 0
+       and this file used to write that preference out again, keyed on
+       `stage === "won"` alone. An account won in March and re-quoted in
+       August keeps its wonAt, so the two disagreed on exactly the record
+       where it is most expensive: one deal shown at two sizes on two
+       screens. dealValue defers to countsAsWon/wonAmount now. */
+    const requoted = { stage: "quoted" as const, wonAt: 1, value: 90000, wonValue: 250000 };
+    expect(dealValue(requoted)).toBe(wonAmount(requoted));
+    expect(dealValue(requoted)).toBe(250000);
+
+    // A record that was never won still reads its own figure.
+    expect(dealValue({ stage: "quoted", value: 90000 })).toBe(90000);
+    // Lost is lost, whatever stamps it carries.
+    expect(countsAsWon({ stage: "lost", wonAt: 1 })).toBe(false);
+    expect(dealValue({ stage: "lost", wonAt: 1, value: 90000, wonValue: 250000 })).toBe(90000);
   });
 });
 
@@ -89,6 +107,20 @@ describe("the pipeline figure", () => {
     expect(totals).toHaveLength(2);
     expect(totals.find((t) => t.code === "INR")?.total).toBe(100000);
     expect(totals.find((t) => t.code === "USD")?.total).toBe(2000);
+  });
+
+  it("COUNTS A RE-QUOTED ACCOUNT AS PIPELINE, which countsAsWon does not", () => {
+    /* DELIBERATE, AND NOT A BUG TO RECONCILE. An account won in March and
+       quoted again in August carries wonAt for ever, so countsAsWon calls
+       it won — rightly, for "did this account ever convert", which is what
+       the incentive and revenue figures ask. This figure asks "what might
+       still close", and the August quotation is exactly that. Pinned so
+       the next person to notice the difference reads this instead of
+       "fixing" it. */
+    const requoted = { stage: "quoted" as const, wonAt: 1, value: 90000, wonValue: 250000 };
+    expect(countsAsWon(requoted)).toBe(true);
+    // The open figure is the NEW quotation, not the old win's snapshot.
+    expect(pipelineValue([requoted])).toEqual([{ code: "INR", total: 90000, count: 1 }]);
   });
 
   it("is empty when nobody has put a figure on anything", () => {

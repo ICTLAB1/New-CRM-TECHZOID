@@ -1,5 +1,5 @@
 import type { StageId } from "../pipeline/stages";
-import { STAGES, isOpenStage, stageOf } from "../pipeline/stages";
+import { STAGES, countsAsWon, isOpenStage, stageOf, wonAmount } from "../pipeline/stages";
 import { totalsByCurrency, type CurrencyTotal } from "../currency/format";
 
 /**
@@ -76,9 +76,20 @@ export function stageCounts(customers: readonly BoardCustomer[]): Record<StageId
   return counts;
 }
 
-/** What a deal is worth, from a field people type into by hand. */
+/**
+ * What a deal is worth, from a field people type into by hand.
+ *
+ * THE WON BRANCH IS NOT THIS FILE'S OWN RULE. countsAsWon and wonAmount in
+ * pipeline/stages already decide what a win is worth, and the Pipeline
+ * board's amount column, the incentive figures and the revenue report all
+ * read them. Writing the same preference out again here is how the
+ * Customers screen and the Pipeline board end up showing one deal at two
+ * sizes — so this defers, and only adds what the pipeline rule does not
+ * do: refusing text somebody typed into a number box.
+ */
 export function dealValue(c: BoardCustomer): number {
-  const raw = c.stage === "won" && typeof c.wonValue === "number" ? c.wonValue : c.value;
+  if (countsAsWon(c)) return wonAmount(c) > 0 ? wonAmount(c) : 0;
+  const raw = c.value;
   if (raw === null || raw === undefined || raw === "") return 0;
   const n = typeof raw === "number" ? raw : Number(String(raw).replace(/[,\s₹]/g, ""));
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -90,10 +101,27 @@ export function dealValue(c: BoardCustomer): number {
  * Open stages only: a won deal is revenue and a lost one is nothing, and
  * counting either as pipeline is how a forecast ends up double the truth.
  * Currencies are never added together — see totalsByCurrency.
+ *
+ * BY CURRENT STAGE, deliberately, which is NOT countsAsWon. An account
+ * won in March and quoted again in August carries `wonAt` for ever, so
+ * countsAsWon calls it won — rightly, for "did this account ever
+ * convert", which is the question incentives and the revenue report ask.
+ * The question here is "what might still close", and the August quotation
+ * is exactly that. The two figures differ on such a record on purpose;
+ * pipelineOf.test pins it so nobody reconciles them by accident.
  */
 export function pipelineValue(customers: readonly BoardCustomer[]): readonly CurrencyTotal[] {
-  const open = customers.filter((c) => isOpenStage(c.stage) && dealValue(c) > 0);
-  return totalsByCurrency(open, dealValue, (c) => c.currency);
+  const open = customers.filter((c) => isOpenStage(c.stage) && openValue(c) > 0);
+  return totalsByCurrency(open, openValue, (c) => c.currency);
+}
+
+/** What an OPEN deal is worth: the figure on it now, never a past win's
+ *  snapshot — a re-quoted account's pipeline is the new quotation. */
+function openValue(c: BoardCustomer): number {
+  const raw = c.value;
+  if (raw === null || raw === undefined || raw === "") return 0;
+  const n = typeof raw === "number" ? raw : Number(String(raw).replace(/[,\s₹]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 export interface BoardFigure {

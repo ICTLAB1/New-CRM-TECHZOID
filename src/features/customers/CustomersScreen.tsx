@@ -30,7 +30,7 @@ import { DEFAULT_TEMPLATE, type FeedbackTemplate } from "../../domain/feedback/t
 import { STAGES, stageOf } from "../../domain/pipeline/stages";
 import { moneyList, moneyShort, formatTotals } from "../../domain/currency/format";
 import { fmtDate, isOverdue } from "../../domain/dates";
-import { customerBoard } from "../../domain/customers/customerBoard";
+import { customerBoard, dealValue } from "../../domain/customers/customerBoard";
 import { initialsOf, toneOf } from "../../domain/customers/avatar";
 import { PAGE_SIZES, pageNumbers, pageOf } from "../../domain/pagination";
 import { csvFilename, downloadCsv, toCsv } from "../../domain/reports/csv";
@@ -446,7 +446,7 @@ export function CustomersScreen({
         c.code ?? "", customerLabel(c), c.contact ?? "", c.designation ?? "", c.email ?? "", c.phone ?? "",
         c.city ?? "", c.state ?? "", c.gstin ?? "", c.segment ?? "", stageOf(c.stage).label,
         ownerName(c.ownerId), c.nextFollowUp ?? "",
-        Number(c.value) > 0 ? Number(c.value) : "", c.currency ?? "INR",
+        dealValue(c) > 0 ? dealValue(c) : "", c.currency ?? "INR",
       ]),
     );
     downloadCsv(csvFilename("customers", new Date().toISOString().slice(0, 10)), csv);
@@ -741,7 +741,7 @@ export function CustomersScreen({
                   </span>
                   <span className="mini-card-foot">
                     <Chip tone={stage.tone} solid>{stage.label}</Chip>
-                    <span className="strong">{Number(c.value) > 0 ? moneyList(c.value, c.currency) : ""}</span>
+                    <span className="strong">{dealValue(c) > 0 ? moneyList(dealValue(c), c.currency) : ""}</span>
                   </span>
                 </button>
               );
@@ -868,7 +868,12 @@ export function CustomersScreen({
                           ? <span className="cell-line"><IconCalendar />{fmtDate(c.nextFollowUp)}</span>
                           : "—"}
                       </td>
-                      <td data-label="Value" className="num strong">{Number(c.value) > 0 ? moneyList(c.value, c.currency) : "—"}</td>
+                      {/* THE SAME FIGURE THE PIPELINE BOARD SHOWS. Read straight off
+                          `value`, a won deal printed whatever it was last
+                          re-quoted at while the Pipeline board printed the
+                          snapshot it was won for — one deal, two sizes,
+                          two screens. dealValue defers to wonAmount. */}
+                      <td data-label="Deal value" className="num strong">{dealValue(c) > 0 ? moneyList(dealValue(c), c.currency) : "—"}</td>
                       {/* WHETHER ANYBODY HAS ASKED THEM, visible without
                           opening the record — which is the only way the
                           second salesperson finds out before asking too. */}
