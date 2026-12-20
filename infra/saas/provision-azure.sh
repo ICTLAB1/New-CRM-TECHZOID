@@ -54,21 +54,34 @@ if [ -n "$STATE" ] && [ -z "$HAVE_URL" ]; then
 fi
 if [ -z "$STATE" ]; then
   PG_PASS="$(rand 32)"; echo "::add-mask::$PG_PASS"
-  # Azure sometimes has no capacity for the smallest size in a region for
-  # a given subscription ("SkuNotAvailable"). Try the nearest regions, and
-  # the next size up, rather than failing the deploy.
+  # Azure sometimes has no capacity for a size in a region for a given
+  # subscription ("SkuNotAvailable"). Ask Azure which sizes each nearby
+  # region offers this subscription, and use the first that fits.
   made=""
-  for loc in centralindia southindia westindia southeastasia; do
+  for loc in centralindia southindia westindia southeastasia eastasia uaenorth; do
+    offered="$(az postgres flexible-server list-skus -l "$loc" -o json 2>/dev/null | \
+      python3 -c 'import json,sys
+d=json.load(sys.stdin)
+out=set()
+for cap in d:
+  for e in cap.get("supportedFlexibleServerEditions",[]) or []:
+    if e.get("name")=="Burstable":
+      for sku in e.get("supportedServerSkus",[]) or []:
+        out.add(sku.get("name"))
+print(" ".join(sorted(out)))' 2>/dev/null || true)"
+    echo "$loc offers Burstable: ${offered:-none}"
     for sku in Standard_B1ms Standard_B2s; do
-      echo "trying $sku in $loc"
+      case " $offered " in *" $sku "*) ;; *) continue ;; esac
+      echo "creating $sku in $loc"
       if az postgres flexible-server create -g "$RG" -n "$PG" -l "$loc" \
            --tier Burstable --sku-name "$sku" --storage-size 32 --version 16 \
            --admin-user crmadmin --admin-password "$PG_PASS" \
            --public-access 0.0.0.0 --backup-retention 7 --yes -o none 2>/tmp/pgerr; then
         made="$sku in $loc"; break 2
       fi
-      grep -q "SkuNotAvailable\|not available\|NoRegisteredProviderFound\|LocationIsOfferRestricted" /tmp/pgerr || { cat /tmp/pgerr; exit 1; }
-      echo "  not available: $(head -c 200 /tmp/pgerr)"
+      grep -v "^WARNING" /tmp/pgerr | head -5
+      # Clear any half-made server before trying elsewhere.
+      az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none 2>/dev/null || true
     done
   done
   [ -n "$made" ] || { echo "::error::no PostgreSQL size was available in any nearby region"; exit 1; }
