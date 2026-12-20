@@ -59,8 +59,10 @@ jobs:
             echo "ready=no" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "ready=yes" >> "$GITHUB_OUTPUT"
-          echo "FA=$(az functionapp list -g "$RG" --query '[0].name' -o tsv)" >> "$GITHUB_ENV"
-          echo "WEB=$(az staticwebapp list -g "$RG" --query '[0].name' -o tsv)" >> "$GITHUB_ENV"
+
+      - name: build or check the Azure resources
+        if: steps.infra.outputs.ready == 'yes'
+        run: bash infra/saas/provision-azure.sh
 
       - name: build the app
         if: steps.infra.outputs.ready == 'yes'
@@ -95,8 +97,18 @@ jobs:
           get() { az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='$1'].value | [0]" -o tsv; }
           CONTROL_DATABASE_URL="$(get CONTROL_DATABASE_URL)"; echo "::add-mask::$CONTROL_DATABASE_URL"
           SAAS_PG_URL="$(get SAAS_PG_URL)"; echo "::add-mask::$SAAS_PG_URL"
-          PG="$(az postgres flexible-server list -g "$RG" --query '[0].name' -o tsv)"
           IP="$(curl -fsS https://api.ipify.org)"
           az postgres flexible-server firewall-rule create -g "$RG" -n "$PG" -r gh-deploy --start-ip-address "$IP" --end-ip-address "$IP" -o none
           trap 'az postgres flexible-server firewall-rule delete -g "$RG" -n "$PG" -r gh-deploy --yes -o none' EXIT
           CONTROL_DATABASE_URL="$CONTROL_DATABASE_URL" SAAS_PG_URL="$SAAS_PG_URL" node saas/upgrade.mjs
+
+      - name: check it answers
+        if: steps.infra.outputs.ready == 'yes'
+        run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            sleep 20
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://${WEB_HOST}/api/platform/me" -H 'content-type: application/json' -d '{}')
+            echo "platform/me answered $code"
+            [ "$code" = "401" ] && { echo "API is up: https://${WEB_HOST}/console/"; exit 0; }
+          done
+          echo "::error::the API did not come up"; exit 1
