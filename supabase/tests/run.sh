@@ -55,3 +55,8 @@ psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/receipt_voucher
 # The refund voucher shares the table and keeps its own series.
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../082_refund_vouchers.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/refund_vouchers.sql"
+
+# The vendor's invoice against a purchase order: one invoice per vendor
+# once, and a bill that outlives the order it answered.
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../083_purchase_bills.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/purchase_bills.sql"

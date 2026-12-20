@@ -52,7 +52,10 @@ export const ALLOWED_TYPES: Readonly<Record<string, string>> = {
 export type AttachableType =
   | "customer" | "order"
   | "quotation" | "proforma" | "purchase_order" | "invoice"
-  | "payment_bill";
+  /* The customer's invoice we raised, and the vendor's invoice we
+     received. Two different directions of the same kind of document, so
+     two record types rather than one with a flag. */
+  | "payment_bill" | "purchase_bill";
 
 export interface Attachment {
   id: string;

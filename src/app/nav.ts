@@ -56,6 +56,10 @@ export const NAV: NavSection[] = [
     label: "Buy",
     items: [
       { id: "purchase-orders", label: "Purchase orders" },
+      /* The accountant's screen: every bill received, against the order
+         it answers. Beside the orders because that is the only place a
+         bill can be filed from. */
+      { id: "purchase-bills", label: "Vendor invoices" },
     ],
   },
   {

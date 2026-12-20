@@ -28,6 +28,7 @@ import { NotificationBell } from "../components/NotificationBell";
 import type { CrmEvent } from "../domain/notifications/events";
 import { Showcase } from "./Showcase";
 import { QuotationsScreen } from "../features/quotations/QuotationsScreen";
+import { PurchaseInvoicesScreen } from "../features/purchasing/PurchaseInvoicesScreen";
 import { OrdersScreen } from "../features/orders/OrdersScreen";
 import { DispatchScreen } from "../features/orders/DispatchScreen";
 import { RenewalsScreen } from "../features/subscriptions/RenewalsScreen";
@@ -523,6 +524,11 @@ export function Workbench({
           settings={settings}
           onChange={(next) => onChange("invoices", next)}
         />
+      ) : view === "purchase-bills" ? (
+        /* Every vendor invoice, against the order it answers. The
+           accountant's screen: it is where the PDFs are downloaded
+           from and where what is owed to each vendor is read. */
+        <PurchaseInvoicesScreen companyId={activeCompanyId} currentUser={user} />
       ) : view === "purchase-orders" ? (
         <QuotationsScreen
           companyId={activeCompanyId}

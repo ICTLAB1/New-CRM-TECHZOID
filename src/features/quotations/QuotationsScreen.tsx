@@ -8,6 +8,7 @@ import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Input, Select, Tabs } from "../../components/primitives";
 import { Confirm, Modal } from "../../components/Modal";
 import { GoodsReceiptDialog } from "../purchasing/GoodsReceiptDialog";
+import { PurchaseBillDialog } from "../purchasing/PurchaseBillDialog";
 import { removeAttachmentsFor } from "../../data/attachments";
 import { useToast } from "../../components/Toast";
 import { DocumentEditor } from "./DocumentEditor";
@@ -125,6 +126,8 @@ export function QuotationsScreen({
   const [customer, setCustomer] = useState("all");
   const [confirmDelete, setConfirmDelete] = useState<SalesDocument | null>(null);
   const [receiving, setReceiving] = useState<SalesDocument | null>(null);
+  /* The purchase order whose vendor invoice is being filed. */
+  const [billing, setBilling] = useState<SalesDocument | null>(null);
   /* A loss asks for a reason AFTER it has been recorded, never before —
      holding the move hostage to the reason is what leaves dead deals
      sitting in the pipeline. Same rule as the board. */
@@ -871,6 +874,16 @@ export function QuotationsScreen({
                           {isPo && d.status !== "Cancelled" && d.status !== "Draft" ? (
                             <Button size="sm" tone="default" onClick={() => setReceiving(d)}>Receive</Button>
                           ) : null}
+                          {/* THE VENDOR'S INVOICE, filed from the order it
+                              answers — the only way in, which is what makes
+                              "nothing is bought without a purchase order"
+                              true rather than merely stated. Not on a draft
+                              or a cancelled order: neither was placed. */}
+                          {isPo && d.status !== "Cancelled" && d.status !== "Draft" ? (
+                            <Button size="sm" tone="quiet" onClick={() => setBilling(d)}>
+                              Vendor invoice
+                            </Button>
+                          ) : null}
                           {/* ON EVERY KIND, not just quotations and purchase
                               orders. Billing the same customer the same thing
                               next month is the commonest thing anybody does
@@ -1014,6 +1027,22 @@ export function QuotationsScreen({
             "TechZoid Technologies",
           ].filter(Boolean)}
           onClose={() => setUploadingFor(null)}
+        />
+      ) : null}
+
+      {billing && currentUser ? (
+        <PurchaseBillDialog
+          open
+          order={{
+            id: billing.id,
+            number: billing.number,
+            vendorName: String(billing.vendorName ?? ""),
+            vendorGstin: String(billing.vendorGstin ?? ""),
+            currency: billing.currency,
+          }}
+          currentUser={{ id: currentUser.id, name: currentUser.name }}
+          companyId={companyId ?? null}
+          onClose={() => setBilling(null)}
         />
       ) : null}
 
