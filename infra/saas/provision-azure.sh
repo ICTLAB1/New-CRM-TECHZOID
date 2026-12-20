@@ -63,16 +63,26 @@ if [ -z "$STATE" ]; then
   # region offers this subscription, and use the first that fits.
   made=""
   for loc in centralindia southindia westindia southeastasia eastasia uaenorth; do
-    offered="$(az postgres flexible-server list-skus -l "$loc" -o json 2>/dev/null | \
-      python3 -c 'import json,sys
-d=json.load(sys.stdin)
-out=set()
-for cap in d:
-  for e in cap.get("supportedFlexibleServerEditions",[]) or []:
-    if e.get("name")=="Burstable":
-      for sku in e.get("supportedServerSkus",[]) or []:
-        out.add(sku.get("name"))
-print(" ".join(sorted(out)))' 2>/dev/null || true)"
+    az postgres flexible-server list-skus -l "$loc" -o json > /tmp/skus.json 2>/dev/null || echo '[]' > /tmp/skus.json
+    offered="$(python3 - <<'PY'
+import json
+d = json.load(open("/tmp/skus.json"))
+out = set()
+def walk(x, inside=False):
+    if isinstance(x, dict):
+        name = x.get("name")
+        here = inside or name == "Burstable"
+        if inside and isinstance(name, str) and name.startswith("Standard_B"):
+            if str(x.get("status", "Available")).lower() in ("available", "default", "visible", ""):
+                out.add(name)
+        for v in x.values(): walk(v, here)
+    elif isinstance(x, list):
+        for v in x: walk(v, inside)
+walk(d)
+print(" ".join(sorted(out)))
+PY
+)"
+    [ -n "$offered" ] || head -c 400 /tmp/skus.json; echo
     echo "$loc offers Burstable: ${offered:-none}"
     for sku in Standard_B1ms Standard_B2s; do
       case " $offered " in *" $sku "*) ;; *) continue ;; esac
