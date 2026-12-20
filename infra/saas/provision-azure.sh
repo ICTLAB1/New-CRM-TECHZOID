@@ -71,6 +71,11 @@ else
   [ -n "$made" ] || { echo "::error::no PostgreSQL server could be created in any nearby region"; exit 1; }
   echo "database server created: $PG ($made)"
 fi
+# The CRM's schema uses pgcrypto (password hashing, random ids); Azure
+# only lets databases load extensions listed here.
+if [ "$(az postgres flexible-server parameter show -g "$RG" -s "$PG" -n azure.extensions --query value -o tsv)" != "PGCRYPTO" ]; then
+  az postgres flexible-server parameter set -g "$RG" -s "$PG" -n azure.extensions --value PGCRYPTO -o none
+fi
 az postgres flexible-server db show -g "$RG" -s "$PG" -n crm_control -o none 2>/dev/null || \
   az postgres flexible-server db create -g "$RG" -s "$PG" -n crm_control -o none
 PG_HOST="$(az postgres flexible-server show -g "$RG" -n "$PG" --query fullyQualifiedDomainName -o tsv)"
