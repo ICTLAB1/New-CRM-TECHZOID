@@ -6,6 +6,7 @@ import {
   runMorningNow, saveSettings, sendTest, serverStatus, trackerLive, type TrackerSettings,
 } from "../../data/paymentTracker";
 import { mySendingAccounts } from "../../data/outreach";
+import { sampleEmail } from "../../domain/edition";
 
 const describeOffset = (o: number) => (o < 0 ? `${-o} before` : o === 0 ? "on the day" : `${o} after`);
 
@@ -177,10 +178,10 @@ export function TrackerSettingsPanel({
         </Field>
         <div className="grid grid-2">
           <Field label="Always CC" hint="Comma-separated.">
-            <Input value={s.ccEmails} onChange={(e) => set({ ccEmails: e.target.value })} placeholder="accounts@techzoidtechnologies.com" />
+            <Input value={s.ccEmails} onChange={(e) => set({ ccEmails: e.target.value })} placeholder={sampleEmail("accounts", "accounts@techzoidtechnologies.com")} />
           </Field>
           <Field label="Reply-to">
-            <Input value={s.replyTo} onChange={(e) => set({ replyTo: e.target.value })} placeholder="accounts@techzoidtechnologies.com" />
+            <Input value={s.replyTo} onChange={(e) => set({ replyTo: e.target.value })} placeholder={sampleEmail("accounts", "accounts@techzoidtechnologies.com")} />
           </Field>
         </div>
         <Field label="Contact line in the email">

@@ -9,6 +9,7 @@ import { integrationStatus, testVerificationConnection, type IntegrationStatus }
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
 import { defaultAccountsMailbox, readInvoiceFrom } from "../../domain/customers/invoiceSender";
+import { IS_SAAS } from "../../domain/edition";
 
 /**
  * Settings → Integrations.
@@ -710,7 +711,7 @@ function InvoicingPanel({
   const [to, setTo] = useState(String(settings["invoicingEmail"] ?? ""));
   const [cc, setCc] = useState(String(settings["invoicingCc"] ?? ""));
   const [quoteCc, setQuoteCc] = useState(
-    String(settings["quoteCcEmail"] ?? "abhinav.jain@techzoidtechnologies.com"),
+    String(settings["quoteCcEmail"] ?? (IS_SAAS ? "" : "abhinav.jain@techzoidtechnologies.com")),
   );
   /* WHICH MAILBOX AN INVOICE LEAVES FROM. Reported: "why invoice is
      getting send from my email.. it must go through accounts email". An
@@ -752,7 +753,7 @@ function InvoicingPanel({
     fromAccountId !== readInvoiceFrom(settings) ||
     to.trim() !== String(settings["invoicingEmail"] ?? "") ||
     cc.trim() !== String(settings["invoicingCc"] ?? "") ||
-    quoteCc.trim() !== String(settings["quoteCcEmail"] ?? "abhinav.jain@techzoidtechnologies.com");
+    quoteCc.trim() !== String(settings["quoteCcEmail"] ?? (IS_SAAS ? "" : "abhinav.jain@techzoidtechnologies.com"));
 
   return (
     <Card

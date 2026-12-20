@@ -1,3 +1,4 @@
+import { IS_SAAS, neutralTerms } from "../edition";
 /* eslint-disable max-len */
 /**
  * TERMS & CONDITIONS - QUOTATION, as supplied by the company.
@@ -41,7 +42,7 @@
  * legal advice from this CRM. Sections 2, 5, 8, 12 and 15 are the ones
  * tested when something goes wrong.
  */
-export const QUOTATION_TERMS: readonly string[] = [
+const QUOTATION_TERMS_TECHZOID: readonly string[] = [
   "QUOTATION VALIDITY: 1.1 This quotation shall remain valid for the period specifically mentioned in the quotation.\n1.2 Prices, product availability, licensing terms and commercial conditions are subject to change after the validity period.\n1.3 Any extension of quotation validity shall require written confirmation from {{company}} (\"TechZoid\" or \"Company\").",
   "PRICE AND FOREIGN EXCHANGE VARIATION: 2.1 All quoted prices are indicative and subject to revision due to fluctuations in the USD/INR exchange rate and other applicable foreign currency movements at the time of actual order loading or procurement.\n2.2 In the event of any exchange rate fluctuation, OEM price revision, distributor price change or other applicable commercial revision between quotation issuance and order processing, TechZoid reserves the right to revise the quoted price accordingly.\n2.3 The final applicable price shall be confirmed at the time of order loading, procurement or invoicing, as applicable.\n2.4 Any increase or decrease in the underlying OEM or distributor pricing may be reflected in the final billing amount.",
   "TAXES AND GST: 3.1 All quoted prices are exclusive of applicable taxes unless expressly stated otherwise.\n3.2 GST at the prevailing applicable rate, currently 18% where applicable, shall be charged additionally at the time of invoicing.\n3.3 Any change in applicable GST rates, statutory levies or government taxes shall be reflected in the final invoice in accordance with applicable law.\n3.4 The Customer shall provide valid GSTIN and billing details before invoice generation.\n3.5 No TDS shall be deducted on the purchase of software licenses wherever the transaction qualifies for exemption under applicable provisions of the Income-tax Act, 1961, read with CBDT Notification No. 21/2012 [F. No. 142/10/2012-SO (TPL)], S.O. 1323(E), dated 13 June 2012, effective from 1 July 2012. The exemption shall be subject to fulfilment of the prescribed conditions under the applicable law.",
@@ -61,3 +62,8 @@ export const QUOTATION_TERMS: readonly string[] = [
   "Important Note: For Government and GeM transactions, the applicable GeM bid conditions, contract terms, SLA and statutory requirements shall prevail over these standard quotation terms wherever there is any inconsistency.",
   "IMPORTANT COMMERCIAL NOTE: TechZoid's scope is strictly limited to license supply and provisioning. Implementation, deployment, training and technical support are excluded unless expressly agreed in writing. Payment obligations are independent of such excluded services. Prices are subject to USD/INR exchange-rate movements and OEM/distributor revisions at order loading. Applicable GST shall be charged additionally.",
 ];
+
+/* The subscription edition: the same clauses with TechZoid's short name
+   replaced by "the Company", so a customer's documents never name another
+   business. Their admin edits the wording under Settings → Terms. */
+export const QUOTATION_TERMS: readonly string[] = IS_SAAS ? QUOTATION_TERMS_TECHZOID.map(neutralTerms) : QUOTATION_TERMS_TECHZOID;

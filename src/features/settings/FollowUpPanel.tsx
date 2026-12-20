@@ -10,6 +10,7 @@ import {
 import { DEFAULT_TEMPLATE_NAMES, TEMPLATE_SETTING } from "../../domain/integrations/interakt";
 import { fnUrl } from "../../data/functions";
 import { mySendingAccounts } from "../../data/outreach";
+import { IS_SAAS } from "../../domain/edition";
 
 /** Where the From and Cc choices live. Must match KEY in
  *  netlify/lib/followupSender.mjs, which is what reads them. */
@@ -18,7 +19,7 @@ const SENDER_KEY = "followups";
 /** The address follow-ups leave from unless this company changes it.
  *  Must match DEFAULT_FROM in netlify/lib/followupSender.mjs, which is what
  *  actually decides — this copy only fills the box on screen. */
-const DEFAULT_FROM = "sales@techzoidtechnologies.com";
+const DEFAULT_FROM = IS_SAAS ? "" : "sales@techzoidtechnologies.com";
 
 interface FollowUpSender {
   /** Absent means DEFAULT_FROM; "" means each agent's own mailbox. */

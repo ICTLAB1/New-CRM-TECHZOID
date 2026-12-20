@@ -9,6 +9,7 @@ import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { NAV } from "./nav";
 import { NavIcon } from "./NavIcon";
 import { COMPANY_LOCKUP_PATH } from "./brand";
+import { PRODUCT_NAME } from "../domain/edition";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { Button } from "../components/primitives";
 import { fyLabel } from "../domain/numbering/docNumber";
@@ -127,7 +128,7 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
           <img
             className="rail-logo"
             src={brand?.logo || COMPANY_LOCKUP_PATH}
-            alt={brand?.name || "TechZoid Technologies"}
+            alt={brand?.name || PRODUCT_NAME}
           />
         </div>
 
@@ -181,7 +182,7 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
           <img
             className="brand-logo"
             src={brand?.logo || COMPANY_LOCKUP_PATH}
-            alt={brand?.name || "TechZoid Technologies"}
+            alt={brand?.name || PRODUCT_NAME}
           />
         </span>
         <span className="grow gh-search-wrap">
@@ -395,7 +396,7 @@ function Launcher({ view, badges, onGo, onClose }: {
           {/* Black artwork on a near-black panel gets the white ground it
               was drawn for, exactly as the rail and the sign-in do. */}
           <div className="launcher-logo">
-            <img src={COMPANY_LOCKUP_PATH} alt="TechZoid Technologies" />
+            <img src={COMPANY_LOCKUP_PATH} alt={PRODUCT_NAME} />
           </div>
           <button type="button" className="launcher-close" onClick={onClose} aria-label="Close the launcher">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -498,7 +499,7 @@ export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNo
       <div className="page-head-id">
         <span className="obj-tile obj-tile-lg" aria-hidden>{(screen || title).slice(0, 1)}</span>
         <span className="page-head-text">
-        <span className="page-eyebrow">{screen && screen !== title ? screen : "TechZoid CRM"}</span>
+        <span className="page-eyebrow">{screen && screen !== title ? screen : PRODUCT_NAME}</span>
         <h1 className="page-title">{title}</h1>
         {sub ? <div className="page-sub">{sub}</div> : null}
         </span>

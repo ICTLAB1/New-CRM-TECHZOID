@@ -21,6 +21,7 @@ import { DOMESTIC_TERMS, SELLER_TOKEN } from "../../domain/documents/terms";
 import { DEFAULT_REVENUE_BASIS, REVENUE_BASES, type IncentiveScheme, type IncentiveSlab } from "../../domain/incentives/incentives";
 import { DEFAULT_PREFIX, buildDocNumber } from "../../domain/numbering/docNumber";
 import { localISO } from "../../domain/dates";
+import { IS_SAAS } from "../../domain/edition";
 
 /**
  * Settings.
@@ -351,7 +352,7 @@ function CompanyPanel({ settings, canEdit, onChange }: { settings: Record<string
               <Input
                 value={draft.portalHost}
                 disabled={!canEdit}
-                placeholder="quote.techzoidtechnologies.com"
+                placeholder={IS_SAAS ? "quote.yourcompany.com" : "quote.techzoidtechnologies.com"}
                 onChange={(e) => setDraft((d) => ({ ...d, portalHost: e.target.value }))}
               />
             </Field>
@@ -1113,7 +1114,7 @@ function BackupPanel({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `techzoid-crm-backup-${localISO(new Date())}.json`;
+    link.download = `${IS_SAAS ? "crm" : "techzoid-crm"}-backup-${localISO(new Date())}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     toast("Backup downloaded", "good");

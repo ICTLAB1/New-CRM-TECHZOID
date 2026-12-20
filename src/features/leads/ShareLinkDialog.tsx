@@ -12,6 +12,7 @@ import {
   buildEmailHtml, buildEmailText,
   type EmailCompany, type EmailSender,
 } from "../../domain/integrations/emailTemplate";
+import { withWorkspace } from "../../saas/workspace";
 
 /**
  * A salesperson's own registration link.
@@ -54,7 +55,7 @@ export function ShareLinkDialog({
   }, [open]);
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const link = leadLink(origin, code, user.id);
+  const link = withWorkspace(leadLink(origin, code, user.id));
   const message = PITCH + link;
 
   const copy = async () => {

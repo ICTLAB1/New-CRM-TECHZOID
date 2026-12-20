@@ -4,6 +4,10 @@ import { Button } from "../components/primitives";
 import { Workbench } from "./Workbench";
 import { SignIn, NoProfile } from "./SignIn";
 import { COMPANY_LOCKUP_PATH } from "./brand";
+import { PRODUCT_NAME } from "../domain/edition";
+import { useWorkspaceInfo } from "../saas/workspace";
+import { LicenceBanner, LockedScreen } from "../saas/LicenceBanner";
+import { SupportCenter } from "../saas/SupportCenter";
 import { PublicLeadForm } from "../features/leads/PublicLeadForm";
 import { CustomerPortal } from "../features/portal/CustomerPortal";
 import { TenantOnboarding } from "../features/portal/TenantOnboarding";
@@ -128,7 +132,29 @@ function LiveApp() {
   if (auth.status === "no-profile") {
     return <NoProfile email={auth.email} reason={auth.reason} onSignOut={() => void signOut()} />;
   }
-  return <LiveWorkbench user={auth.user} />;
+  return <LicenceGate><LiveWorkbench user={auth.user} /></LicenceGate>;
+}
+
+/**
+ * The subscription edition's gate: a workspace whose subscription has ended,
+ * been paused or not yet started shows why, instead of a CRM that would
+ * refuse every request. In TechZoid's own edition `info` is always null and
+ * this renders its children untouched.
+ */
+function LicenceGate({ children }: { children: React.ReactNode }) {
+  const info = useWorkspaceInfo();
+  if (info && ["locked", "suspended", "pending"].includes(info.status)) {
+    return (
+      <>
+        <LockedScreen
+          info={info}
+          action={<Button tone="quiet" onClick={() => void signOut()}>Sign out</Button>}
+        />
+        <SupportCenter screen="Subscription ended" />
+      </>
+    );
+  }
+  return <>{children}<SupportCenter /></>;
 }
 
 function LiveWorkbench({ user }: { user: SignedInUser }) {
@@ -139,6 +165,7 @@ function LiveWorkbench({ user }: { user: SignedInUser }) {
      belongs to two, briefly shows both mixed together. */
   const companies = useCompanies(true);
   const ws = useWorkspace(companies.ready, user.id);
+  const licence = useWorkspaceInfo();
 
   /* Switching company changes what every screen behind it is showing, so the
      workspace is refetched rather than filtered in place: the records for
@@ -207,7 +234,7 @@ function LiveWorkbench({ user }: { user: SignedInUser }) {
           <span>A new version of the CRM is ready. It will load itself when you pause, or take it now.</span>
           <Button size="sm" tone="primary" onClick={update.apply}>Reload now</Button>
         </div>
-      ) : null}
+      ) : <LicenceBanner info={licence} />}
     />
     </>
   );
@@ -294,7 +321,7 @@ function Splash({ message, action }: { message: string; action?: React.ReactNode
     <main className="splash">
       <div className="signin-card">
         <div className="signin-card-logo">
-          <img src={COMPANY_LOCKUP_PATH} alt="TechZoid Technologies" />
+          <img src={COMPANY_LOCKUP_PATH} alt={PRODUCT_NAME} />
         </div>
         <div className="stack">
           <p style={{ margin: 0 }}>{message}</p>

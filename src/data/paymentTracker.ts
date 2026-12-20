@@ -4,6 +4,7 @@ import { squashCompanyName } from "../domain/customers/nameMatch";
 import { DEFAULT_SCHEDULE, dueDateFor, statusAfterPayments, type ReminderSchedule } from "../domain/paymentTracker/schedule";
 import { formatNumber, splitNumber } from "../domain/integrations/interakt";
 import { localISO } from "../domain/dates";
+import { IS_SAAS } from "../domain/edition";
 
 /**
  * Payment Tracker — its own tables, read and written only from here.
@@ -103,7 +104,7 @@ export interface TrackerSettings {
   appUrl: string;
 }
 
-export const DEFAULT_SETTINGS: TrackerSettings = {
+const TECHZOID_SETTINGS: TrackerSettings = {
   enabled: true,
   emailOn: true,
   whatsappOn: false,
@@ -138,6 +139,20 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   signOff: "Accounts Team\nTechZoid Technologies Pvt. Ltd.",
   appUrl: "https://crm.ttpldelhi.com",
 };
+
+/* The subscription edition starts blank where TechZoid's row names TechZoid:
+   no bank account, no company name, no address. A payment reminder must
+   never carry somebody else's account number. */
+export const DEFAULT_SETTINGS: TrackerSettings = IS_SAAS
+  ? {
+      ...TECHZOID_SETTINGS,
+      bank: { bankName: "", accountName: "", accountNumber: "", ifsc: "", upi: "" },
+      companyName: "",
+      contactLine: "",
+      signOff: "Accounts Team",
+      appUrl: "",
+    }
+  : TECHZOID_SETTINGS;
 
 export const trackerLive = (): boolean => hasBackend();
 

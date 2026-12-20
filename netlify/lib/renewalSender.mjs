@@ -1,3 +1,4 @@
+import { isSaas } from "../../api/lib/saas/context.mjs";
 /**
  * Which address a renewal reminder goes out from, and where a reply lands.
  *
@@ -64,7 +65,7 @@ export function renewalSender({ settings = {}, ownerId = null, ownerEmail = "" }
     return {
       /* Dropped on purpose — see the note above. */
       userId: null,
-      from: clean(renewals.noReplyAddress) || DEFAULT_NO_REPLY,
+      from: clean(renewals.noReplyAddress) || (isSaas() ? clean(process.env.EMAIL_FROM) : DEFAULT_NO_REPLY),
       replyTo: owner,
     };
   }

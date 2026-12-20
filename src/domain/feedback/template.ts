@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 import { escapeHtml } from "../integrations/emailTemplate";
 import { REVIEW_URL } from "../integrations/reviewInvite";
 
@@ -24,7 +25,7 @@ export interface FeedbackTemplate {
 }
 
 /** Exactly as supplied. Seeded into settings; an Admin may edit it there. */
-export const DEFAULT_TEMPLATE: FeedbackTemplate = {
+const TECHZOID_TEMPLATE: FeedbackTemplate = {
   subject: "A quick favour?",
   body: `Hi {Name},
 
@@ -40,6 +41,25 @@ A sentence or two about what worked (pricing, speed, support) is more than enoug
 Thank you,
 Team TechZoid Technologies`,
 };
+
+/** The subscription edition's starting point: no company's links or name. */
+const NEUTRAL_TEMPLATE: FeedbackTemplate = {
+  subject: "A quick favour?",
+  body: `Hi {Name},
+
+It's been a pleasure supporting {Company} with your {product}.
+
+Honest feedback from customers like you helps other businesses decide who to trust. Would you be willing to leave a short review?
+
+[Add your Google review link here]
+
+A sentence or two about what worked is more than enough. And if anything could have gone better, just reply here.
+
+Thank you,
+[Your company name]`,
+};
+
+export const DEFAULT_TEMPLATE: FeedbackTemplate = IS_SAAS ? NEUTRAL_TEMPLATE : TECHZOID_TEMPLATE;
 
 /** When nobody can tell us what they bought. */
 export const DEFAULT_PRODUCT = "software licences";

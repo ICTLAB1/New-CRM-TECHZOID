@@ -1,3 +1,4 @@
+import { isSaas } from "../../api/lib/saas/context.mjs";
 /**
  * Who is copied on a decided purchase order.
  *
@@ -32,7 +33,7 @@ export const DEFAULT_PO_APPROVAL_CC = "kuldeep.k@techzoidtechnologies.com";
  */
 export function approvalCopies(configured, already = []) {
   const raw = configured === undefined || configured === null
-    ? DEFAULT_PO_APPROVAL_CC
+    ? (isSaas() ? "" : DEFAULT_PO_APPROVAL_CC)
     : String(configured);
 
   const taken = new Set(

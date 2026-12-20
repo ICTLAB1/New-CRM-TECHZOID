@@ -32,6 +32,7 @@
  * actionable, and only affects reading.
  */
 import { refreshFailure } from "./aadsts.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 const SEND_SCOPES = "openid profile offline_access User.Read Mail.Send";
 
@@ -333,7 +334,7 @@ async function sendViaResend({ to, cc, subject, message, html, replyTo, attachme
      company wants sent from no-reply — otherwise the company's own. Both
      have to be on a domain Resend has verified; an unverified one is
      refused by Resend rather than delivered from somewhere unexpected. */
-  const fromAddress = String(from).trim() || process.env.EMAIL_FROM || "sales@techzoidtechnologies.com";
+  const fromAddress = String(from).trim() || process.env.EMAIL_FROM || (isSaas() ? "" : "sales@techzoidtechnologies.com");
 
   if (!apiKey) {
     return {

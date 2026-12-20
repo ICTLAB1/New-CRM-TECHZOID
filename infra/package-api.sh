@@ -12,6 +12,10 @@ cp -RL "$ROOT/api/." "$PKG/"
 rm -rf "$PKG/netlify"
 cp -R "$ROOT/netlify" "$PKG/netlify"
 mkdir -p "$PKG/api" && cp -R "$ROOT/api/lib" "$PKG/api/lib"
+# The subscription edition builds each customer's database from these at
+# run time (api/lib/saas/provision.mjs). Harmless in TechZoid's own package.
+cp -R "$ROOT/supabase" "$PKG/supabase"
+mkdir -p "$PKG/saas" && cp -R "$ROOT/saas/tenant" "$ROOT/saas/control" "$PKG/saas/"
 # ── the totals, compiled ────────────────────────────────────────────
 # netlify/lib/taxCompute.mjs is a shim onto src/domain/tax/compute.ts,
 # which is right for the tests and impossible in the package: src/ is not

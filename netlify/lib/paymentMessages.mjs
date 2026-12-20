@@ -6,6 +6,7 @@ import { publicOrigin } from "../functions/portal-link.mjs";
 import { footerBandHtml, letterheadCompany, letterheadHtml, partnerWallHtml, registrationLine, WIDE } from "./letterhead.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
 import { TEMPLATES, buildParams } from "./whatsappTemplates.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 /**
  * The words of a payment reminder — email and WhatsApp.
@@ -151,7 +152,10 @@ export function renderReminderEmail(row, tone, today, settings = {}, brand = {})
   const company = String(
     settings.companyName || brand?.company?.name || "TechZoid Technologies Pvt. Ltd.",
   ).trim();
-  const bank = { ...DEFAULT_BANK, ...(settings.bank ?? {}) };
+  /* TechZoid's own account is TechZoid's default ONLY. A customer of the
+     subscription edition prints the bank details their admin entered, or
+     none — never somebody else's account on a request for money. */
+  const bank = { ...(isSaas() ? {} : DEFAULT_BANK), ...(settings.bank ?? {}) };
   /* The partner badges, under the sign-off, as on every other kind of mail
      the CRM sends. Note this reminder carries NO review invitation — that
      was taken out deliberately; chasing money and asking for a public

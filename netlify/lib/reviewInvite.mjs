@@ -13,6 +13,7 @@
  */
 
 import { publicOrigin } from "../functions/portal-link.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 export const REVIEW_URL = "https://g.page/r/CabWioL1kTckEBM/review";
 
@@ -50,7 +51,7 @@ export function reviewHref(url) {
  */
 export function reviewUrlFor(settings = {}) {
   if (settings.reviewInvite === false) return "";
-  return reviewHref(settings.reviewUrl) || REVIEW_URL;
+  return reviewHref(settings.reviewUrl) || (isSaas() ? "" : REVIEW_URL);
 }
 
 /**

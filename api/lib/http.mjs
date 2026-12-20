@@ -1,4 +1,6 @@
 import { asAnon, asUser } from "./db.mjs";
+import { currentTenant } from "./saas/context.mjs";
+import { refusal } from "./saas/licence.mjs";
 import { QueryError, runQuery } from "./query.mjs";
 import { RpcError, compileRpc, runRpc } from "./rpc.mjs";
 import { AuthError, bearerToken, callerOf, verifyToken } from "./identity.mjs";
@@ -169,6 +171,11 @@ async function asCaller(request, options, fn) {
 export async function handleQuery(request, options = {}) {
   try {
     const spec = await readBody(request, options);
+    /* A customer whose subscription has lapsed into read-only may still
+       load and export every record — only saving is refused. */
+    if (currentTenant()?.readOnly && spec?.op !== "select") {
+      return json(402, { error: refusal("readonly"), licence: "readonly" });
+    }
     const { data, count } = await asCaller(request, options, (client) => runQuery(client, spec));
     return json(200, count === null || count === undefined ? { data } : { data, count });
   } catch (err) {

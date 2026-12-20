@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Licence Console</title>
+<style>
+  :root {
+    --navy: #0b1f3a; --navy-2: #12305a; --ink: #0e1726; --muted: #5d6b7e; --line: #e3e8ef;
+    --paper: #f6f4ef; --card: #ffffff; --orange: #f58220; --orange-soft: #fff1e4;
+    --good: #1f8a5b; --good-soft: #e5f5ec; --warn: #b7791f; --warn-soft: #fdf3dc;
+    --bad: #c0392b; --bad-soft: #fbe7e4; --grey-soft: #eef1f5;
+    --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.45 var(--sans); color: var(--ink); background: var(--paper); }
+  button, input, select, textarea { font: inherit; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ── layout: a ledger book. Navy spine, cream pages. ── */
+  .app { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
+  .spine { background: var(--navy); color: #cfd8e6; padding: 22px 18px; position: sticky; top: 0; height: 100vh;
+           display: flex; flex-direction: column; gap: 22px;
+           background-image: repeating-linear-gradient(90deg, transparent 0 11px, rgba(255,255,255,.025) 11px 12px); }
+  .mark { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; letter-spacing: -.2px; }
+  .mark i { width: 34px; height: 34px; border-radius: 9px; background: var(--orange); display: grid; place-items: center;
+            font-style: normal; font-family: var(--mono); color: var(--navy); font-size: 15px; }
+  .mark small { display: block; color: #8fa1ba; font-weight: 500; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 8px; color: #cfd8e6; display: flex; justify-content: space-between; }
+  .nav button:hover { background: rgba(255,255,255,.06); }
+  .nav button.on { background: rgba(245,130,32,.14); color: #fff; box-shadow: inset 3px 0 0 var(--orange); }
+  .spine .foot { margin-top: auto; font-size: 12px; color: #8fa1ba; }
+  .spine .foot button { all: unset; cursor: pointer; color: #fff; text-decoration: underline; }
+  main { padding: 28px 34px 60px; max-width: 1280px; }
+  h1 { font-size: 26px; letter-spacing: -.5px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  /* ── KPI strip: one ruled line, like a ledger total ── */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--card);
+          border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 22px; }
+  .kpi { padding: 16px 18px; border-right: 1px solid var(--line); }
+  .kpi:last-child { border-right: 0; }
+  .kpi b { display: block; font-family: var(--mono); font-size: 22px; letter-spacing: -.5px; }
+  .kpi span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+  .kpi.hot b { color: var(--orange); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .9px; color: var(--muted);
+       padding: 11px 14px; border-bottom: 1px solid var(--line); background: #fbfaf7; position: sticky; top: 0; }
+  td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: #fbf8f2; }
+  tr:last-child td { border-bottom: 0; }
+  .co b { display: block; }
+  .co small { color: var(--muted); font-family: var(--mono); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .active, .trial { color: var(--good); background: var(--good-soft); }
+  .grace { color: var(--warn); background: var(--warn-soft); }
+  .readonly, .locked, .suspended, .failed { color: var(--bad); background: var(--bad-soft); }
+  .pending, .provisioning { color: var(--muted); background: var(--grey-soft); }
+
+  .seats { min-width: 130px; }
+  .bar { height: 6px; background: var(--grey-soft); border-radius: 9px; overflow: hidden; margin-top: 5px; }
+  .bar i { display: block; height: 100%; background: var(--navy-2); }
+  .bar.full i { background: var(--orange); }
+
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+  .btn:hover { border-color: #c5cdd8; }
+  .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .btn.primary:hover { background: var(--navy-2); }
+  .btn.accent { background: var(--orange); border-color: var(--orange); color: var(--navy); }
+  .btn.danger { color: var(--bad); }
+  .btn.sm { padding: 5px 10px; font-size: 13px; }
+  .btn[disabled] { opacity: .55; cursor: wait; }
+
+  .search { border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; min-width: 260px; background: #fff; }
+
+  /* ── forms ── */
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+  label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  label input, label select, label textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; color: var(--ink); background: #fff; font-weight: 400; font-size: 14px; }
+  label input:focus, label select:focus, label textarea:focus { outline: 2px solid rgba(245,130,32,.35); border-color: var(--orange); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { all: unset; cursor: pointer; padding: 8px 16px; font-weight: 600; }
+  .seg button.on { background: var(--navy); color: #fff; }
+  .section { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--orange); font-weight: 700; margin: 18px 0 8px; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+
+  /* ── drawer ── */
+  .scrim { position: fixed; inset: 0; background: rgba(11,31,58,.38); display: none; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(640px, 100vw); background: var(--paper);
+            box-shadow: -20px 0 60px rgba(0,0,0,.18); transform: translateX(105%); transition: transform .22s ease;
+            display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .scrim.open { display: block; }
+  .drawer header { padding: 20px 24px; border-bottom: 1px solid var(--line); background: #fff; }
+  .drawer .body { padding: 20px 24px; overflow: auto; flex: 1; }
+  .drawer footer { padding: 14px 24px; border-top: 1px solid var(--line); background: #fff; display: flex; gap: 10px; justify-content: flex-end; }
+
+  /* the quote: a till receipt */
+  .receipt { background: #fff; border: 1px dashed #cdd4de; border-radius: 10px; padding: 14px 16px; font-family: var(--mono); font-size: 13px; }
+  .receipt div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .receipt .tot { border-top: 1px dashed #cdd4de; margin-top: 6px; padding-top: 8px; font-weight: 700; font-size: 15px; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 18px 0 12px; }
+  .tabs button { all: unset; cursor: pointer; padding: 9px 14px; font-weight: 600; color: var(--muted); }
+  .tabs button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--orange); }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .fact { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .fact span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .7px; }
+  .fact b { font-family: var(--mono); font-size: 16px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .link { font-family: var(--mono); background: var(--orange-soft); padding: 8px 10px; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; align-items: center; word-break: break-all; }
+
+  /* support thread */
+  .thread { display: flex; flex-direction: column; gap: 10px; }
+  .msg { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; max-width: 88%; }
+  .msg.support { align-self: flex-end; background: #eef3fa; border-color: #d4e0ef; }
+  .msg.internal { align-self: flex-end; background: #fff8e6; border-color: #f1dca4; border-style: dashed; }
+  .msg.system { align-self: center; background: transparent; border: 0; color: var(--muted); font-size: 12px; padding: 2px; }
+  .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .msg .txt { white-space: pre-wrap; }
+  .msg img { max-width: 100%; border-radius: 8px; margin-top: 8px; border: 1px solid var(--line); }
+  .prio-urgent { color: #fff; background: var(--bad); } .prio-high { color: var(--bad); background: var(--bad-soft); }
+  .prio-normal { color: var(--muted); background: var(--grey-soft); } .prio-low { color: var(--muted); background: transparent; border: 1px solid var(--line); }
+  .t-open { color: var(--orange); background: var(--orange-soft); } .t-in_progress { color: #1f5f8b; background: #e6f0f8; }
+  .t-waiting_customer { color: var(--warn); background: var(--warn-soft); } .t-resolved, .t-closed { color: var(--good); background: var(--good-soft); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin-right: 6px; }
+  .filters { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .filters button { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  .filters button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 11px 18px; border-radius: 10px; display: none; z-index: 50; max-width: 90vw; }
+  .toast.bad { background: var(--bad); }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+
+  /* sign-in */
+  .gate { min-height: 100vh; display: grid; place-items: center; background: var(--navy);
+          background-image: radial-gradient(circle at 20% 15%, rgba(245,130,32,.25), transparent 40%), repeating-linear-gradient(0deg, transparent 0 27px, rgba(255,255,255,.04) 27px 28px); }
+  .gate .card { width: min(400px, 92vw); padding: 28px; }
+  .gate h1 { font-size: 22px; }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .err { color: var(--bad); font-size: 13px; }
+  @media (max-width: 860px) { .app { grid-template-columns: 1fr; } .spine { position: static; height: auto; } .facts, .grid3 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* The owner's licence console for the subscription edition.
+   Talks only to /api/platform/<action>. No framework, no build: one file
+   you can read top to bottom. The session token lives in sessionStorage,
+   so closing the tab signs you out. */
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const date = (iso) => iso ? new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+const STATUS = { active: "Active", trial: "Trial", grace: "Grace period", readonly: "Read-only", locked: "Locked", suspended: "Suspended", pending: "Starts later" };
+
+let token = sessionStorage.getItem("console.token") || "";
+let state = { view: "customers", data: null, filter: "" };
+
+function toast(msg, bad = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), bad ? 6000 : 3200);
+}
+
+async function api(action, body = {}) {
+  const r = await fetch(`/api/platform/${action}`, {
+    method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && action !== "login" && action !== "setup") { token = ""; sessionStorage.removeItem("console.token"); renderGate(); throw new Error("Signed out."); }
+  if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+  return j;
+}
+
+/* ── sign in / first-time setup ─────────────────────────────────────── */
+
+function renderGate(mode = "login") {
+  $("#root").innerHTML = `
+    <div class="gate"><div class="card stack">
+      <div class="mark" style="color:var(--ink)"><i>₹</i><div>Licence Console<small style="color:var(--muted)">Subscription edition</small></div></div>
+      <h1>${mode === "setup" ? "First-time setup" : "Sign in"}</h1>
+      <p class="sub" style="margin:0">${mode === "setup" ? "Create the owner account. Only the email set as PLATFORM_OWNER_EMAIL can do this, once." : "For the people who sell and manage the CRM."}</p>
+      <label>Email<input id="e" type="email" autocomplete="username" /></label>
+      ${mode === "setup" ? `<label>Your name<input id="n" /></label>` : ""}
+      <label>Password<input id="p" type="password" autocomplete="${mode === "setup" ? "new-password" : "current-password"}" />${mode === "setup" ? `<span class="hint">At least 10 characters.</span>` : ""}</label>
+      ${mode === "setup" ? `<label>Setup code <span class="hint">(only if one was configured)</span><input id="c" /></label>` : ""}
+      <div class="err" id="err"></div>
+      <button class="btn primary" id="go">${mode === "setup" ? "Create owner account" : "Sign in"}</button>
+      <button class="btn sm" id="sw" style="align-self:flex-start">${mode === "setup" ? "Back to sign in" : "First time here? Set up"}</button>
+    </div></div>`;
+  $("#sw").onclick = () => renderGate(mode === "setup" ? "login" : "setup");
+  const go = async () => {
+    $("#err").textContent = ""; $("#go").disabled = true;
+    try {
+      const body = { email: $("#e").value, password: $("#p").value };
+      if (mode === "setup") Object.assign(body, { name: $("#n").value, setupCode: $("#c").value });
+      const r = await api(mode, body);
+      token = r.token; sessionStorage.setItem("console.token", token);
+      boot();
+    } catch (e) { $("#err").textContent = e.message; $("#go").disabled = false; }
+  };
+  $("#go").onclick = go;
+  $("#p").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  $("#e").focus();
+}
+
+/* ── shell ──────────────────────────────────────────────────────────── */
+
+async function boot() {
+  if (!token) return renderGate();
+  try { state.data = await api("overview"); } catch (e) { if (token) toast(e.message, true); return; }
+  const linked = /ticket=([0-9a-f-]{36})/.exec(location.hash);
+  if (linked) state.view = "support";
+  renderShell();
+  if (linked) { history.replaceState(null, "", location.pathname); openTicket(linked[1]); }
+}
+
+function renderShell() {
+  const ts = state.data.tenants;
+  const attention = ts.filter((t) => ["grace", "readonly", "locked"].includes(t.licence.status) || t.licence.expiringSoon || t.status === "failed").length;
+  $("#root").innerHTML = `
+    <div class="app">
+      <aside class="spine">
+        <div class="mark"><i>₹</i><div>Licence Console<small>Subscription edition</small></div></div>
+        <nav class="nav">
+          <button data-v="customers" class="${state.view === "customers" ? "on" : ""}">Customers <span class="num">${ts.length}</span></button>
+          <button data-v="renewals" class="${state.view === "renewals" ? "on" : ""}">Needs attention <span class="num">${attention}</span></button>
+          <button data-v="support" class="${state.view === "support" ? "on" : ""}">Support tickets <span class="num">${state.data.support?.unread ? `<span class="dot"></span>` : ""}${state.data.support?.active ?? 0}</span></button>
+          <button data-v="plans" class="${state.view === "plans" ? "on" : ""}">Plans & pricing</button>
+          <button data-v="team" class="${state.view === "team" ? "on" : ""}">Console users</button>
+        </nav>
+        <div class="foot">Today ${date(state.data.today)}<br/><button id="out">Sign out</button></div>
+      </aside>
+      <main id="main"></main>
+    </div>
+    <div class="scrim" id="scrim"></div>
+    <section class="drawer" id="drawer"></section>`;
+  document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { state.view = b.dataset.v; renderShell(); }));
+  $("#out").onclick = () => { token = ""; sessionStorage.removeItem("console.token"); renderGate(); };
+  $("#scrim").onclick = closeDrawer;
+  ({ customers: viewCustomers, renewals: viewRenewals, support: viewSupport, plans: viewPlans, team: viewTeam })[state.view]();
+}
+
+function kpis(ts) {
+  const live = ts.filter((t) => ["active", "trial", "grace"].includes(t.licence.status));
+  const seats = live.reduce((a, t) => a + (t.licence.seats || 0), 0);
+  const used = live.reduce((a, t) => a + (t.seatsUsed || 0), 0);
+  const due = ts.reduce((a, t) => a + Math.max(0, t.money.due), 0);
+  const billed = ts.reduce((a, t) => a + t.money.billed, 0);
+  const expiring = ts.filter((t) => t.licence.expiringSoon || t.licence.status === "grace").length;
+  return `<div class="kpis">
+    <div class="kpi"><span>Live customers</span><b>${live.length}</b></div>
+    <div class="kpi"><span>Users sold</span><b>${seats}</b></div>
+    <div class="kpi"><span>Users in use</span><b>${used}</b></div>
+    <div class="kpi ${expiring ? "hot" : ""}"><span>Renewals ≤ 30 days</span><b>${expiring}</b></div>
+    <div class="kpi"><span>Billed (ex-GST)</span><b>${inr(billed)}</b></div>
+    <div class="kpi ${due > 0 ? "hot" : ""}"><span>Outstanding (incl. GST)</span><b>${inr(due)}</b></div>
+  </div>`;
+}
+
+function rowFor(t) {
+  const l = t.licence; const lim = l.seats || 0; const used = t.seatsUsed ?? 0;
+  const st = t.status !== "ready" ? t.status : l.status;
+  const label = t.status !== "ready" ? (t.status === "failed" ? "Build failed" : "Building") : STATUS[l.status] || l.status;
+  return `<tr class="click" data-id="${t.id}">
+    <td class="co"><b>${esc(t.companyName)}</b><small>${esc(t.slug)}</small></td>
+    <td><span class="pill ${st}">${label}</span>${l.expiringSoon && l.status === "active" ? ` <span class="pill grace">${l.daysLeft}d left</span>` : ""}</td>
+    <td>${esc(l.plan || "—")}</td>
+    <td class="seats"><span class="num">${used} / ${lim}</span><div class="bar ${used >= lim ? "full" : ""}"><i style="width:${lim ? Math.min(100, used / lim * 100) : 0}%"></i></div></td>
+    <td class="num">${date(l.endsOn)}</td>
+    <td class="num" style="text-align:right">${t.money.due > 0 ? `<b style="color:var(--bad)">${inr(t.money.due)}</b>` : "—"}</td>
+  </tr>`;
+}
+
+function table(ts) {
+  if (!ts.length) return `<div class="card empty">No customers here yet.</div>`;
+  return `<div class="card"><table>
+    <thead><tr><th>Customer</th><th>Status</th><th>Plan</th><th>Users</th><th>Ends</th><th style="text-align:right">Due</th></tr></thead>
+    <tbody>${ts.map(rowFor).join("")}</tbody></table></div>`;
+}
+
+function bindRows() {
+  document.querySelectorAll("tr.click").forEach((r) => (r.onclick = () => openCustomer(r.dataset.id)));
+}
+
+function viewCustomers() {
+  const f = state.filter.toLowerCase();
+  const ts = state.data.tenants.filter((t) => !f || `${t.companyName} ${t.slug} ${t.contactEmail}`.toLowerCase().includes(f));
+  $("#main").innerHTML = `
+    <div class="spread"><div><h1>Customers</h1><p class="sub">Every company using the CRM, what they bought and until when.</p></div>
+      <div class="row"><input class="search" id="q" placeholder="Search company, code, email…" value="${esc(state.filter)}" /><button class="btn accent" id="new">+ New customer</button></div></div>
+    ${kpis(state.data.tenants)}${table(ts)}`;
+  $("#q").oninput = (e) => { state.filter = e.target.value; const pos = e.target.selectionStart; viewCustomers(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
+  $("#new").onclick = newCustomer;
+  bindRows();
+}
+
+function viewRenewals() {
+  const ts = state.data.tenants.filter((t) => ["grace", "readonly", "locked", "suspended"].includes(t.licence.status) || t.licence.expiringSoon || t.status === "failed")
+    .sort((a, b) => String(a.licence.endsOn).localeCompare(String(b.licence.endsOn)));
+  $("#main").innerHTML = `<h1>Needs attention</h1><p class="sub">Renewals due in 30 days, lapsed subscriptions, paused workspaces and failed set-ups — oldest first.</p>${table(ts)}`;
+  bindRows();
+}
+
+/* ── drawer ─────────────────────────────────────────────────────────── */
+
+function openDrawer(html) { $("#drawer").innerHTML = html; $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); }
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+}
+
+const slugify = (s) => String(s).toLowerCase().replace(/private limited|pvt\.? ?ltd\.?|limited|llp|inc\.?/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "";
+
+function planOptions(sel) {
+  return state.data.plans.filter((p) => p.active).map((p) => `<option value="${p.code}" ${p.code === sel ? "selected" : ""}>${esc(p.name)} — ₹${Number(p.price_per_user_month)}/user/mo</option>`).join("");
+}
+
+function newCustomer() {
+  let term = 12;
+  openDrawer(`
+    <header><h1>New customer</h1><p class="sub" style="margin:0">Builds them their own empty CRM, with one Admin who adds the rest of their team.</p></header>
+    <div class="body">
+      <div class="section">Company</div>
+      <div class="grid2">
+        <label>Company name<input id="cn" /></label>
+        <label>Workspace code<input id="sl" placeholder="acme" /><span class="hint">What their staff type to sign in. Can't be changed later.</span></label>
+        <label>Contact person<input id="ct" /></label>
+        <label>Contact phone<input id="cp" /></label>
+        <label>Contact email<input id="ce" type="email" /></label>
+        <label>GSTIN<input id="gs" /></label>
+      </div>
+      <label style="margin-top:12px">Billing address<textarea id="ad" rows="2"></textarea></label>
+      <div class="section">Subscription</div>
+      <div class="grid3">
+        <label>Plan<select id="pl">${planOptions("standard")}</select></label>
+        <label>Users<input id="se" type="number" min="1" value="5" /></label>
+        <label>Starts on<input id="sd" type="date" value="${state.data.today}" /></label>
+      </div>
+      <div class="row" style="margin-top:12px"><span class="hint">Term</span><div class="seg" id="tm"><button data-m="12" class="on">1 year</button><button data-m="36">3 years</button></div></div>
+      <div class="grid3" style="margin-top:12px">
+        <label>Agreed price / user / month <input id="pr" type="number" placeholder="list price" /><span class="hint">Leave blank for list (3-yr discount applies).</span></label>
+        <label>One-time set-up fee<input id="of" type="number" placeholder="0" /></label>
+        <label>Invoice no.<input id="iv" /></label>
+      </div>
+      <div style="margin-top:14px" class="receipt" id="rc">…</div>
+      <div class="section">Their first Admin</div>
+      <div class="grid3">
+        <label>Name<input id="an" /></label>
+        <label>Email<input id="ae" type="email" /></label>
+        <label>Temporary password<input id="ap" type="text" /><span class="hint">8+ characters. Share it with them; they can change it.</span></label>
+      </div>
+      <label style="margin-top:12px">Notes<textarea id="nt" rows="2"></textarea></label>
+    </div>
+    <footer><button class="btn" id="cx">Cancel</button><button class="btn primary" id="ok">Create & build their CRM</button></footer>`);
+  let touched = false;
+  $("#cn").oninput = () => { if (!touched) $("#sl").value = slugify($("#cn").value); };
+  $("#sl").oninput = () => { touched = true; };
+  const requote = async () => {
+    const plan = $("#pl").value; const isTrial = plan === "trial";
+    $("#tm").style.opacity = isTrial ? .4 : 1;
+    try {
+      const q = await api("quote", { plan, seats: +$("#se").value, termMonths: isTrial ? 0 : term, price: $("#pr").value === "" ? undefined : +$("#pr").value });
+      const fee = +$("#of").value || 0;
+      $("#rc").innerHTML = isTrial ? `<div><span>14-day free trial</span><span>₹0</span></div>` : `
+        <div><span>${$("#se").value} users × ₹${q.unitPrice}/mo × ${term} months</span><span>${inr(q.amount)}</span></div>
+        ${q.discountPct ? `<div><span>3-year discount applied</span><span>${q.discountPct}%</span></div>` : ""}
+        ${fee ? `<div><span>Set-up fee</span><span>${inr(fee)}</span></div>` : ""}
+        <div><span>GST 18%</span><span>${inr((q.amount + fee) * 0.18)}</span></div>
+        <div class="tot"><span>Total</span><span>${inr((q.amount + fee) * 1.18)}</span></div>`;
+    } catch (e) { $("#rc").textContent = e.message; }
+  };
+  document.querySelectorAll("#tm button").forEach((b) => (b.onclick = () => { term = +b.dataset.m; document.querySelectorAll("#tm button").forEach((x) => x.classList.toggle("on", x === b)); requote(); }));
+  ["pl", "se", "pr", "of"].forEach((id) => ($("#" + id).oninput = requote));
+  requote();
+  $("#cx").onclick = closeDrawer;
+  $("#ok").onclick = (e) => busy(e.target, async () => {
+    e.target.textContent = "Building their CRM… (about a minute)";
+    try {
+      const r = await api("create", {
+        companyName: $("#cn").value, slug: $("#sl").value, contactName: $("#ct").value, contactPhone: $("#cp").value,
+        contactEmail: $("#ce").value, gstin: $("#gs").value, billingAddress: $("#ad").value, plan: $("#pl").value,
+        seats: +$("#se").value, startsOn: $("#sd").value, termMonths: term, price: $("#pr").value === "" ? undefined : +$("#pr").value,
+        onboardingFee: +$("#of").value || 0, invoiceRef: $("#iv").value, adminName: $("#an").value, adminEmail: $("#ae").value,
+        adminPassword: $("#ap").value, notes: $("#nt").value,
+      });
+      toast("Customer created — their CRM is ready.");
+      state.data = await api("overview"); renderShell(); openCustomer(r.id);
+    } finally { e.target.textContent = "Create & build their CRM"; }
+  });
+}
+
+async function openCustomer(id) {
+  let d;
+  try { d = await api("get", { id }); } catch (e) { return toast(e.message, true); }
+  const t = d.tenant; const l = t.licence;
+  const signin = `${location.origin}/?w=${t.slug}`;
+  let tab = "subs";
+  const tabs = {
+    subs: () => `<table><thead><tr><th>Plan</th><th>Term</th><th>Users</th><th>From</th><th>To</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+      ${d.subscriptions.map((s) => `<tr><td>${esc(s.plan_code)}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}</td></tr>`).join("")}</tbody></table>`,
+    money: () => `<div class="facts" style="margin-bottom:12px">
+        <div class="fact"><span>Billed</span><b>${inr(t.money.billed)}</b></div><div class="fact"><span>GST</span><b>${inr(t.money.gst)}</b></div>
+        <div class="fact"><span>Paid</span><b>${inr(t.money.paid)}</b></div><div class="fact"><span>Due</span><b style="color:${t.money.due > 0 ? "var(--bad)" : "inherit"}">${inr(t.money.due)}</b></div></div>
+      <table><thead><tr><th>Date</th><th>Item</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+      ${[...d.charges.map((c) => ({ at: c.created_at, what: `${c.kind}: ${c.description}`, amt: -c.amount })), ...d.payments.map((p) => ({ at: p.paid_on, what: `Payment ${p.mode} ${p.reference}`, amt: +p.amount }))]
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+        .map((r) => `<tr><td class="num">${date(String(r.at))}</td><td>${esc(r.what)}</td><td class="num" style="text-align:right;color:${r.amt > 0 ? "var(--good)" : "inherit"}">${r.amt > 0 ? "+" : ""}${inr(Math.abs(r.amt))}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">No charges or payments beyond the subscription.</td></tr>`}</tbody></table>`,
+    keys: () => `<p class="hint">Their own integration keys (WhatsApp, IndiaMART…). Used only while serving this customer. Secrets are sealed and never shown again.</p>
+      <table><tbody>${d.env.map((e) => `<tr><td class="num">${esc(e.name)}</td><td>${e.secret ? "•••••• (sealed)" : esc(e.value)}</td><td style="text-align:right"><button class="btn sm danger" data-rm="${esc(e.name)}">Remove</button></td></tr>`).join("") || `<tr><td class="empty">None set.</td></tr>`}</tbody></table>
+      <div class="grid2" style="margin-top:12px"><label>Name<input id="kn" placeholder="WHATSAPP_TOKEN" /></label><label>Value<input id="kv" /></label></div>
+      <button class="btn sm" id="kadd" style="margin-top:8px">Save key</button>`,
+    support: () => `<div id="ctl" class="empty">Loading…</div>`,
+    log: () => `<table><tbody>${d.log.map((a) => `<tr><td class="num">${new Date(a.at).toLocaleString("en-IN")}</td><td><b>${esc(a.action)}</b> <span class="hint">${esc(JSON.stringify(a.detail))}</span></td><td class="hint">${esc(a.actor || "")}</td></tr>`).join("")}</tbody></table>`,
+  };
+  const render = () => {
+    const st = t.status !== "ready" ? t.status : l.status;
+    openDrawer(`
+      <header><div class="spread"><div><h1>${esc(t.companyName)}</h1><span class="pill ${st}">${t.status !== "ready" ? (t.status === "failed" ? "Build failed" : t.status) : STATUS[l.status]}</span> <span class="hint num">${esc(t.slug)}</span></div><button class="btn sm" id="x">Close</button></div></header>
+      <div class="body">
+        ${t.status === "failed" ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--bad)"><b>Their CRM didn't finish building.</b><div class="hint">${esc(t.provisionError)}</div><div class="row" style="margin-top:8px"><input id="rp" placeholder="admin password (8+)" class="search" style="min-width:200px" /><button class="btn sm primary" id="retry">Retry</button></div></div>` : ""}
+        <div class="facts">
+          <div class="fact"><span>Plan</span><b>${esc(l.plan || "—")}</b></div>
+          <div class="fact"><span>Users</span><b>${t.seatsUsed ?? "?"} / ${l.seats}</b></div>
+          <div class="fact"><span>Ends</span><b>${date(l.endsOn)}</b></div>
+          <div class="fact"><span>Due</span><b>${inr(t.money.due)}</b></div>
+        </div>
+        <div class="section">Sign-in link for their team</div>
+        <div class="link"><span>${esc(signin)}</span><button class="btn sm" id="cp">Copy</button></div>
+        <p class="hint">Admin: ${esc(t.adminEmail)} · Contact: ${esc(t.contactName)} ${esc(t.contactEmail)} ${esc(t.contactPhone)} ${t.gstin ? "· GSTIN " + esc(t.gstin) : ""}</p>
+        <div class="actions">
+          <button class="btn primary" data-a="renew">Renew</button>
+          <button class="btn" data-a="seats">Change users</button>
+          <button class="btn" data-a="payment">Record payment</button>
+          <button class="btn" data-a="charge">Add charge</button>
+          <button class="btn" data-a="extend">Extend days</button>
+          <button class="btn" data-a="reset">Reset admin password</button>
+          <button class="btn ${t.suspended ? "" : "danger"}" data-a="suspend">${t.suspended ? "Resume" : "Pause workspace"}</button>
+          <button class="btn danger" data-a="archive">Archive</button>
+        </div>
+        <div id="act"></div>
+        <div class="tabs">${[["subs", "Subscriptions"], ["money", "Money"], ["support", "Support"], ["keys", "Integration keys"], ["log", "Activity"]].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="card" style="padding:4px 0">${tabs[tab]()}</div>
+      </div>`);
+    $("#x").onclick = closeDrawer;
+    $("#cp").onclick = () => navigator.clipboard.writeText(signin).then(() => toast("Link copied."));
+    document.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
+    document.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => action(b.dataset.a)));
+    document.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => busy(b, async () => { await api("env", { id, remove: [b.dataset.rm] }); openCustomer(id); })));
+    if ($("#kadd")) $("#kadd").onclick = (e) => busy(e.target, async () => { await api("env", { id, set: { [$("#kn").value.trim().toUpperCase()]: $("#kv").value } }); toast("Saved."); openCustomer(id); });
+    if (tab === "support") api("tickets", { tenantId: id, status: "" }).then((r) => {
+      $("#ctl").outerHTML = ticketTable(r.tickets, false);
+      document.querySelectorAll("tr[data-ticket]").forEach((tr) => (tr.onclick = () => openTicket(tr.dataset.ticket)));
+    }).catch((e) => toast(e.message, true));
+    if ($("#retry")) $("#retry").onclick = (e) => busy(e.target, async () => { await api("retry", { id, adminPassword: $("#rp").value }); toast("Built."); await refresh(id); });
+  };
+  const refresh = async (keepOpen) => { state.data = await api("overview"); renderShell(); if (keepOpen) openCustomer(keepOpen); };
+  const form = (title, fields, submit, label = "Save") => {
+    $("#act").innerHTML = `<div class="card" style="padding:14px;margin-top:12px"><div class="section" style="margin-top:0">${title}</div><div class="grid3">${fields}</div><div class="receipt" id="aq" style="margin-top:10px;display:none"></div><div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" id="ac">Cancel</button><button class="btn sm primary" id="ao">${label}</button></div></div>`;
+    $("#ac").onclick = () => ($("#act").innerHTML = "");
+    $("#ao").onclick = (e) => busy(e.target, async () => { const msg = await submit(); toast(msg || "Done."); await refresh(id); });
+  };
+  const action = (a) => {
+    if (a === "renew") {
+      form("Renew", `<label>Plan<select id="f1">${planOptions(l.plan && l.plan !== "trial" ? l.plan : "standard")}</select></label>
+        <label>Term<select id="f2"><option value="12">1 year</option><option value="36">3 years</option></select></label>
+        <label>Users<input id="f3" type="number" value="${l.seats}" /></label>
+        <label>Agreed price/user/mo<input id="f4" type="number" placeholder="list" /></label><label>Invoice no.<input id="f5" /></label>`,
+        async () => { const r = await api("renew", { id, plan: $("#f1").value, termMonths: +$("#f2").value, seats: +$("#f3").value, price: $("#f4").value === "" ? undefined : +$("#f4").value, invoiceRef: $("#f5").value }); return `Renewed ${date(r.startsOn)} → ${date(r.endsOn)} · ${inr(r.total)} incl. GST`; }, "Renew");
+    } else if (a === "seats") {
+      form("Change users", `<label>Users<input id="f1" type="number" value="${l.seats}" /><span class="hint">In use now: ${t.seatsUsed ?? "?"}. Extra users are charged for the rest of the term.</span></label>`,
+        async () => { const r = await api("seats", { id, seats: +$("#f1").value }); return r.charge ? `Users updated · pro-rata charge ${inr(r.charge.amount)} + GST` : "Users updated."; });
+    } else if (a === "payment") {
+      form("Record payment", `<label>Amount (₹)<input id="f1" type="number" value="${Math.max(0, t.money.due)}" /></label><label>Date<input id="f2" type="date" value="${state.data.today}" /></label>
+        <label>Mode<select id="f3"><option>NEFT</option><option>RTGS</option><option>UPI</option><option>Cheque</option><option>Card</option></select></label><label>Reference / UTR<input id="f4" /></label>`,
+        async () => { await api("payment", { id, amount: +$("#f1").value, paidOn: $("#f2").value, mode: $("#f3").value, reference: $("#f4").value }); return "Payment recorded."; });
+    } else if (a === "charge") {
+      form("Add charge", `<label>Kind<select id="f1"><option value="customisation">Customisation</option><option value="onboarding">Onboarding</option><option value="other">Other</option></select></label><label>Description<input id="f2" /></label><label>Amount ex-GST (₹)<input id="f3" type="number" /></label>`,
+        async () => { await api("charge", { id, kind: $("#f1").value, description: $("#f2").value, amount: +$("#f3").value }); return "Charge added."; });
+    } else if (a === "extend") {
+      form("Extend", `<label>Days<input id="f1" type="number" value="15" /></label><label>Reason<input id="f2" placeholder="Payment promised by…" /></label>`,
+        async () => { const r = await api("extend", { id, days: +$("#f1").value, reason: $("#f2").value }); return `Now ends ${date(r.endsOn)}.`; });
+    } else if (a === "reset") {
+      form("Reset a user's password", `<label>User email<input id="f1" value="${esc(t.adminEmail)}" /></label><label>New password<input id="f2" /><span class="hint">8+ characters. Signs them out everywhere.</span></label>`,
+        async () => { await api("resetAdmin", { id, email: $("#f1").value, password: $("#f2").value }); return "Password changed. Pass it on to them."; });
+    } else if (a === "suspend") {
+      if (t.suspended) return busy(document.body, async () => { await api("suspend", { id, suspended: false }); toast("Workspace resumed."); await refresh(id); });
+      form("Pause this workspace", `<label style="grid-column:span 3">Reason (shown in your log, not to them)<input id="f1" placeholder="Unpaid invoice INV-…" /></label>`,
+        async () => { await api("suspend", { id, suspended: true, reason: $("#f1").value }); return "Paused. Their users now see a 'paused' page."; }, "Pause");
+    } else if (a === "archive") {
+      form("Archive", `<label style="grid-column:span 3">Type the workspace code <b>${esc(t.slug)}</b> to confirm. Their database is kept; they can no longer sign in.<input id="f1" /></label>`,
+        async () => { await api("archive", { id, confirm: $("#f1").value }); closeDrawer(); return "Archived."; }, "Archive");
+    }
+  };
+  render();
+}
+
+
+/* ── support tickets ────────────────────────────────────────────────── */
+
+const TSTATUS = { open: "Open", in_progress: "In progress", waiting_customer: "Waiting for customer", resolved: "Resolved", closed: "Closed" };
+const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+state.supportFilter = "active";
+
+async function viewSupport() {
+  $("#main").innerHTML = `<h1>Support tickets</h1><p class="sub">Raised by your customers from Help & support inside their CRM. Urgent and unread first.</p>
+    <div class="filters">${[["active", "Needs action"], ["open", "Open"], ["in_progress", "In progress"], ["waiting_customer", "Waiting for customer"], ["resolved", "Resolved"], ["all", "All"]]
+      .map(([k, n]) => `<button data-f="${k}" class="${state.supportFilter === k ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div id="tl" class="card empty">Loading…</div>`;
+  document.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { state.supportFilter = b.dataset.f; viewSupport(); }));
+  let r;
+  try { r = await api("tickets", { status: state.supportFilter === "all" ? "" : state.supportFilter }); } catch (e) { return toast(e.message, true); }
+  $("#tl").outerHTML = ticketTable(r.tickets, true);
+  document.querySelectorAll("tr[data-ticket]").forEach((tr) => (tr.onclick = () => openTicket(tr.dataset.ticket)));
+}
+
+function ticketTable(ts, withCompany) {
+  if (!ts.length) return `<div class="card empty" id="tl">No tickets here.</div>`;
+  return `<div class="card" id="tl"><table><thead><tr><th>Ticket</th>${withCompany ? "<th>Customer</th>" : ""}<th>Subject</th><th>Priority</th><th>Status</th><th>Updated</th></tr></thead><tbody>
+    ${ts.map((t) => `<tr class="click" data-ticket="${t.id}">
+      <td class="num">${t.support_unread && !["resolved", "closed"].includes(t.status) ? `<span class="dot"></span>` : ""}${esc(t.ref)}</td>
+      ${withCompany ? `<td class="co"><b>${esc(t.company_name)}</b><small>${esc(t.raised_name || t.raised_email)}</small></td>` : ""}
+      <td>${esc(t.subject)}<div class="hint">${esc(t.category)} · ${t.messages ?? ""} message${t.messages === 1 ? "" : "s"}</div></td>
+      <td><span class="pill prio-${t.priority}">${t.priority}</span></td>
+      <td><span class="pill t-${t.status}">${TSTATUS[t.status]}</span></td>
+      <td class="num">${ago(t.updated_at)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+async function openTicket(id) {
+  let d;
+  try { d = await api("ticket", { id }); } catch (e) { return toast(e.message, true); }
+  const t = d.ticket;
+  const img = (a) => (a || []).map((x) => `<a href="${esc(x.data)}" target="_blank" rel="noopener"><img src="${esc(x.data)}" alt="${esc(x.name)}" /></a>`).join("");
+  openDrawer(`
+    <header><div class="spread"><div><div class="hint num">${esc(t.ref)} · ${esc(t.company_name)} (${esc(t.slug)})</div><h1 style="font-size:21px">${esc(t.subject)}</h1>
+      <span class="pill t-${t.status}">${TSTATUS[t.status]}</span> <span class="pill prio-${t.priority}">${t.priority}</span> <span class="hint">${esc(t.category)}</span></div>
+      <button class="btn sm" id="x">Close</button></div>
+      <p class="hint" style="margin:8px 0 0">${esc(t.raised_name)} &lt;${esc(t.raised_email)}&gt;${t.contact_phone ? " · company phone " + esc(t.contact_phone) : ""} · opened ${new Date(t.created_at).toLocaleString("en-IN")}${t.context?.screen ? " · on <b>" + esc(t.context.screen) + "</b>" : ""}</p>
+    </header>
+    <div class="body"><div class="thread">${d.messages.map((m) => `
+      <div class="msg ${m.internal ? "internal" : m.author_kind}">
+        ${m.author_kind === "system" ? `${esc(m.body)} · ${ago(m.at)}` : `<div class="who">${esc(m.author_name || m.author_email)}${m.internal ? " · internal note" : ""} · ${new Date(m.at).toLocaleString("en-IN")}</div><div class="txt">${esc(m.body)}</div>${img(m.attachments)}`}
+      </div>`).join("")}</div>
+      ${t.context?.browser ? `<p class="hint" style="margin-top:16px">Browser: ${esc(t.context.browser)}</p>` : ""}
+    </div>
+    <footer style="flex-direction:column;align-items:stretch">
+      <label>Reply<textarea id="rb" rows="4" placeholder="Write to the customer… (they get it by email and in their CRM)"></textarea></label>
+      <div class="spread">
+        <div class="row">
+          <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ri" style="width:auto" /> Internal note</label>
+          <select id="rs" class="search" style="min-width:0">${Object.entries(TSTATUS).map(([k, n]) => `<option value="${k}" ${k === t.status ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <select id="rp" class="search" style="min-width:0">${["urgent", "high", "normal", "low"].map((p) => `<option ${p === t.priority ? "selected" : ""}>${p}</option>`).join("")}</select>
+        </div>
+        <div class="row"><button class="btn" id="rr">Mark resolved</button><button class="btn primary" id="rsend">Send</button></div>
+      </div>
+    </footer>`);
+  $("#x").onclick = closeDrawer;
+  $("#ri").onchange = () => ($("#rb").placeholder = $("#ri").checked ? "Note for your team — the customer never sees this." : "Write to the customer… (they get it by email and in their CRM)");
+  const send = (extra) => async () => {
+    const body = $("#rb").value.trim();
+    const status = extra?.status ?? ($("#rs").value !== t.status ? $("#rs").value : undefined);
+    const priority = $("#rp").value !== t.priority ? $("#rp").value : undefined;
+    await api("ticketUpdate", { id, body, internal: $("#ri").checked, status, priority });
+    toast(body && !$("#ri").checked ? "Reply sent to the customer." : "Ticket updated.");
+    state.data = await api("overview"); renderShell(); openTicket(id);
+  };
+  $("#rsend").onclick = (e) => busy(e.target, send());
+  $("#rr").onclick = (e) => busy(e.target, send({ status: "resolved" }));
+}
+
+/* ── plans ──────────────────────────────────────────────────────────── */
+
+function viewPlans() {
+  const ps = state.data.plans;
+  $("#main").innerHTML = `<h1>Plans & pricing</h1><p class="sub">List prices per user per month, before GST. A 3-year term takes the plan's discount unless you type an agreed price on the sale.</p>
+    <div class="card"><table><thead><tr><th>Code</th><th>Name</th><th>₹/user/mo</th><th>Min users</th><th>3-yr discount %</th><th>Features (one per line)</th><th>Active</th><th></th></tr></thead><tbody>
+    ${[...ps, { code: "", name: "", price_per_user_month: "", min_users: 1, three_year_discount: 20, features: [], active: true, sort: ps.length }].map((p, i) => `
+      <tr data-i="${i}"><td><input class="search" style="min-width:90px" value="${esc(p.code)}" data-k="code" ${p.code ? "readonly" : ""} placeholder="new-plan" /></td>
+      <td><input class="search" style="min-width:120px" value="${esc(p.name)}" data-k="name" /></td>
+      <td><input class="search num" style="min-width:80px;width:90px" type="number" value="${esc(p.price_per_user_month)}" data-k="price" /></td>
+      <td><input class="search num" style="min-width:60px;width:70px" type="number" value="${esc(p.min_users)}" data-k="minUsers" /></td>
+      <td><input class="search num" style="min-width:60px;width:70px" type="number" value="${esc(p.three_year_discount)}" data-k="threeYearDiscount" /></td>
+      <td><textarea class="search" rows="3" data-k="features" style="min-width:200px">${esc((p.features || []).join("\n"))}</textarea></td>
+      <td><input type="checkbox" data-k="active" ${p.active ? "checked" : ""} /></td>
+      <td><button class="btn sm primary" data-save="${i}">${p.code ? "Save" : "Add"}</button></td></tr>`).join("")}
+    </tbody></table></div>`;
+  document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => busy(b, async () => {
+    const tr = b.closest("tr"); const v = (k) => tr.querySelector(`[data-k="${k}"]`);
+    await api("savePlan", { code: v("code").value, name: v("name").value, price: +v("price").value, minUsers: +v("minUsers").value,
+      threeYearDiscount: +v("threeYearDiscount").value, features: v("features").value.split("\n"), active: v("active").checked, sort: +tr.dataset.i });
+    toast("Plan saved."); state.data = await api("overview"); renderShell();
+  })));
+}
+
+function viewTeam() {
+  $("#main").innerHTML = `<h1>Console users</h1><p class="sub">People who can sign in here — your sales or accounts staff. They can create customers and record payments.</p>
+    <div class="card" style="padding:18px;max-width:640px"><div class="grid3"><label>Name<input id="tn" /></label><label>Email<input id="te" type="email" /></label><label>Password<input id="tp" /><span class="hint">10+ characters</span></label></div>
+    <button class="btn primary" id="ta" style="margin-top:12px">Add console user</button></div>`;
+  $("#ta").onclick = (e) => busy(e.target, async () => { await api("addAdmin", { name: $("#tn").value, email: $("#te").value, password: $("#tp").value }); toast("Added."); viewTeam(); });
+}
+
+boot();
+</script>
+</body>
+</html>

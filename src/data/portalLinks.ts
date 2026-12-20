@@ -3,6 +3,7 @@ import {
   DEFAULT_PORTAL_DAYS, hashPortalToken, newPortalToken, onboardingLink, portalLink,
   type PortalPurpose, type PortalTokenRow,
 } from "../domain/portal/token";
+import { withWorkspace } from "../saas/workspace";
 
 /**
  * Issuing and withdrawing a customer's portal link.
@@ -85,9 +86,9 @@ export async function issuePortalLink(args: {
   if (error) throw new Error(error.message);
   return {
     row: fromRow(data as Record<string, unknown>),
-    url: (args.purpose === "onboarding" ? onboardingLink : portalLink)(
+    url: withWorkspace((args.purpose === "onboarding" ? onboardingLink : portalLink)(
       args.origin ?? window.location.origin, token,
-    ),
+    )),
   };
 }
 

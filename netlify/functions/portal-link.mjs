@@ -4,6 +4,7 @@ import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
 import { verifySignature } from "../lib/webhookSign.mjs";
 import { looksLikeToken } from "../lib/portalToken.mjs";
+import { withWorkspaceParam } from "../../api/lib/saas/context.mjs";
 import { mintPortalToken, portalUrlFor, websiteLinkExpiry, websiteLinkLabel } from "../lib/websitePortal.mjs";
 
 /**
@@ -111,7 +112,7 @@ export async function handler(event) {
       );
     }
 
-    return json(event, 200, { url: portalUrlFor(origin, token) }, "POST, OPTIONS");
+    return json(event, 200, { url: withWorkspaceParam(portalUrlFor(origin, token)) }, "POST, OPTIONS");
   } catch (err) {
     return fail(event, 500, "Not available just now.", err?.message, "POST, OPTIONS");
   }

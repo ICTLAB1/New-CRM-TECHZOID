@@ -1,3 +1,4 @@
+import { isSaas } from "../../api/lib/saas/context.mjs";
 import { escapeHtml } from "./html.mjs";
 import { reviewBadgeUrl, reviewInviteHtml, reviewInviteText, reviewUrlFor } from "./reviewInvite.mjs";
 import { siteHref } from "./outreachSignature.mjs";
@@ -94,7 +95,7 @@ function seatsLabel(sub = {}) {
 function emailLogo(brand = {}) {
   const stored = clean(brand.logo);
   if (/^https:\/\//i.test(stored)) return stored;
-  const origin = publicOrigin();
+  const origin = isSaas() ? "" : publicOrigin();
   return origin ? `${origin}/brand/company-logo.png` : "";
 }
 

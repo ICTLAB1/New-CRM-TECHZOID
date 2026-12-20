@@ -1,4 +1,5 @@
 import { Card, Chip, Field, Input } from "../../components/primitives";
+import { sampleEmail } from "../../domain/edition";
 
 /**
  * Renewal reminders: whether the CRM tells customers their licences are
@@ -135,7 +136,7 @@ export function RenewalRemindersPanel({
                     <Input
                       value={stored.noReplyAddress ?? ""}
                       disabled={!canEdit}
-                      placeholder="no-reply@techzoidtechnologies.com"
+                      placeholder={sampleEmail("no-reply", "no-reply@techzoidtechnologies.com")}
                       onChange={(e) => save({ noReplyAddress: e.target.value })}
                     />
                   </Field>

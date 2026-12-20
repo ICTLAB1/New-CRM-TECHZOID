@@ -1,0 +1,102 @@
+# Deploys the SUBSCRIPTION EDITION (the CRM sold to other companies) from
+# branch claude/saas-edition to its own Azure resource group, techzoid-saas.
+#
+# TechZoid's own CRM is a different workflow, branch and resource group;
+# nothing here touches it.
+#
+# Until infra/saas/create.sh has been run once, this finds no resource
+# group and stops with a note — pushing to the branch is harmless.
+#
+# No keys are stored in GitHub: it signs in to Azure with the same
+# federated identity as the main deploy, and reads the Static Web App's
+# deploy token and the database addresses from Azure at run time.
+name: deploy the subscription edition
+
+on:
+  push:
+    branches: [ claude/saas-edition ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-saas
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AZURE_CLIENT_ID: "e11daa33-1f77-49db-b9c7-8f468d55f705"
+  AZURE_TENANT_ID: "1d063589-6565-42de-8055-92aca1128f35"
+  AZURE_SUBSCRIPTION_ID: "488bfe98-ea81-424c-8bc8-d97369a44759"
+  RG: techzoid-saas
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - name: install and test
+        run: |
+          npm ci
+          (cd api && npm ci)
+          npx vitest run api/lib/saas
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: is the Azure side built yet?
+        id: infra
+        run: |
+          if ! az group show -n "$RG" -o none 2>/dev/null; then
+            echo "::warning::Resource group $RG not found (or no access). Run infra/saas/create.sh once in Azure Cloud Shell, then re-run this workflow."
+            echo "ready=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ready=yes" >> "$GITHUB_OUTPUT"
+          echo "FA=$(az functionapp list -g "$RG" --query '[0].name' -o tsv)" >> "$GITHUB_ENV"
+          echo "WEB=$(az staticwebapp list -g "$RG" --query '[0].name' -o tsv)" >> "$GITHUB_ENV"
+
+      - name: build the app
+        if: steps.infra.outputs.ready == 'yes'
+        run: npm run build:saas
+
+      - name: deploy token
+        if: steps.infra.outputs.ready == 'yes'
+        id: swa
+        run: |
+          T="$(az staticwebapp secrets list -g "$RG" -n "$WEB" --query properties.apiKey -o tsv)"
+          echo "::add-mask::$T"
+          echo "token=$T" >> "$GITHUB_OUTPUT"
+
+      - name: deploy the website and console
+        if: steps.infra.outputs.ready == 'yes'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: upload
+          app_location: dist
+          skip_app_build: true
+
+      - name: deploy the API
+        if: steps.infra.outputs.ready == 'yes'
+        run: |
+          bash infra/package-api.sh "$RUNNER_TEMP/api.zip"
+          az functionapp deployment source config-zip -g "$RG" -n "$FA" --src "$RUNNER_TEMP/api.zip" -o none
+
+      - name: update the control database and every customer's database
+        if: steps.infra.outputs.ready == 'yes'
+        run: |
+          get() { az functionapp config appsettings list -g "$RG" -n "$FA" --query "[?name=='$1'].value | [0]" -o tsv; }
+          CONTROL_DATABASE_URL="$(get CONTROL_DATABASE_URL)"; echo "::add-mask::$CONTROL_DATABASE_URL"
+          SAAS_PG_URL="$(get SAAS_PG_URL)"; echo "::add-mask::$SAAS_PG_URL"
+          PG="$(az postgres flexible-server list -g "$RG" --query '[0].name' -o tsv)"
+          IP="$(curl -fsS https://api.ipify.org)"
+          az postgres flexible-server firewall-rule create -g "$RG" -n "$PG" -r gh-deploy --start-ip-address "$IP" --end-ip-address "$IP" -o none
+          trap 'az postgres flexible-server firewall-rule delete -g "$RG" -n "$PG" -r gh-deploy --yes -o none' EXIT
+          CONTROL_DATABASE_URL="$CONTROL_DATABASE_URL" SAAS_PG_URL="$SAAS_PG_URL" node saas/upgrade.mjs

@@ -968,7 +968,11 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
        back rather than printing wrong. */
     stamp: c.stamp && c.stampW && c.stampH
       ? { src: String(c.stamp), w: Number(c.stampW), h: Number(c.stampH) }
-      : COMPANY_STAMP,
+      /* TechZoid's own seal is only ever TechZoid's — the same test the
+         PDF bands use. Any other company (every customer of the
+         subscription edition) prints no stamp until it uploads its own:
+         somebody else's company seal on a quotation is a forgery. */
+      : /^\s*techzoid\b/i.test(String(c.name ?? "")) || !c.name ? COMPANY_STAMP : null,
     acceptance: showAcceptance
       ? isPurchaseOrder
         ? {

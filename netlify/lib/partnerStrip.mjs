@@ -23,6 +23,7 @@
  * the alt text or the width drift apart.
  */
 
+import { isSaas } from "../../api/lib/saas/context.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
 
 export const SIGNATURE_IMAGE_PATH = "/brand/email-signature.png";
@@ -51,7 +52,8 @@ const HTTPS_URL = /^https:\/\/[^\s"'<>]+$/i;
  */
 export function partnerStripUrl(company = {}, env = process.env) {
   const configured = String(company.signatureImage ?? "").trim();
-  const chosen = configured || (company.signatureImage === undefined ? SIGNATURE_IMAGE_PATH : "");
+  /* The hosted strip is TechZoid's partner badges: never a customer's default. */
+  const chosen = configured || (company.signatureImage === undefined && !isSaas() ? SIGNATURE_IMAGE_PATH : "");
   if (!chosen) return "";
 
   if (HTTPS_URL.test(chosen)) return chosen;

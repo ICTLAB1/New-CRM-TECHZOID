@@ -12,7 +12,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "bash scripts/verify.sh",
-    "build:android": "tsc -b && vite build --mode android && cap sync android"
+    "build:android": "tsc -b && vite build --mode android && cap sync android",
+    "build:saas": "tsc -b && vite build --mode saas && node saas/copy-console.mjs",
+    "dev:saas": "node saas/dev-server.mjs"
   },
   "dependencies": {
     "@azure/msal-browser": "^5.23.0",

@@ -1,3 +1,5 @@
+import { IS_SAAS } from "../domain/edition";
+
 /**
  * The company's own logo, as the INTERFACE shows it.
  *
@@ -21,7 +23,7 @@
  * reason: the code once named a file before anybody had put it there,
  * and every email went out with a broken-image icon.
  */
-export const COMPANY_LOCKUP_PATH = "/brand/company-lockup.png";
+export const COMPANY_LOCKUP_PATH = IS_SAAS ? "/saas/product-lockup.svg" : "/brand/company-lockup.png";
 
 /**
  * Microsoft's four-square mark, for the "Sign in with Microsoft" button.

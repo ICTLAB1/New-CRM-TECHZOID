@@ -3,6 +3,10 @@ import { adminClient, isAdmin, signedInProfile } from "../lib/auth.mjs";
 import { isEmail, str } from "../lib/validate.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { asService } from "../../api/lib/db.mjs";
+import { currentTenant, isSaas } from "../../api/lib/saas/context.mjs";
+import { seatCheck } from "../../api/lib/saas/licence.mjs";
+import { setPassword } from "../../api/lib/localAuth.mjs";
+import bcrypt from "bcryptjs";
 
 /**
  * Team accounts.
@@ -94,6 +98,16 @@ async function createUser(event, admin, body, caller) {
      the company membership. See the note in the original Supabase version. */
   const profileRole = PROFILE_ROLES.includes(role) ? role : "Sales";
 
+  /* THE SUBSCRIPTION EDITION: a password of their own (there is no
+     Microsoft directory behind a customer's workspace), and no more people
+     than the seats bought. */
+  const saas = isSaas();
+  const password = String(body.password ?? "");
+  if (saas && password.length < 8) {
+    return fail(event, 400, "Set a password of at least 8 characters for them.");
+  }
+  const hash = saas ? await bcrypt.hash(password, 10) : null;
+
   try {
     const userId = await asService(async (db) => {
       const dup = await db.query(
@@ -101,9 +115,18 @@ async function createUser(event, admin, body, caller) {
       if (dup.rowCount) {
         const e = new Error("dup"); e.code = "DUP"; throw e;
       }
+      if (saas) {
+        const t = currentTenant();
+        const used = (await db.query(
+          "select count(*)::int n from public.profiles where coalesce(email, '') <> ''")).rows[0].n;
+        const seat = seatCheck({ seats: t?.licence?.seats ?? 0, used, plan: t?.licence?.plan });
+        if (!seat.allowed) {
+          const e = new Error("seats"); e.code = "SEATS"; e.limit = seat.limit; throw e;
+        }
+      }
       const u = await db.query(
-        "insert into auth.users (email, raw_user_meta_data) values ($1, jsonb_build_object('name', $2::text)) returning id",
-        [email, name]);
+        "insert into auth.users (email, raw_user_meta_data, encrypted_password) values ($1, jsonb_build_object('name', $2::text), $3) returning id",
+        [email, name, hash]);
       const id = u.rows[0].id;
       /* ON CONFLICT: a database that still has the Supabase trigger will
          already have made this row; either way it ends up as given here. */
@@ -123,10 +146,16 @@ async function createUser(event, admin, body, caller) {
     });
     return json(event, 200, {
       success: true, userId, joinedCompany: company.name || "",
-      emailSent: false, emailError: null, note: ENTRA_NOTE,
+      emailSent: false,
+      emailError: saas ? "Share the sign-in details with them yourself: your workspace code, their email and this password." : null,
+      note: saas ? null : ENTRA_NOTE,
     });
   } catch (err) {
     if (err?.code === "DUP") return fail(event, 400, `${email} is already on the team.`);
+    if (err?.code === "SEATS") {
+      return fail(event, 402,
+        `All ${err.limit} user licences are in use. Remove someone first, or ask your CRM provider to add more users.`);
+    }
     return fail(event, 500, "That team member couldn't be added.", err?.message);
   }
 }
@@ -173,6 +202,17 @@ async function updateUser(event, admin, body) {
 }
 
 async function resetPassword(event) {
+  if (isSaas()) {
+    const body = readJson(event) ?? {};
+    const userId = str(body.userId, 64);
+    if (!userId) return fail(event, 400, "Which account? No user was given.");
+    try {
+      await asService((db) => setPassword(db, userId, body.newPassword));
+    } catch (err) {
+      return fail(event, 400, err?.name === "AuthError" ? err.message : "That password couldn't be changed.", err?.message);
+    }
+    return json(event, 200, { success: true });
+  }
   return fail(event, 400,
     "Passwords are managed by Microsoft now. Reset it in the Microsoft 365 admin centre, or the person can use 'Forgot password' on the Microsoft sign-in page.");
 }
@@ -211,13 +251,20 @@ async function deleteUser(event, admin, body, callerId) {
       await db.query("delete from public.company_members where user_id = $1", [userId]);
       await db.query(
         "update public.profiles set entra_oid = null, email = '', role = 'Sales' where id = $1", [userId]);
+      /* No password and no live session either: in the subscription
+         edition this is what frees their user licence. */
+      await db.query("update auth.users set encrypted_password = null where id = $1", [userId]);
+      await db.query(
+        "update auth.refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null", [userId]);
     });
   } catch (err) {
     return fail(event, 500, "That account couldn't be removed.", err?.message);
   }
   return json(event, 200, {
     success: true,
-    note: "Their quotations and records are kept. To stop them signing in to Microsoft entirely, remove them in Azure portal → Microsoft Entra ID → Users.",
+    note: isSaas()
+      ? "Their quotations and records are kept, and their user licence is free for someone else."
+      : "Their quotations and records are kept. To stop them signing in to Microsoft entirely, remove them in Azure portal → Microsoft Entra ID → Users.",
   });
 }
 

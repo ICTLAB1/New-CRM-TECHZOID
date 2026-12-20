@@ -3,6 +3,9 @@ import { Button, Field, Input } from "../components/primitives";
 import { sendPasswordReset, signIn, signInWithMicrosoft, usesMicrosoftSignIn } from "../data/session";
 import { COMPANY_LOCKUP_PATH, MICROSOFT_MARK_PATH, SIGNIN_BACKDROP_PATH } from "./brand";
 import { NavIcon } from "./NavIcon";
+import { IS_SAAS, PRODUCT_NAME } from "../domain/edition";
+import { getWorkspace, isValidCode, normaliseCode, setWorkspace } from "../saas/workspace";
+import { forgetSupabase } from "../data/supabase";
 
 /**
  * Sign in.
@@ -90,7 +93,7 @@ function Aside() {
           drawn for — the same decision as the navigation rail, and the
           reason is in public/brand/README.md. */}
       <div className="signin-aside-logo">
-        <img src={COMPANY_LOCKUP_PATH} alt="TechZoid Technologies" />
+        <img src={COMPANY_LOCKUP_PATH} alt={PRODUCT_NAME} />
       </div>
 
       <div className="signin-aside-ink">
@@ -113,7 +116,7 @@ function Aside() {
         </ul>
       </div>
 
-      <p className="signin-foot">TechZoid Technologies Private Limited</p>
+      <p className="signin-foot">{IS_SAAS ? PRODUCT_NAME : "TechZoid Technologies Private Limited"}</p>
       <div className="signin-glow" aria-hidden="true" />
       <Trail />
     </aside>
@@ -145,7 +148,7 @@ function Frame({ children, uses = false }: { children: ReactNode; uses?: boolean
       <div className="signin-main">
         <div className="signin-card">
           <div className="signin-card-logo">
-            <img src={COMPANY_LOCKUP_PATH} alt="TechZoid Technologies" />
+            <img src={COMPANY_LOCKUP_PATH} alt={PRODUCT_NAME} />
           </div>
           {children}
           {uses ? <Uses /> : null}
@@ -170,10 +173,37 @@ export function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  /* Subscription edition: which company's CRM. Remembered after the first
+     time, and pre-filled from a ?w= link. */
+  const [code, setCode] = useState(() => getWorkspace());
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(""); setBusy(true);
+    setError("");
+    if (IS_SAAS) {
+      if (!isValidCode(code)) {
+        setError("Enter your workspace code — your admin has it. It's the short name, like \"acme\".");
+        return;
+      }
+      const changed = normaliseCode(code) !== getWorkspace();
+      setWorkspace(normaliseCode(code));
+      if (changed) {
+        /* A different company: its own session store, so start the app
+           afresh once signed in rather than reuse the one built for the
+           previous code. */
+        setBusy(true);
+        try {
+          forgetSupabase();
+          await signIn(email, password);
+          window.location.reload();
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Couldn't sign in.");
+          setBusy(false);
+        }
+        return;
+      }
+    }
+    setBusy(true);
     try {
       await signIn(email, password);
       /* Nothing to do on success: the session change reloads the app. */
@@ -205,7 +235,7 @@ export function SignIn() {
     return (
       <Frame uses>
         <h2 className="signin-title">Welcome back</h2>
-        <p className="signin-welcome">Sign in to access your TechZoid Sales CRM</p>
+        <p className="signin-welcome">{IS_SAAS ? "Sign in to your company's workspace" : "Sign in to access your TechZoid Sales CRM"}</p>
         <div className="stack">
           <Button
             tone="primary"
@@ -241,14 +271,27 @@ export function SignIn() {
   return (
     <Frame uses>
       <h2 className="signin-title">Welcome back</h2>
-      <p className="signin-welcome">Sign in to access your TechZoid Sales CRM</p>
+      <p className="signin-welcome">{IS_SAAS ? "Sign in to your company's workspace" : "Sign in to access your TechZoid Sales CRM"}</p>
       <form onSubmit={(e) => void submit(e)}>
         <div className="stack">
+          {IS_SAAS ? (
+            <Field label="Workspace code">
+              <Input
+                autoComplete="organization"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus={!code}
+                placeholder="e.g. acme"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </Field>
+          ) : null}
           <Field label="Email">
             <Input
               type="email"
               autoComplete="username"
-              autoFocus
+              autoFocus={!IS_SAAS || !!code}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -274,10 +317,16 @@ export function SignIn() {
             <Arrow />
           </Button>
 
-          <div className="spread wrap">
-            <Button tone="quiet" size="sm" onClick={() => void reset()}>Forgot your password?</Button>
-            <span className="field-hint">Accounts are created by an admin.</span>
-          </div>
+          {IS_SAAS ? (
+            <p className="field-hint" style={{ margin: 0 }}>
+              Forgotten your password? Your admin can set a new one from Team. Accounts are created by your admin.
+            </p>
+          ) : (
+            <div className="spread wrap">
+              <Button tone="quiet" size="sm" onClick={() => void reset()}>Forgot your password?</Button>
+              <span className="field-hint">Accounts are created by an admin.</span>
+            </div>
+          )}
         </div>
       </form>
     </Frame>

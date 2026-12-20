@@ -4,6 +4,7 @@ import { sendMail } from "../lib/mailer.mjs";
 import { nextStatus, parseWebhook } from "../lib/whatsappEvents.mjs";
 import { alertEmailOf } from "../lib/whatsappConsent.mjs";
 import { escapeHtml } from "../lib/html.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 /**
  * The address Meta calls when a customer writes to us, or when a message we
@@ -249,7 +250,7 @@ async function alert(admin, company, message) {
     console.error("whatsapp-webhook: could not read who to tell —", err?.message ?? err);
   }
 
-  const to = alertEmailOf(settings, DEFAULT_ALERT_TO);
+  const to = alertEmailOf(settings, isSaas() ? (settings?.company?.email ?? "") : DEFAULT_ALERT_TO);
   if (!to) return;
 
   const who = customerName || message.name || message.from;

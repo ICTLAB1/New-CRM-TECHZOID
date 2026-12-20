@@ -5,6 +5,7 @@ import { fnUrl } from "../../data/functions";
 import {
   whatsappStatus, type WhatsAppStatus, type WhatsAppTemplateStatus,
 } from "../../data/whatsappStatus";
+import { IS_SAAS, sampleEmail } from "../../domain/edition";
 
 /**
  * WhatsApp: what goes out by itself, and whether any of it can.
@@ -256,13 +257,13 @@ export function WhatsAppPanel({
           </div>
           <Field
             label="Email the alert to"
-            hint="Leave empty to use abhinav.jain@techzoidtechnologies.com."
+            hint={IS_SAAS ? "Leave empty to use the company email." : "Leave empty to use abhinav.jain@techzoidtechnologies.com."}
           >
             <Input
               type="email"
               value={alertEmail}
               disabled={!canEdit}
-              placeholder="abhinav.jain@techzoidtechnologies.com"
+              placeholder={sampleEmail("you", "abhinav.jain@techzoidtechnologies.com")}
               onChange={(e) => setAlertEmail(e.target.value)}
               onBlur={() => {
                 const clean = alertEmail.trim();

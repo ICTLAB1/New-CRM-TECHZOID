@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 /**
  * The invitation to leave a Google review, at the foot of a customer email.
  *
@@ -34,7 +35,9 @@
  * deployment nobody has configured, which is every deployment on the day
  * this ships.
  */
-export const REVIEW_URL = "https://g.page/r/CabWioL1kTckEBM/review";
+/* TechZoid's own Google review page. The subscription edition has no
+   built-in link: a customer's emails carry their own, once set. */
+export const REVIEW_URL = IS_SAAS ? "" : "https://g.page/r/CabWioL1kTckEBM/review";
 
 /** The invitation, in the words that appear on screen. */
 export const REVIEW_HEADING = "How did we do?";

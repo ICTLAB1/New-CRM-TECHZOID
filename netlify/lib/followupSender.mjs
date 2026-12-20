@@ -56,6 +56,7 @@
 
 import { EMAIL_RE } from "./validate.mjs";
 import { MAX_CC } from "./renewalCc.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 const clean = (v) => String(v ?? "").trim();
 const SEPARATORS = /[,;\s]+/;
@@ -104,7 +105,7 @@ export function followupSender({ settings = {}, ownerId = null, ownerEmail = "" 
      have to be distinguishable, which is why this is not `|| DEFAULT_FROM`:
      a company that deliberately cleared the field would have had it handed
      straight back. */
-  const configured = block.fromAddress === undefined ? DEFAULT_FROM : clean(block.fromAddress);
+  const configured = block.fromAddress === undefined ? (isSaas() ? "" : DEFAULT_FROM) : clean(block.fromAddress);
 
   /* ANYTHING THAT IS NOT AN ADDRESS FALLS BACK rather than being sent.
      The field is free text. A typo here would otherwise be a From header

@@ -33,6 +33,7 @@
  */
 
 import { escapeHtml } from "./html.mjs";
+import { isSaas } from "../../api/lib/saas/context.mjs";
 
 /* The palette, the page width and the gutter, exactly as emailTemplate.ts
    holds them. Changed in one, they have to change in the other, and the
@@ -174,7 +175,10 @@ export function registrationLine(company) {
 export function letterheadCompany(settings = {}, origin = "") {
   const company = settings.company ?? {};
   const uae = settings.uaeOffice ?? {};
-  const base = /^https:\/\//i.test(clean(origin)) ? `${clean(origin).replace(/\/+$/, "")}/brand` : "";
+  /* The hosted files under /brand are TechZoid's own artwork. A customer
+     of the subscription edition gets a typeset letterhead and their own
+     uploaded logo instead — never another company's. */
+  const base = !isSaas() && /^https:\/\//i.test(clean(origin)) ? `${clean(origin).replace(/\/+$/, "")}/brand` : "";
 
   const india = [
     clean(company.address),

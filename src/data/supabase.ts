@@ -1,4 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { IS_SAAS } from "../domain/edition";
+import { getWorkspace } from "../saas/workspace";
 
 /**
  * The Supabase client, created on first use rather than on import.
@@ -28,6 +30,19 @@ export function getSupabase(): SupabaseClient {
         "Supabase Dashboard -> Project Settings -> API.",
     );
   }
-  client = createClient(url, anonKey);
+  /* THE SUBSCRIPTION EDITION signs in against this app's own /api, which
+     speaks the same protocol — so the URL may be given as a path ("/api")
+     and is resolved against wherever the CRM is being served from. Each
+     workspace keeps its session under its own key, so two companies used
+     in one browser never hand each other a token. */
+  const resolved = url.startsWith("/") && typeof window !== "undefined" ? `${window.location.origin}${url}` : url;
+  client = IS_SAAS
+    ? createClient(resolved, anonKey, { auth: { storageKey: `crm-auth-${getWorkspace() || "none"}` } })
+    : createClient(resolved, anonKey);
   return client;
+}
+
+/** Drop the client so the next call builds one for the current workspace. */
+export function forgetSupabase(): void {
+  client = null;
 }

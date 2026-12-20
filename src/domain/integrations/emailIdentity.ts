@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 import { REVIEW_BADGE_PATH } from "./reviewInvite";
 import type { EmailCompany } from "./emailTemplate";
 
@@ -167,7 +168,8 @@ function emailLogo(
   if (/^https?:\/\//i.test(configured)) return configured;
 
   const base = (origin ?? (typeof window === "undefined" ? "" : window.location.origin)).trim();
-  if (!COMPANY_LOGO_PATH || !base) return undefined;
+  /* The hosted wordmark is TechZoid's: never another company's default. */
+  if (IS_SAAS || !COMPANY_LOGO_PATH || !base) return undefined;
   return absoluteUrl(COMPANY_LOGO_PATH, base);
 }
 
@@ -217,7 +219,7 @@ export function emailCompanyFrom(
      broken-image icon and a paragraph of alt text in a customer's inbox. */
   const configured = text(company["signatureImage"]).trim();
   const fallback = SIGNATURE_IMAGE_PATH.trim();
-  const chosen = configured || (company["signatureImage"] === undefined ? fallback : "");
+  const chosen = configured || (company["signatureImage"] === undefined && !IS_SAAS ? fallback : "");
   const resolved = chosen ? absoluteUrl(chosen, options.origin) : "";
 
   /* AND ONLY IF IT CAME OUT ABSOLUTE.
@@ -298,7 +300,7 @@ export function emailCompanyFrom(
        absolute, or nothing at all. The layout renders without its pictures
        rather than with a page of broken-image icons, which is why every
        word in it is text. */
-    brandBase: /^https:\/\//i.test(absoluteUrl("/brand", options.origin))
+    brandBase: !IS_SAAS && /^https:\/\//i.test(absoluteUrl("/brand", options.origin))
       ? absoluteUrl("/brand", options.origin)
       : "",
   };

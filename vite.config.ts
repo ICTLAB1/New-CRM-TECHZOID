@@ -1,10 +1,22 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { fileURLToPath, URL } from "node:url";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+/* The subscription edition (`--mode saas`) is installed under its own
+   product name; TechZoid's own build is unchanged. */
+const env = loadEnv(mode, process.cwd(), "VITE_");
+const saas = env.VITE_SAAS === "on";
+const product = env.VITE_PRODUCT_NAME || "Sales CRM";
+return {
   plugins: [
+    saas && {
+      name: "saas-title",
+      transformIndexHtml: (html: string) => html
+        .replace(/<title>[^<]*<\/title>/, `<title>${product}</title>`)
+        .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${product}`),
+    },
     react(),
     /* THE CRM AS AN APP. Installable from the browser on iPhone and Android
        (Add to Home Screen / Install app), opens full-screen with its own
@@ -17,9 +29,9 @@ export default defineConfig({
       injectRegister: "auto",
       includeAssets: ["favicon.png", "apple-touch-icon.png"],
       manifest: {
-        name: "TechZoid CRM",
-        short_name: "TechZoid",
-        description: "TechZoid sales, quotations, orders and invoices.",
+        name: saas ? product : "TechZoid CRM",
+        short_name: saas ? product : "TechZoid",
+        description: saas ? "Sales, quotations, orders and invoices." : "TechZoid sales, quotations, orders and invoices.",
         start_url: "/",
         scope: "/",
         display: "standalone",
@@ -58,4 +70,5 @@ export default defineConfig({
   },
   /* Test configuration lives in vitest.config.ts, which takes precedence
      over this file. Keeping a second copy here is how the two drift. */
+};
 });

@@ -1,3 +1,5 @@
+
+import { withWorkspaceParam } from "../../api/lib/saas/context.mjs";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
@@ -118,5 +120,5 @@ export function invoiceLinkFor(token, env = process.env) {
   const base = String(env?.CRM_PUBLIC_URL ?? env?.APP_URL ?? env?.URL ?? "").trim().replace(/\/+$/, "");
   if (!base || !token) return "";
   if (!/^https:\/\//i.test(base)) return "";
-  return `${base}/api/invoice-pdf?t=${encodeURIComponent(token)}`;
+  return withWorkspaceParam(`${base}/api/invoice-pdf?t=${encodeURIComponent(token)}`);
 }

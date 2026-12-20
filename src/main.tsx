@@ -8,12 +8,16 @@ import "./styles/motion.css";
 import { MotionConfig } from "motion/react";
 import { App } from "./app/App";
 import { installUxMotion } from "./app/uxMotion";
+import { installWorkspaceFetch } from "./saas/workspace";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element in index.html");
 
 /* Ripples on press and cards revealing as they scroll in — see uxMotion.ts. */
 installUxMotion();
+
+/* Subscription edition only: every /api call names its workspace. */
+installWorkspaceFetch();
 
 createRoot(root).render(
   <StrictMode>

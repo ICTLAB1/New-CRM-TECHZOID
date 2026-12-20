@@ -1,4 +1,5 @@
 import pg from "pg";
+import { currentTenant, isSaas } from "./saas/context.mjs";
 
 /**
  * The only way this application talks to Azure Database for PostgreSQL.
@@ -43,8 +44,43 @@ installTypeParsers();
 
 let pool = null;
 
+/* ── THE MULTI-CUSTOMER EDITION ───────────────────────────────────────
+   With SAAS_MODE=on every customer has their OWN database on the same
+   server, and the pool is chosen by the customer this request is for
+   (saas/context.mjs). There is deliberately no fallback: in SaaS mode a
+   query with no customer attached throws instead of picking a default
+   database, because "the default" is somebody else's data. */
+const tenantPools = new Map();
+
+function tenantPool(tenant) {
+  const existing = tenantPools.get(tenant.dbName);
+  if (existing) return existing;
+  const base = process.env.SAAS_PG_URL;
+  if (!base) throw new Error("SAAS_PG_URL is not configured.");
+  const url = new URL(base);
+  url.pathname = `/${tenant.dbName}`;
+  const p = new Pool({
+    connectionString: url.toString(),
+    ssl: process.env.PGSSL === "off" ? false : { rejectUnauthorized: true },
+    /* Small per customer: many customers share one server's connection
+       limit. Idle connections close after 30 seconds. */
+    max: Number(process.env.PGPOOL_MAX_TENANT || 3),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    statement_timeout: Number(process.env.PGSTATEMENT_TIMEOUT_MS || 15_000),
+  });
+  p.on("error", (err) => console.error(`pg pool error (${tenant.slug}):`, err?.message ?? err));
+  tenantPools.set(tenant.dbName, p);
+  return p;
+}
+
 /** Lazily built so importing this file does not require a database. */
 export function getPool() {
+  if (isSaas()) {
+    const tenant = currentTenant();
+    if (!tenant) throw new Error("No workspace for this request — refusing to guess a database.");
+    return tenantPool(tenant);
+  }
   if (pool) return pool;
   const connectionString = process.env.PGCONNECTION_STRING || process.env.DATABASE_URL;
   if (!connectionString) throw new Error("No database connection string configured.");
@@ -135,6 +171,7 @@ async function inTransaction(role, userId, fn) {
 
 /** Close the pool. For tests and for a graceful function shutdown. */
 export async function closePool() {
+  for (const [name, p] of tenantPools) { tenantPools.delete(name); await p.end(); }
   if (!pool) return;
   const p = pool;
   pool = null;
