@@ -42,7 +42,11 @@ HAVE_URL="$(fa_setting CONTROL_DATABASE_URL)"
 if [ -n "$STATE" ] && [ "$STATE" != "Ready" ] && [ -z "$HAVE_URL" ]; then
   # A server left half-made by an earlier failed attempt: start it again.
   echo "server is in state '$STATE' and was never used: removing it"
-  az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none
+  [ "$STATE" = "Dropping" ] || az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none 2>/dev/null || true
+  for i in $(seq 1 40); do
+    az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null || break
+    sleep 15
+  done
   STATE=""
 fi
 if [ -n "$STATE" ] && [ -z "$HAVE_URL" ]; then
@@ -82,6 +86,10 @@ print(" ".join(sorted(out)))' 2>/dev/null || true)"
       grep -v "^WARNING" /tmp/pgerr | head -5
       # Clear any half-made server before trying elsewhere.
       az postgres flexible-server delete -g "$RG" -n "$PG" --yes -o none 2>/dev/null || true
+      for i in $(seq 1 40); do
+        az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null || break
+        sleep 15
+      done
     done
   done
   [ -n "$made" ] || { echo "::error::no PostgreSQL size was available in any nearby region"; exit 1; }
