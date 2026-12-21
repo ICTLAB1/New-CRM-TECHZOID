@@ -201,16 +201,14 @@ export async function handler(event) {
   });
 }
 
-/** The public https origin a vendor's link is built on, or "". */
-export function publicOrigin(env = process.env) {
-  const origin = String(env.CRM_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
-  /* HOST AND PORT ONLY. The looser `[^/\s]+` lets a query string
-     through — "https://host?x=1" passes it — and the link is then built
-     as "https://host?x=1/rfq/<token>", which puts the secret in a path
-     under a query and reaches nothing. Caught by the test, not by
-     review. */
-  return /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin) ? origin : "";
-}
+/**
+ * The public https origin a vendor's link is built on, or "".
+ *
+ * Host and port only, and the same rule the portal link uses — see
+ * ../lib/publicOrigin for why that matters and what a looser one did.
+ */
+import { publicOrigin } from "../lib/publicOrigin.mjs";
+export { publicOrigin };
 
 /**
  * When a vendor's link stops working.

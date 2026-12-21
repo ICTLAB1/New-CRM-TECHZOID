@@ -25,15 +25,17 @@ import { mintPortalToken, portalUrlFor, websiteLinkExpiry, websiteLinkLabel } fr
 const REFUSED = "Not available.";
 
 /**
- * The public https origin a portal link is built on, or "" when it is not
- * configured. Exported so the rule can be tested without standing up the
- * whole handler, which needs a database, a signature and a rate limiter
- * before it ever reaches this line.
+ * The public https origin a portal link is built on, or "" when it is
+ * not configured.
+ *
+ * ONE RULE FOR EVERY LINK THIS CRM SENDS — see ../lib/publicOrigin. The
+ * copy that used to live here was looser than the supplier side's and
+ * let a query string through, so the same CRM_PUBLIC_URL could build a
+ * working link on one endpoint and a broken one on the other.
+ * Re-exported because callers and tests already import it from here.
  */
-export function publicOrigin(env = process.env) {
-  const origin = String(env.CRM_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
-  return /^https:\/\/[^/\s]+$/i.test(origin) ? origin : "";
-}
+import { publicOrigin } from "../lib/publicOrigin.mjs";
+export { publicOrigin };
 
 export async function handler(event) {
   const stop = guard(event, "POST", "POST, OPTIONS");
