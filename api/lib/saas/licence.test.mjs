@@ -105,3 +105,26 @@ describe("prices", () => {
     expect(p.amount).toBeCloseTo(24000 * 183 / 365, 2);
   });
 });
+
+import { applyCoupon, couponProblem } from "./licence.mjs";
+describe("coupons", () => {
+  const base = { unitPrice: 999, amount: 35964, gst: 6473.52, total: 42437.52, discountPct: 0 };
+  it("takes a percentage off the term and redoes GST", () => {
+    const q = applyCoupon(base, { code: "LAUNCH20", kind: "percent", value: 20 });
+    expect(q).toMatchObject({ couponCode: "LAUNCH20", couponDiscount: 7192.8, amount: 28771.2, gst: 5178.82, listAmount: 35964 });
+  });
+  it("a flat amount never takes the price below zero", () => {
+    expect(applyCoupon({ ...base, amount: 500 }, { code: "BIG", kind: "flat", value: 1000 }).amount).toBe(0);
+  });
+  it("refuses with a reason", () => {
+    const c = { code: "X", active: true, kind: "percent", value: 10, plans: ["professional"], terms: [36], applies_to: "new", valid_until: "2026-12-01", max_uses: 2 };
+    const ctx = { plan: "professional", termMonths: 36, kind: "new", today: "2026-11-01", uses: 0 };
+    expect(couponProblem(c, ctx)).toBeNull();
+    expect(couponProblem(c, { ...ctx, plan: "standard" })).toMatch(/standard plan/);
+    expect(couponProblem(c, { ...ctx, termMonths: 12 })).toMatch(/3-year/);
+    expect(couponProblem(c, { ...ctx, kind: "renewal" })).toMatch(/new customers only/);
+    expect(couponProblem(c, { ...ctx, today: "2026-12-21" })).toMatch(/expired/);
+    expect(couponProblem(c, { ...ctx, uses: 2 })).toMatch(/used up/);
+    expect(couponProblem(null, ctx)).toMatch(/doesn't exist/);
+  });
+});

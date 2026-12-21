@@ -177,6 +177,41 @@ export function quote({ pricePerUserMonth, seats, termMonths, threeYearDiscountP
 }
 
 /**
+ * Take a coupon off a quote. Percent comes off the term amount; flat comes
+ * off once, never below zero. GST is worked out again on what is left.
+ */
+export function applyCoupon(q, coupon, gstPct = 18) {
+  if (!coupon) return { ...q, couponCode: "", couponDiscount: 0, listAmount: q.amount };
+  const off = coupon.kind === "percent"
+    ? round2(q.amount * Number(coupon.value) / 100)
+    : round2(Math.min(Number(coupon.value), q.amount));
+  const amount = round2(q.amount - off);
+  const gst = round2(amount * gstPct / 100);
+  return { ...q, listAmount: q.amount, couponCode: coupon.code, couponDiscount: off, amount, gst, total: round2(amount + gst) };
+}
+
+/**
+ * Whether a coupon may be used on this sale. Returns a reason when it can't.
+ * `uses` is how many subscriptions already carry it.
+ */
+export function couponProblem(coupon, { plan, termMonths, kind, today, uses = 0 }) {
+  if (!coupon) return "That coupon code doesn't exist.";
+  if (!coupon.active) return "That coupon has been switched off.";
+  const day = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d ?? "").slice(0, 10));
+  if (coupon.valid_from && day(coupon.valid_from) > today) return `That coupon starts on ${day(coupon.valid_from)}.`;
+  if (coupon.valid_until && day(coupon.valid_until) < today) return `That coupon expired on ${day(coupon.valid_until)}.`;
+  if (coupon.max_uses && uses >= coupon.max_uses) return "That coupon has been used up.";
+  if (coupon.plans?.length && !coupon.plans.includes(plan)) return `That coupon isn't for the ${plan} plan.`;
+  if (coupon.terms?.length && !coupon.terms.map(Number).includes(Number(termMonths))) {
+    return `That coupon is only for ${coupon.terms.map((m) => (m >= 36 ? "3-year" : "1-year")).join(" or ")} terms.`;
+  }
+  if (coupon.applies_to !== "both" && coupon.applies_to !== kind) {
+    return coupon.applies_to === "new" ? "That coupon is for new customers only." : "That coupon is for renewals only.";
+  }
+  return null;
+}
+
+/**
  * What extra seats cost for the rest of the current term — charged for the
  * days remaining, so adding 2 users with 3 months left costs 3 months.
  */

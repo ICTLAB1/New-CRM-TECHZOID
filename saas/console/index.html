@@ -244,6 +244,7 @@ function renderShell() {
           <button data-v="renewals" class="${state.view === "renewals" ? "on" : ""}">Needs attention <span class="num">${attention}</span></button>
           <button data-v="support" class="${state.view === "support" ? "on" : ""}">Support tickets <span class="num">${state.data.support?.unread ? `<span class="dot"></span>` : ""}${state.data.support?.active ?? 0}</span></button>
           <button data-v="plans" class="${state.view === "plans" ? "on" : ""}">Plans & pricing</button>
+          <button data-v="coupons" class="${state.view === "coupons" ? "on" : ""}">Coupons</button>
           <button data-v="team" class="${state.view === "team" ? "on" : ""}">Console users</button>
         </nav>
         <div class="foot">Today ${date(state.data.today)}<br/><button id="out">Sign out</button></div>
@@ -255,7 +256,7 @@ function renderShell() {
   document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { state.view = b.dataset.v; renderShell(); }));
   $("#out").onclick = () => { token = ""; sessionStorage.removeItem("console.token"); renderGate(); };
   $("#scrim").onclick = closeDrawer;
-  ({ customers: viewCustomers, renewals: viewRenewals, support: viewSupport, plans: viewPlans, team: viewTeam })[state.view]();
+  ({ customers: viewCustomers, renewals: viewRenewals, support: viewSupport, plans: viewPlans, coupons: viewCoupons, team: viewTeam })[state.view]();
 }
 
 function kpis(ts) {
@@ -361,6 +362,7 @@ function newCustomer() {
         <label>Agreed price / user / month <input id="pr" type="number" placeholder="list price" /><span class="hint">Leave blank for list (3-yr discount applies).</span></label>
         <label>One-time set-up fee<input id="of" type="number" placeholder="0" /></label>
         <label>Invoice no.<input id="iv" /></label>
+        <label>Coupon code<input id="cc" placeholder="optional" style="text-transform:uppercase" /></label>
       </div>
       <div style="margin-top:14px" class="receipt" id="rc">…</div>
       <div class="section">Their first Admin</div>
@@ -385,18 +387,20 @@ function newCustomer() {
     const plan = $("#pl").value; const isTrial = plan === "trial";
     $("#tm").style.opacity = isTrial ? .4 : 1;
     try {
-      const q = await api("quote", { plan, seats: +$("#se").value, termMonths: isTrial ? 0 : term, price: $("#pr").value === "" ? undefined : +$("#pr").value });
+      const q = await api("quote", { plan, seats: +$("#se").value, termMonths: isTrial ? 0 : term, price: $("#pr").value === "" ? undefined : +$("#pr").value, coupon: $("#cc").value });
       const fee = +$("#of").value || 0;
       $("#rc").innerHTML = isTrial ? `<div><span>14-day free trial</span><span>₹0</span></div>` : `
-        <div><span>${$("#se").value} users × ₹${q.unitPrice}/mo × ${term} months</span><span>${inr(q.amount)}</span></div>
+        <div><span>${$("#se").value} users × ₹${q.unitPrice}/mo × ${term} months</span><span>${inr(q.listAmount ?? q.amount)}</span></div>
         ${q.discountPct ? `<div><span>3-year discount applied</span><span>${q.discountPct}%</span></div>` : ""}
+        ${q.couponCode ? `<div style="color:var(--good,#1a7f4b)"><span>Coupon ${esc(q.couponCode)}</span><span>− ${inr(q.couponDiscount)}</span></div>` : ""}
+        ${q.couponError ? `<div style="color:var(--bad)"><span>${esc(q.couponError)}</span><span></span></div>` : ""}
         ${fee ? `<div><span>Set-up fee</span><span>${inr(fee)}</span></div>` : ""}
         <div><span>GST 18%</span><span>${inr((q.amount + fee) * 0.18)}</span></div>
         <div class="tot"><span>Total</span><span>${inr((q.amount + fee) * 1.18)}</span></div>`;
     } catch (e) { $("#rc").textContent = e.message; }
   };
   document.querySelectorAll("#tm button").forEach((b) => (b.onclick = () => { term = +b.dataset.m; document.querySelectorAll("#tm button").forEach((x) => x.classList.toggle("on", x === b)); requote(); }));
-  ["pl", "se", "pr", "of"].forEach((id) => ($("#" + id).oninput = requote));
+  ["pl", "se", "pr", "of", "cc"].forEach((id) => ($("#" + id).oninput = requote));
   requote();
   $("#cx").onclick = closeDrawer;
   $("#ok").onclick = (e) => busy(e.target, async () => {
@@ -410,7 +414,7 @@ function newCustomer() {
         contactEmail: $("#ce").value, gstin: $("#gs").value, billingAddress: $("#ad").value, plan: $("#pl").value,
         seats: +$("#se").value, startsOn: $("#sd").value, termMonths: term, price: $("#pr").value === "" ? undefined : +$("#pr").value,
         onboardingFee: +$("#of").value || 0, invoiceRef: $("#iv").value, adminName: $("#an").value, adminEmail: $("#ae").value,
-        adminPassword: $("#ap").value, notes: $("#nt").value,
+        adminPassword: $("#ap").value, notes: $("#nt").value, coupon: $("#cc").value,
       });
       toast(r.welcomeSent ? `Customer created — welcome email sent to ${r.adminEmail}.` : `Customer created — their CRM is ready. The welcome email could not be sent; share the sign-in details yourself.`);
       state.data = await api("overview"); renderShell(); openCustomer(r.id);
@@ -426,7 +430,7 @@ async function openCustomer(id) {
   let tab = "subs";
   const tabs = {
     subs: () => `<table><thead><tr><th>Plan</th><th>Term</th><th>Users</th><th>From</th><th>To</th><th style="text-align:right">Amount</th></tr></thead><tbody>
-      ${d.subscriptions.map((s) => `<tr><td>${esc(s.plan_code)}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}</td></tr>`).join("")}</tbody></table>`,
+      ${d.subscriptions.map((s) => `<tr><td>${esc(s.plan_code)}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}${s.coupon_code ? `<div class="hint">coupon ${esc(s.coupon_code)} −${inr(s.coupon_discount)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`,
     money: () => `<div class="facts" style="margin-bottom:12px">
         <div class="fact"><span>Billed</span><b>${inr(t.money.billed)}</b></div><div class="fact"><span>GST</span><b>${inr(t.money.gst)}</b></div>
         <div class="fact"><span>Paid</span><b>${inr(t.money.paid)}</b></div><div class="fact"><span>Due</span><b style="color:${t.money.due > 0 ? "var(--bad)" : "inherit"}">${inr(t.money.due)}</b></div></div>
@@ -493,8 +497,21 @@ async function openCustomer(id) {
       form("Renew", `<label>Plan<select id="f1">${planOptions(l.plan && l.plan !== "trial" ? l.plan : "standard")}</select></label>
         <label>Term<select id="f2"><option value="12">1 year</option><option value="36">3 years</option></select></label>
         <label>Users<input id="f3" type="number" value="${l.seats}" /></label>
-        <label>Agreed price/user/mo<input id="f4" type="number" placeholder="list" /></label><label>Invoice no.<input id="f5" /></label>`,
-        async () => { const r = await api("renew", { id, plan: $("#f1").value, termMonths: +$("#f2").value, seats: +$("#f3").value, price: $("#f4").value === "" ? undefined : +$("#f4").value, invoiceRef: $("#f5").value }); return `Renewed ${date(r.startsOn)} → ${date(r.endsOn)} · ${inr(r.total)} incl. GST`; }, "Renew");
+        <label>Agreed price/user/mo<input id="f4" type="number" placeholder="list" /></label><label>Invoice no.<input id="f5" /></label>
+        <label>Coupon code<input id="f6" placeholder="optional" style="text-transform:uppercase" /></label>`,
+        async () => { const r = await api("renew", { id, plan: $("#f1").value, termMonths: +$("#f2").value, seats: +$("#f3").value, price: $("#f4").value === "" ? undefined : +$("#f4").value, invoiceRef: $("#f5").value, coupon: $("#f6").value }); return `Renewed ${date(r.startsOn)} → ${date(r.endsOn)} · ${inr(r.total)} incl. GST${r.couponCode ? ` (coupon ${r.couponCode} saved ${inr(r.couponDiscount)})` : ""}`; }, "Renew");
+      const rq = async () => {
+        if (!$("#aq")) return;
+        try {
+          const q = await api("quote", { plan: $("#f1").value, seats: +$("#f3").value, termMonths: +$("#f2").value, price: $("#f4").value === "" ? undefined : +$("#f4").value, coupon: $("#f6").value, renewal: true });
+          $("#aq").style.display = "";
+          $("#aq").innerHTML = `<div><span>${$("#f3").value} users × ₹${q.unitPrice}/mo × ${$("#f2").value} months</span><span>${inr(q.listAmount ?? q.amount)}</span></div>
+            ${q.couponCode ? `<div style="color:var(--good,#1a7f4b)"><span>Coupon ${esc(q.couponCode)}</span><span>− ${inr(q.couponDiscount)}</span></div>` : ""}
+            ${q.couponError ? `<div style="color:var(--bad)"><span>${esc(q.couponError)}</span><span></span></div>` : ""}
+            <div><span>GST 18%</span><span>${inr(q.gst)}</span></div><div class="tot"><span>Total</span><span>${inr(q.total)}</span></div>`;
+        } catch (e) { $("#aq").style.display = ""; $("#aq").textContent = e.message; }
+      };
+      ["f1", "f2", "f3", "f4", "f6"].forEach((k) => ($("#" + k).oninput = rq)); rq();
     } else if (a === "seats") {
       form("Change users", `<label>Users<input id="f1" type="number" value="${l.seats}" /><span class="hint">In use now: ${t.seatsUsed ?? "?"}. Extra users are charged for the rest of the term.</span></label>`,
         async () => { const r = await api("seats", { id, seats: +$("#f1").value }); return r.charge ? `Users updated · pro-rata charge ${inr(r.charge.amount)} + GST` : "Users updated."; });
@@ -617,6 +634,73 @@ function viewPlans() {
     await api("savePlan", { code: v("code").value, name: v("name").value, price: +v("price").value, minUsers: +v("minUsers").value,
       threeYearDiscount: +v("threeYearDiscount").value, features: v("features").value.split("\n"), active: v("active").checked, sort: +tr.dataset.i });
     toast("Plan saved."); state.data = await api("overview"); renderShell();
+  })));
+}
+
+/* ── coupons ────────────────────────────────────────────────────────── */
+
+async function viewCoupons() {
+  $("#main").innerHTML = `<h1>Coupons</h1><p class="sub">Discount codes for new sales and renewals. Taken off the term's price after any 3-year discount, before GST.</p><div class="card" style="padding:18px">Loading…</div>`;
+  let list = [];
+  try { list = (await api("coupons")).coupons; } catch (e) { return toast(e.message, true); }
+  const plans = state.data.plans.filter((p) => p.code !== "trial");
+  const off = (c) => (c.kind === "percent" ? `${+c.value}%` : inr(c.value));
+  const limits = (c) => [
+    c.plans?.length ? c.plans.join(", ") : "all plans",
+    c.terms?.length ? c.terms.map((m) => (m >= 36 ? "3 yr" : "1 yr")).join(" / ") : "1 or 3 yr",
+    c.applies_to === "both" ? "new & renewals" : c.applies_to === "new" ? "new only" : "renewals only",
+  ].join(" · ");
+  const when = (c) => (c.valid_from || c.valid_until) ? `${c.valid_from ? date(c.valid_from) : "now"} → ${c.valid_until ? date(c.valid_until) : "no end"}` : "always";
+  $("#main").innerHTML = `<h1>Coupons</h1><p class="sub">Discount codes for new sales and renewals. Taken off the term's price after any 3-year discount, before GST.</p>
+    <div class="card" style="padding:18px;margin-bottom:16px">
+      <div class="section" style="margin-top:0" id="cform-title">New coupon</div>
+      <div class="grid3">
+        <label>Code<input id="k1" placeholder="LAUNCH20" style="text-transform:uppercase" /></label>
+        <label>Discount<div style="display:flex;gap:6px"><select id="k2" style="width:110px;flex:none"><option value="percent">% off</option><option value="flat">₹ off</option></select><input id="k3" type="number" placeholder="20" /></div></label>
+        <label>Description<input id="k4" placeholder="Launch offer" /></label>
+        <label>Plans<select id="k5" multiple size="${Math.min(4, plans.length)}">${plans.map((p) => `<option value="${esc(p.code)}">${esc(p.name)}</option>`).join("")}</select><span class="hint">None selected = all plans.</span></label>
+        <label>Term<select id="k6"><option value="">1 or 3 years</option><option value="12">1 year only</option><option value="36">3 years only</option></select></label>
+        <label>For<select id="k7"><option value="both">New sales & renewals</option><option value="new">New customers only</option><option value="renewal">Renewals only</option></select></label>
+        <label>Valid from<input id="k8" type="date" /></label>
+        <label>Valid until<input id="k9" type="date" /></label>
+        <label>Max uses<input id="k10" type="number" placeholder="unlimited" /></label>
+      </div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="kclear">Clear</button><button class="btn primary" id="ksave">Save coupon</button></div>
+    </div>
+    <div class="card">${list.length ? `<table><thead><tr><th>Code</th><th>Off</th><th>Where</th><th>Valid</th><th>Used</th><th>Given away</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((c, i) => `<tr><td><b>${esc(c.code)}</b><div class="hint">${esc(c.description)}</div></td><td>${off(c)}</td><td class="hint">${esc(limits(c))}</td><td class="num">${when(c)}</td>
+        <td class="num">${c.uses}${c.max_uses ? ` / ${c.max_uses}` : ""}</td><td class="num">${inr(c.given)}</td>
+        <td>${c.active ? `<span class="pill t-open">On</span>` : `<span class="pill">Off</span>`}</td>
+        <td style="white-space:nowrap"><button class="btn sm" data-edit="${i}">Edit</button> <button class="btn sm" data-toggle="${i}">${c.active ? "Switch off" : "Switch on"}</button></td></tr>`).join("")}
+      </tbody></table>` : `<p class="empty" style="padding:24px;text-align:center">No coupons yet.</p>`}</div>`;
+  const fill = (c) => {
+    $("#cform-title").textContent = c ? `Edit ${c.code}` : "New coupon";
+    $("#k1").value = c?.code ?? ""; $("#k1").readOnly = !!c; $("#k2").value = c?.kind ?? "percent"; $("#k3").value = c ? +c.value : "";
+    $("#k4").value = c?.description ?? "";
+    [...$("#k5").options].forEach((o) => (o.selected = !!c?.plans?.includes(o.value)));
+    $("#k6").value = c?.terms?.length === 1 ? String(c.terms[0]) : ""; $("#k7").value = c?.applies_to ?? "both";
+    $("#k8").value = c?.valid_from ? String(c.valid_from).slice(0, 10) : ""; $("#k9").value = c?.valid_until ? String(c.valid_until).slice(0, 10) : "";
+    $("#k10").value = c?.max_uses ?? "";
+  };
+  const payload = (c, active) => ({
+    code: c ? c.code : $("#k1").value, kind: $("#k2").value, value: +$("#k3").value, description: $("#k4").value,
+    plans: [...$("#k5").selectedOptions].map((o) => o.value), terms: $("#k6").value ? [+$("#k6").value] : [],
+    appliesTo: $("#k7").value, validFrom: $("#k8").value, validUntil: $("#k9").value, maxUses: $("#k10").value ? +$("#k10").value : null,
+    active,
+  });
+  let editing = null;
+  $("#kclear").onclick = () => { editing = null; fill(null); };
+  $("#ksave").onclick = (e) => busy(e.target, async () => {
+    const r = await api("saveCoupon", payload(editing, editing ? editing.active : true));
+    toast(`Coupon ${r.code} saved.`); viewCoupons();
+  });
+  document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { editing = list[+b.dataset.edit]; fill(editing); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+  document.querySelectorAll("[data-toggle]").forEach((b) => (b.onclick = () => busy(b, async () => {
+    const c = list[+b.dataset.toggle];
+    await api("saveCoupon", { code: c.code, kind: c.kind, value: +c.value, description: c.description, plans: c.plans, terms: c.terms,
+      appliesTo: c.applies_to, validFrom: c.valid_from ? String(c.valid_from).slice(0, 10) : "", validUntil: c.valid_until ? String(c.valid_until).slice(0, 10) : "",
+      maxUses: c.max_uses, active: !c.active });
+    toast(c.active ? `${c.code} switched off.` : `${c.code} switched on.`); viewCoupons();
   })));
 }
 

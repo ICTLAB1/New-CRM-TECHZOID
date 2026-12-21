@@ -189,6 +189,27 @@ d("the subscription edition, end to end", () => {
     expect(write.status).toBe(200);
   });
 
+  it("coupons: a valid code comes off the renewal, a bad one is refused with a reason", async () => {
+    const save = await P("saveCoupon", { code: "renew10", kind: "percent", value: 10, appliesTo: "renewal", maxUses: 1 });
+    expect(save.status, JSON.stringify(save.body)).toBe(200);
+    expect(save.body.code).toBe("RENEW10");
+    const q = await P("quote", { plan: "standard", seats: 3, termMonths: 12, coupon: "renew10", renewal: true });
+    expect(q.body.couponDiscount).toBe(3596.4);
+    expect(q.body.amount).toBe(32367.6);
+    const wrongKind = await P("quote", { plan: "standard", seats: 3, termMonths: 12, coupon: "renew10" });
+    expect(wrongKind.body.couponError).toMatch(/renewals only/);
+    const unknown = await P("renew", { id: ids.a, termMonths: 12, seats: 3, coupon: "NOPE" });
+    expect(unknown.status).toBe(400);
+    const r = await P("renew", { id: ids.a, termMonths: 12, seats: 3, coupon: "RENEW10" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.couponDiscount).toBe(3596.4);
+    const usedUp = await P("renew", { id: ids.a, termMonths: 12, seats: 3, coupon: "RENEW10" });
+    expect(usedUp.status).toBe(400);
+    expect(usedUp.body.error).toMatch(/used up/);
+    const list = await P("coupons", {});
+    expect(list.body.coupons.find((c) => c.code === "RENEW10").uses).toBe(1);
+  });
+
   it("suspension locks everything except signing in", async () => {
     expect((await P("suspend", { id: ids.a, reason: "unpaid" })).status).toBe(200);
     const { forgetTenant } = await import("./control.mjs"); forgetTenant();

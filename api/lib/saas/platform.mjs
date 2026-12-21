@@ -3,7 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { derive } from "./envOverlay.mjs";
 import { SLUG, cq, describeEnv, forgetTenant, sealEnv } from "./control.mjs";
 import { dbNameFor, provisionWorkspace, resetUserPassword, seatsUsed } from "./provision.mjs";
-import { licenceState, proratedSeats, quote, termEnd, todayIST, dayNumber, isoFromDay } from "./licence.mjs";
+import { applyCoupon, couponProblem, licenceState, proratedSeats, quote, termEnd, todayIST, dayNumber, isoFromDay } from "./licence.mjs";
 import { currentTenant } from "./context.mjs";
 import { seatCheck } from "./licence.mjs";
 import { platformSupport, sendAccessEmail } from "./support.mjs";
@@ -146,8 +146,15 @@ const actions = {
   async quote(b) {
     const plan = (await cq("select * from plans where code = $1", [str(b.plan, 40)])).rows[0];
     if (!plan) throw new Fail(400, "Unknown plan.");
-    return quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats: int(b.seats),
+    const q = quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats: int(b.seats),
       termMonths: int(b.termMonths), threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount });
+    const code = couponCode(b.coupon);
+    if (!code || plan.code === "trial") return applyCoupon(q, null);
+    try {
+      return applyCoupon(q, await couponFor(code, { plan: plan.code, termMonths: int(b.termMonths), kind: b.renewal ? "renewal" : "new" }));
+    } catch (err) {
+      return { ...applyCoupon(q, null), couponError: err.message };
+    }
   },
 
   /** New customer: control rows, then their own empty CRM. */
@@ -167,8 +174,10 @@ const actions = {
     if (!(seats >= 1)) throw new Fail(400, "Seats must be at least 1.");
     if (seats < plan.min_users) throw new Fail(400, `${plan.name} starts at ${plan.min_users} users.`);
     const startsOn = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startsOn)) ? b.startsOn : todayIST();
-    const q = quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats, termMonths,
-      threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount });
+    const coupon = plan.code === "trial" ? null
+      : await couponFor(couponCode(b.coupon), { plan: plan.code, termMonths, kind: "new" });
+    const q = applyCoupon(quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats, termMonths,
+      threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount }), coupon);
 
     const dbName = dbNameFor(slug);
     let tenantId;
@@ -186,15 +195,15 @@ const actions = {
     }
     await cq(
       `insert into subscriptions (tenant_id, plan_code, term_months, seats, starts_on, ends_on,
-                                  price_per_user_month, amount, invoice_ref, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+                                  price_per_user_month, amount, invoice_ref, created_by, coupon_code, coupon_discount)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [tenantId, plan.code, termMonths, seats, startsOn, termEnd(startsOn, termMonths), q.unitPrice, q.amount,
-       str(b.invoiceRef, 60), admin.id]);
+       str(b.invoiceRef, 60), admin.id, q.couponCode, q.couponDiscount]);
     if (Number(b.onboardingFee) > 0) {
       await cq("insert into charges (tenant_id, kind, description, amount, created_by) values ($1,'onboarding','Onboarding & set-up',$2,$3)",
         [tenantId, Number(b.onboardingFee), admin.id]);
     }
-    await audit(tenantId, admin, "created", { plan: plan.code, termMonths, seats, startsOn });
+    await audit(tenantId, admin, "created", { plan: plan.code, termMonths, seats, startsOn, coupon: q.couponCode || undefined });
 
     try {
       const r = await provisionWorkspace(dbName, {
@@ -273,15 +282,16 @@ const actions = {
     let startsOn = last ? isoFromDay(dayNumber(last.ends_on) + 1) : today;
     if (dayNumber(startsOn) < dayNumber(today) - 15) startsOn = today;
     if (b.startsOn && /^\d{4}-\d{2}-\d{2}$/.test(b.startsOn)) startsOn = b.startsOn;
-    const q = quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats, termMonths,
-      threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount });
+    const coupon = await couponFor(couponCode(b.coupon), { plan: plan.code, termMonths, kind: "renewal" });
+    const q = applyCoupon(quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats, termMonths,
+      threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount }), coupon);
     await cq(
       `insert into subscriptions (tenant_id, plan_code, term_months, seats, starts_on, ends_on,
-                                  price_per_user_month, amount, invoice_ref, notes, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+                                  price_per_user_month, amount, invoice_ref, notes, created_by, coupon_code, coupon_discount)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [t.id, plan.code, termMonths, seats, startsOn, termEnd(startsOn, termMonths), q.unitPrice, q.amount,
-       str(b.invoiceRef, 60), str(b.notes, 500), admin.id]);
-    await audit(t.id, admin, "renewed", { plan: plan.code, termMonths, seats, startsOn, amount: q.amount });
+       str(b.invoiceRef, 60), str(b.notes, 500), admin.id, q.couponCode, q.couponDiscount]);
+    await audit(t.id, admin, "renewed", { plan: plan.code, termMonths, seats, startsOn, amount: q.amount, coupon: q.couponCode || undefined });
     forgetTenant(t.slug);
     return { ok: true, startsOn, endsOn: termEnd(startsOn, termMonths), ...q };
   },
@@ -391,6 +401,38 @@ const actions = {
     return { ok: true };
   },
 
+  async coupons() {
+    const { rows } = await cq(
+      `select c.*, (select count(*)::int from subscriptions s where s.coupon_code = c.code and not s.cancelled) as uses,
+              (select coalesce(sum(coupon_discount),0) from subscriptions s where s.coupon_code = c.code and not s.cancelled) as given
+         from coupons c order by c.active desc, c.created_at desc`);
+    return { coupons: rows };
+  },
+
+  async saveCoupon(b, admin) {
+    const code = couponCode(b.code);
+    if (!/^[A-Z0-9][A-Z0-9_-]{2,30}$/.test(code)) throw new Fail(400, "Coupon code: 3–31 letters, digits, - or _ (e.g. LAUNCH20).");
+    const kind = b.kind === "flat" ? "flat" : "percent";
+    const value = Number(b.value);
+    if (!(value > 0)) throw new Fail(400, "Enter the discount.");
+    if (kind === "percent" && value > 100) throw new Fail(400, "A percentage can't be more than 100.");
+    const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? v : null);
+    const plans = (Array.isArray(b.plans) ? b.plans : []).map((p) => str(p, 40)).filter(Boolean);
+    const terms = (Array.isArray(b.terms) ? b.terms : []).map(int).filter((m) => [12, 36].includes(m));
+    const appliesTo = ["new", "renewal"].includes(b.appliesTo) ? b.appliesTo : "both";
+    const maxUses = int(b.maxUses) > 0 ? int(b.maxUses) : null;
+    await cq(
+      `insert into coupons (code, description, kind, value, plans, terms, applies_to, valid_from, valid_until, max_uses, active)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (code) do update set description = excluded.description, kind = excluded.kind, value = excluded.value,
+         plans = excluded.plans, terms = excluded.terms, applies_to = excluded.applies_to, valid_from = excluded.valid_from,
+         valid_until = excluded.valid_until, max_uses = excluded.max_uses, active = excluded.active`,
+      [code, str(b.description, 200), kind, value, plans, terms, appliesTo, dateOrNull(b.validFrom), dateOrNull(b.validUntil),
+       maxUses, b.active !== false]);
+    await audit(null, admin, "coupon_saved", { code, kind, value });
+    return { ok: true, code };
+  },
+
   async savePlan(b, admin) {
     const code = str(b.code, 40).toLowerCase();
     if (!/^[a-z][a-z0-9_-]{1,39}$/.test(code)) throw new Fail(400, "Plan code: lowercase letters and digits.");
@@ -406,6 +448,22 @@ const actions = {
     return { ok: true };
   },
 };
+
+
+/* ── coupons ─────────────────────────────────────────────────────────── */
+
+const couponCode = (v) => str(v, 31).toUpperCase().replace(/\s+/g, "");
+
+/** The coupon for a sale, or null when none was typed. Throws a Fail when
+ *  one was typed and cannot be used. */
+async function couponFor(code, ctx) {
+  if (!code) return null;
+  const c = (await cq("select * from coupons where code = $1", [code])).rows[0];
+  const uses = c ? (await cq("select count(*)::int n from subscriptions where coupon_code = $1 and not cancelled", [code])).rows[0].n : 0;
+  const why = couponProblem(c, { ...ctx, today: todayIST(), uses });
+  if (why) throw new Fail(400, why);
+  return c;
+}
 
 /* ── the route ───────────────────────────────────────────────────────── */
 
