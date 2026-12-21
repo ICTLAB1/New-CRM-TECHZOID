@@ -10,6 +10,7 @@ import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
 import { defaultAccountsMailbox, readInvoiceFrom } from "../../domain/customers/invoiceSender";
 import { IS_SAAS } from "../../domain/edition";
+import { SmtpMailboxPanel } from "./SmtpMailboxPanel";
 
 /**
  * Settings → Integrations.
@@ -48,6 +49,7 @@ export function IntegrationsScreen({ api, user, users, settings, onSettingsChang
       />
       <div className="stack" style={{ maxWidth: 760 }}>
         <MailboxPanel api={api} user={user} />
+        <SmtpMailboxPanel />
         <SharedMailboxPanel api={api} canEdit={isAdmin(user.role) || user.role === "Manager"} />
         <WhatsAppPanel status={status} />
         <VerificationPanel status={status} />

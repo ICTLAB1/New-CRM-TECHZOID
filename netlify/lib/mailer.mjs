@@ -33,6 +33,7 @@
  */
 import { refreshFailure } from "./aadsts.mjs";
 import { isSaas } from "../../api/lib/saas/context.mjs";
+import { loadSmtpAccount, sendViaSmtp } from "./smtpMail.mjs";
 
 const SEND_SCOPES = "openid profile offline_access User.Read Mail.Send";
 
@@ -159,6 +160,28 @@ export async function sendMail({
 
   if (!from && canMailbox) {
     return sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });
+  }
+
+  /* ── NOT ON MICROSOFT 365 ─────────────────────────────────────────
+     A person who connected Gmail, Zoho or any other mailbox by SMTP
+     (Settings → Integrations) sends from it, exactly as a Microsoft
+     mailbox would be used above. */
+  const smtpOwn = !from && !canMailbox && lookFor && admin
+    ? await loadSmtpAccount(admin, { userId: lookFor }) : null;
+  if (smtpOwn) {
+    return sendViaSmtp(smtpOwn, { to, cc, subject, message, html, replyTo, attachment, extras });
+  }
+
+  /* The company sender. With no Resend key, a company email connected by
+     SMTP carries what the shared company address would have — reminders,
+     renewals, anything sent without a personal mailbox. It sends as itself
+     (SMTP servers refuse other From addresses); Reply-To still points at
+     the person the customer is dealing with. */
+  if (!canResend && admin) {
+    const companySmtp = await loadSmtpAccount(admin, { company: true });
+    if (companySmtp) {
+      return sendViaSmtp(companySmtp, { to, cc, subject, message, html, replyTo, attachment, extras });
+    }
   }
   const borrow = async (why) => {
     const sent = await sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras });

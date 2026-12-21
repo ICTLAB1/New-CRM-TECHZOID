@@ -29,9 +29,9 @@ describe("the functions directory", () => {
     expect(existsSync(FUNCTIONS_DIR)).toBe(true);
   });
 
-  it("finds all fifty-one handlers", () => {
+  it("finds all fifty-two handlers", () => {
     const names = functionNames();
-    expect(names).toHaveLength(51);
+    expect(names).toHaveLength(52);
     /* The tax invoice on WhatsApp: the send, and the public address Meta
        downloads the PDF from. */
     expect(names).toContain("whatsapp-tax-invoice");
@@ -176,9 +176,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(51);
+    expect(names).toHaveLength(52);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(51 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(52 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */
