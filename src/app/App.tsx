@@ -6,7 +6,8 @@ import { SignIn, NoProfile } from "./SignIn";
 import { COMPANY_LOCKUP_PATH } from "./brand";
 import { PRODUCT_NAME } from "../domain/edition";
 import { useWorkspaceInfo } from "../saas/workspace";
-import { LicenceBanner, LockedScreen } from "../saas/LicenceBanner";
+import { LockedScreen } from "../saas/LicenceBanner";
+import { WorkspaceNotices } from "../saas/WorkspaceNotices";
 import { SupportCenter } from "../saas/SupportCenter";
 import { PublicLeadForm } from "../features/leads/PublicLeadForm";
 import { CustomerPortal } from "../features/portal/CustomerPortal";
@@ -186,7 +187,8 @@ function LiveWorkbench({ user }: { user: SignedInUser }) {
     );
   }
 
-  const team: TeamMember[] = ws.profiles.map((p) => ({
+  /* ZoidFlow Support's hidden account never appears in a customer's team. */
+  const team: TeamMember[] = ws.profiles.filter((p) => (p.email ?? "").toLowerCase() !== "support@zoidflow.support").map((p) => ({
     id: p.id, name: p.name, email: p.email, role: p.role, designation: p.designation,
   }));
 
@@ -234,7 +236,7 @@ function LiveWorkbench({ user }: { user: SignedInUser }) {
           <span>A new version of the CRM is ready. It will load itself when you pause, or take it now.</span>
           <Button size="sm" tone="primary" onClick={update.apply}>Reload now</Button>
         </div>
-      ) : <LicenceBanner info={licence} />}
+      ) : <WorkspaceNotices info={licence} />}
     />
     </>
   );

@@ -114,6 +114,7 @@ export interface WorkspaceInfo {
   plans?: PlanOffer[];
   catalog?: { core: { label: string; description: string }[]; modules: ModuleInfo[] };
   support: string;
+  announcements?: { id: string; title: string; body: string; tone: "info" | "success" | "warning" | "critical"; link_label: string; link_url: string }[];
   seats?: { allowed: boolean; limit: number; used: number; free: number };
 }
 

@@ -9,6 +9,7 @@ import { MotionConfig } from "motion/react";
 import { App } from "./app/App";
 import { installUxMotion } from "./app/uxMotion";
 import { installWorkspaceFetch } from "./saas/workspace";
+import { takeSupportCode } from "./saas/supportEntry";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element in index.html");
@@ -19,7 +20,8 @@ installUxMotion();
 /* Subscription edition only: every /api call names its workspace. */
 installWorkspaceFetch();
 
-createRoot(root).render(
+/* A support session from the owner's console starts before the first draw. */
+void takeSupportCode().finally(() => createRoot(root).render(
   <StrictMode>
     {/* One timing for every Motion animation in the app, and the user's
         reduced-motion setting respected everywhere (transforms off,
@@ -28,4 +30,4 @@ createRoot(root).render(
       <App />
     </MotionConfig>
   </StrictMode>,
-);
+));

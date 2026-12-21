@@ -168,9 +168,23 @@ async function readJson(request) {
 export async function handleSupport(request) {
   const tenant = currentTenant();
   if (!tenant) return json(404, { error: "Unknown workspace." });
+  const action = String(request.params?.action ?? "");
+  /* ZoidFlow Support opening this CRM from the owner's console: a one-time
+     code, made there, traded here for a session that ends on time. */
+  if (action === "exchange") {
+    const b = await readJson(request);
+    try {
+      const { exchangeSupportCode } = await import("./consoleV2.mjs");
+      const { asService } = await import("../db.mjs");
+      const session = await exchangeSupportCode(tenant, String(b.code ?? "").slice(0, 200),
+        request.headers?.get?.("user-agent"), asService);
+      return json(200, session);
+    } catch (err) {
+      return json(err?.status && err.status < 500 ? err.status : 400, { error: err?.message || "That support link didn't work." });
+    }
+  }
   const me = await customerCaller(request);
   if (!me) return json(401, { error: "Please sign in." });
-  const action = String(request.params?.action ?? "");
   const b = await readJson(request);
   /* Admins and managers see the whole company's tickets; everyone else
      sees the ones they raised. */

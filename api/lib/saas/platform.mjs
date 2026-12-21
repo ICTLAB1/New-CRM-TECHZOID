@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { announcementsFor, consoleActions, mayDo } from "./consoleV2.mjs";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { derive } from "./envOverlay.mjs";
 import { SLUG, cq, describeEnv, forgetTenant, sealEnv } from "./control.mjs";
@@ -51,7 +52,7 @@ async function caller(request) {
   const m = /^Bearer\s+(.+)$/i.exec(raw.trim());
   const claims = m ? verifyPlatformToken(m[1]) : null;
   if (!claims) return null;
-  const { rows } = await cq("select id, email, name from platform_admins where id = $1 and active", [claims.sub]);
+  const { rows } = await cq("select id, email, name, role from platform_admins where id = $1 and active", [claims.sub]);
   return rows[0] ?? null;
 }
 
@@ -530,9 +531,9 @@ export async function handlePlatform(request, context) {
       const { rows } = await cq("select count(*)::int n from platform_admins where active");
       return json(200, { admin, admins: rows[0].n });
     }
-    if (action === "addAdmin") return json(200, await addAdmin(b, admin));
-    const fn = actions[action] ?? platformSupport[action];
+    const fn = action === "addAdmin" ? addAdmin : (actions[action] ?? platformSupport[action] ?? consoleActions[action]);
     if (!fn) return json(404, { error: "Unknown action." });
+    if (!mayDo(admin.role, action)) return json(403, { error: `Your console role (${admin.role}) can't do that. Ask an owner.` });
     return json(200, await fn(b, admin));
   } catch (err) {
     if (err instanceof Fail || (err?.status && err.status < 500)) return json(err.status, { error: err.message });
@@ -577,10 +578,11 @@ async function addAdmin(b, admin) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Fail(400, "A valid email is required.");
   if (String(b.password ?? "").length < 10) throw new Fail(400, "Use a password of at least 10 characters.");
   const hash = await bcrypt.hash(String(b.password), 12);
-  await cq(`insert into platform_admins (email, name, password_hash) values ($1,$2,$3)
-            on conflict (email) do update set password_hash = excluded.password_hash, active = true`,
-    [email, str(b.name, 120), hash]);
-  await audit(null, admin, "admin_added", { email });
+  const role = ["owner", "sales", "support", "accounts"].includes(b.role) ? b.role : "support";
+  await cq(`insert into platform_admins (email, name, password_hash, role) values ($1,$2,$3,$4)
+            on conflict (email) do update set password_hash = excluded.password_hash, active = true, role = excluded.role`,
+    [email, str(b.name, 120), hash, role]);
+  await audit(null, admin, "admin_added", { email, role });
   return { ok: true };
 }
 
@@ -617,6 +619,7 @@ export async function handleWorkspace(request) {
     }));
   } catch { out.plans = []; }
   out.catalog = { core: CORE, modules: MODULES.map(({ key, label, description, nav }) => ({ key, label, description, nav })) };
+  try { out.announcements = await announcementsFor(t); } catch { out.announcements = []; }
   /* Seat numbers only for someone signed in to this workspace. */
   const auth = String(request.headers?.get?.("authorization") ?? "");
   if (/^Bearer\s+\S+/.test(auth)) {

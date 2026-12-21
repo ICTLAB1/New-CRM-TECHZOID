@@ -36,10 +36,32 @@
   .mark i { width: 34px; height: 34px; border-radius: 9px; background: var(--orange); display: grid; place-items: center;
             font-style: normal; font-family: var(--mono); color: var(--navy); font-size: 15px; }
   .mark small { display: block; color: #8fa1ba; font-weight: 500; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; }
-  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav { display: flex; flex-direction: column; gap: 2px; overflow: auto; }
   .nav button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 8px; color: #cfd8e6; display: flex; justify-content: space-between; }
   .nav button:hover { background: rgba(255,255,255,.06); }
   .nav button.on { background: rgba(245,130,32,.14); color: #fff; box-shadow: inset 3px 0 0 var(--orange); }
+  .navhead { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #6f84a3; margin: 12px 12px 2px; }
+  .rolechip { display: inline-block; margin: 4px 0; padding: 2px 8px; border-radius: 99px; background: rgba(245,130,32,.18); color: #ffd3ab; font-size: 11px; }
+  .drawer.wide { width: min(1040px, 100vw); }
+  .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .panel h3 { margin: 0 0 10px; font-size: 14px; }
+  .meter { display: flex; align-items: center; gap: 14px; }
+  .meter .ring { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font: 700 20px var(--mono); }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 10px; }
+  .chart div { flex: 1; background: var(--navy-2); border-radius: 5px 5px 0 0; position: relative; min-height: 2px; }
+  .chart div span { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--muted); }
+  .chart div b { position: absolute; top: -16px; left: 0; right: 0; text-align: center; font: 600 10px var(--mono); color: var(--ink); }
+  .bigbtn { background: linear-gradient(135deg, var(--orange), #ff9d4a); color: var(--navy); border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 700; cursor: pointer; }
+  .tag { display: inline-block; background: var(--grey-soft); border-radius: 6px; padding: 1px 7px; font-size: 11px; margin-right: 4px; color: var(--muted); }
+  .sla-late { color: var(--bad); font-weight: 700; } .sla-ok { color: var(--muted); }
+  .toggle3 { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .toggle3 button { all: unset; cursor: pointer; padding: 4px 10px; font-size: 12px; font-weight: 600; }
+  .toggle3 button.on { background: var(--navy); color: #fff; }
+  .modal { position: fixed; inset: 0; background: rgba(11,31,58,.45); display: grid; place-items: center; z-index: 40; }
+  .modal .card { width: min(520px, 94vw); padding: 22px; }
+  .ctx { background: #fbfaf7; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .ctx div { display: flex; justify-content: space-between; padding: 2px 0; }
   .spine .foot { margin-top: auto; font-size: 12px; color: #8fa1ba; }
   .spine .foot button { all: unset; cursor: pointer; color: #fff; text-decoration: underline; }
   main { padding: 28px 34px 60px; max-width: 1280px; }
@@ -178,7 +200,7 @@ const date = (iso) => iso ? new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDat
 const STATUS = { active: "Active", trial: "Trial", grace: "Grace period", readonly: "Read-only", locked: "Locked", suspended: "Suspended", pending: "Starts later" };
 
 let token = sessionStorage.getItem("console.token") || "";
-let state = { view: "customers", data: null, filter: "" };
+let state = { view: "dashboard", data: null, filter: "", me: null, admins: [] };
 
 function toast(msg, bad = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.style.display = "block";
@@ -233,7 +255,10 @@ function renderGate(mode = "login") {
 
 async function boot() {
   if (!token) return renderGate();
-  try { state.data = await api("overview"); } catch (e) { if (token) toast(e.message, true); return; }
+  try {
+    const [ov, me, ad] = await Promise.all([api("overview"), api("me"), api("admins").catch(() => ({ admins: [] }))]);
+    state.data = ov; state.me = me.admin; state.admins = ad.admins || [];
+  } catch (e) { if (token) toast(e.message, true); return; }
   const linked = /ticket=([0-9a-f-]{36})/.exec(location.hash);
   if (linked) state.view = "support";
   renderShell();
@@ -248,14 +273,23 @@ function renderShell() {
       <aside class="spine">
         <div class="mark"><img src="/saas/zoidflow-icon-64.png" alt="" style="width:36px;height:36px;border-radius:9px;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.45)" /><div>ZoidFlow<small>Licence Console</small></div></div>
         <nav class="nav">
+          <div class="navhead">Business</div>
+          <button data-v="dashboard" class="${state.view === "dashboard" ? "on" : ""}">Dashboard</button>
           <button data-v="customers" class="${state.view === "customers" ? "on" : ""}">Customers <span class="num">${ts.length}</span></button>
           <button data-v="renewals" class="${state.view === "renewals" ? "on" : ""}">Needs attention <span class="num">${attention}</span></button>
-          <button data-v="support" class="${state.view === "support" ? "on" : ""}">Support tickets <span class="num">${state.data.support?.unread ? `<span class="dot"></span>` : ""}${state.data.support?.active ?? 0}</span></button>
+          <div class="navhead">Support</div>
+          <button data-v="support" class="${state.view === "support" ? "on" : ""}">Support desk <span class="num">${state.data.support?.unread ? `<span class="dot"></span>` : ""}${state.data.support?.active ?? 0}</span></button>
+          <button data-v="macros" class="${state.view === "macros" ? "on" : ""}">Saved replies</button>
+          <button data-v="announce" class="${state.view === "announce" ? "on" : ""}">Announcements</button>
+          <div class="navhead">Catalogue</div>
           <button data-v="plans" class="${state.view === "plans" ? "on" : ""}">Plans & pricing</button>
           <button data-v="coupons" class="${state.view === "coupons" ? "on" : ""}">Coupons</button>
-          <button data-v="team" class="${state.view === "team" ? "on" : ""}">Console users</button>
+          <div class="navhead">Admin</div>
+          <button data-v="audit" class="${state.view === "audit" ? "on" : ""}">Audit log</button>
+          <button data-v="team" class="${state.view === "team" ? "on" : ""}">Team & roles</button>
+          <button data-v="settings" class="${state.view === "settings" ? "on" : ""}">Settings</button>
         </nav>
-        <div class="foot">Today ${date(state.data.today)}<br/><button id="out">Sign out</button></div>
+        <div class="foot"><b style="color:#fff">${esc(state.me?.name || state.me?.email || "")}</b><br/><span class="rolechip">${esc(ROLE_NAME[state.me?.role] || "Owner")}</span><br/>Today ${date(state.data.today)} · <button id="out">Sign out</button></div>
       </aside>
       <main id="main"></main>
     </div>
@@ -264,7 +298,8 @@ function renderShell() {
   document.querySelectorAll(".nav button").forEach((b) => (b.onclick = () => { state.view = b.dataset.v; renderShell(); }));
   $("#out").onclick = () => { token = ""; sessionStorage.removeItem("console.token"); renderGate(); };
   $("#scrim").onclick = closeDrawer;
-  ({ customers: viewCustomers, renewals: viewRenewals, support: viewSupport, plans: viewPlans, coupons: viewCoupons, team: viewTeam })[state.view]();
+  ({ dashboard: viewDashboard, customers: viewCustomers, renewals: viewRenewals, support: viewSupport, macros: viewMacros, announce: viewAnnouncements,
+     plans: viewPlans, coupons: viewCoupons, audit: viewAudit, team: viewTeam, settings: viewSettings })[state.view]();
 }
 
 function kpis(ts) {
@@ -330,7 +365,7 @@ function viewRenewals() {
 
 /* ── drawer ─────────────────────────────────────────────────────────── */
 
-function openDrawer(html) { $("#drawer").innerHTML = html; $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); }
+function openDrawer(html, wide = false) { $("#drawer").classList.toggle("wide", wide); $("#drawer").innerHTML = html; $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); }
 function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
 
 async function busy(btn, fn) {
@@ -437,8 +472,13 @@ async function openCustomer(id) {
   try { d = await api("get", { id }); } catch (e) { return toast(e.message, true); }
   const t = d.tenant; const l = t.licence;
   const signin = `${window.APP_URL || location.origin}/?w=${t.slug}`;
-  let tab = "subs";
+  let tab = state.custTab || "overview"; state.custTab = null;
   const tabs = {
+    overview: () => `<div id="ov" class="empty">Loading usage…</div>`,
+    users: () => `<div id="us" class="empty">Loading their users…</div>`,
+    features: () => `<div id="ft" class="empty">Loading…</div>`,
+    invoices: () => `<div id="inv" class="empty">Loading…</div>`,
+    access: () => `<div id="sa" class="empty">Loading…</div>`,
     subs: () => `<table><thead><tr><th>Plan</th><th>Term</th><th>Users</th><th>From</th><th>To</th><th style="text-align:right">Amount</th></tr></thead><tbody>
       ${d.subscriptions.map((s) => `<tr><td>${esc(planName(s.plan_code))}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}${s.coupon_code ? `<div class="hint">coupon ${esc(s.coupon_code)} −${inr(s.coupon_discount)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`,
     money: () => `<div class="facts" style="margin-bottom:12px">
@@ -458,7 +498,8 @@ async function openCustomer(id) {
   const render = () => {
     const st = t.status !== "ready" ? t.status : l.status;
     openDrawer(`
-      <header><div class="spread"><div><h1>${esc(t.companyName)}</h1><span class="pill ${st}">${t.status !== "ready" ? (t.status === "failed" ? "Build failed" : t.status) : STATUS[l.status]}</span> <span class="hint num">${esc(t.slug)}</span></div><button class="btn sm" id="x">Close</button></div></header>
+      <header><div class="spread"><div><h1>${esc(t.companyName)}</h1><span class="pill ${st}">${t.status !== "ready" ? (t.status === "failed" ? "Build failed" : t.status) : STATUS[l.status]}</span> <span class="hint num">${esc(t.slug)}</span></div>
+        <div class="row">${t.status === "ready" ? `<button class="bigbtn" id="enter">🛟 Open their CRM as support</button>` : ""}<button class="btn sm" id="x">Close</button></div></div></header>
       <div class="body">
         ${t.status === "failed" ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--bad)"><b>Their CRM didn't finish building.</b><div class="hint">${esc(t.provisionError)}</div><div class="row" style="margin-top:8px"><input id="re" type="email" placeholder="admin email" value="${esc(t.adminEmail || t.contactEmail || "")}" class="search" style="min-width:220px" /><input id="rp" placeholder="admin password (8+)" class="search" style="min-width:200px" /><button class="btn sm primary" id="retry">Retry</button></div></div>` : ""}
         <div class="facts">
@@ -482,10 +523,12 @@ async function openCustomer(id) {
           <button class="btn danger" data-a="archive">Archive</button>
         </div>
         <div id="act"></div>
-        <div class="tabs">${[["subs", "Subscriptions"], ["money", "Money"], ["support", "Support"], ["keys", "Integration keys"], ["log", "Activity"]].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="tabs" style="flex-wrap:wrap">${[["overview", "Overview"], ["users", "Users"], ["features", "Features"], ["subs", "Subscriptions"], ["money", "Money"], ["invoices", "Invoices"], ["support", "Tickets"], ["access", "Support access"], ["keys", "Integration keys"], ["log", "Activity"]].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("")}</div>
         <div class="card" style="padding:4px 0">${tabs[tab]()}</div>
-      </div>`);
+      </div>`, true);
     $("#x").onclick = closeDrawer;
+    if ($("#enter")) $("#enter").onclick = () => enterCrm(t);
+    loadTab(tab, t, id, () => openCustomer(id));
     $("#cp").onclick = () => navigator.clipboard.writeText(signin).then(() => toast("Link copied."));
     document.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
     document.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => action(b.dataset.a)));
@@ -593,20 +636,32 @@ async function viewSupport() {
 
 function ticketTable(ts, withCompany) {
   if (!ts.length) return `<div class="card empty" id="tl">No tickets here.</div>`;
-  return `<div class="card" id="tl"><table><thead><tr><th>Ticket</th>${withCompany ? "<th>Customer</th>" : ""}<th>Subject</th><th>Priority</th><th>Status</th><th>Updated</th></tr></thead><tbody>
+  return `<div class="card" id="tl"><table><thead><tr><th>Ticket</th>${withCompany ? "<th>Customer</th>" : ""}<th>Subject</th><th>Priority</th><th>Status</th><th>Owner</th><th>First reply</th><th>Updated</th></tr></thead><tbody>
     ${ts.map((t) => `<tr class="click" data-ticket="${t.id}">
       <td class="num">${t.support_unread && !["resolved", "closed"].includes(t.status) ? `<span class="dot"></span>` : ""}${esc(t.ref)}</td>
       ${withCompany ? `<td class="co"><b>${esc(t.company_name)}</b><small>${esc(t.raised_name || t.raised_email)}</small></td>` : ""}
-      <td>${esc(t.subject)}<div class="hint">${esc(t.category)} · ${t.messages ?? ""} message${t.messages === 1 ? "" : "s"}</div></td>
+      <td>${esc(t.subject)}<div class="hint">${esc(t.category)} · ${t.messages ?? ""} message${t.messages === 1 ? "" : "s"} ${(t.tags || []).map((g) => `<span class="tag">${esc(g)}</span>`).join("")}</div></td>
       <td><span class="pill prio-${t.priority}">${t.priority}</span></td>
       <td><span class="pill t-${t.status}">${TSTATUS[t.status]}</span></td>
+      <td>${t.assigned_to ? esc(adminName(t.assigned_to)) : `<span class="hint">—</span>`}</td>
+      <td>${sla(t)}</td>
       <td class="num">${ago(t.updated_at)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function sla(t) {
+  if (t.first_response_at) return `<span class="sla-ok">✓ ${ago(t.first_response_at)}</span>`;
+  if (["resolved", "closed"].includes(t.status)) return `<span class="sla-ok">—</span>`;
+  const due = t.due_at ? new Date(t.due_at) : new Date(new Date(t.created_at).getTime() + (SLA_HOURS[t.priority] || 24) * 3600e3);
+  const mins = Math.round((due - Date.now()) / 60000);
+  return mins < 0 ? `<span class="sla-late">late ${Math.round(-mins / 60)}h</span>` : `<span class="sla-ok">due in ${mins < 60 ? mins + "m" : Math.round(mins / 60) + "h"}</span>`;
 }
 
 async function openTicket(id) {
   let d;
   try { d = await api("ticket", { id }); } catch (e) { return toast(e.message, true); }
   const t = d.ticket;
+  const [ctxRes, macRes] = await Promise.all([api("get", { id: t.tenant_id }).catch(() => null), api("macros").catch(() => ({ macros: [] }))]);
+  const ct = ctxRes?.tenant;
   const img = (a) => (a || []).map((x) => `<a href="${esc(x.data)}" target="_blank" rel="noopener"><img src="${esc(x.data)}" alt="${esc(x.name)}" /></a>`).join("");
   openDrawer(`
     <header><div class="spread"><div><div class="hint num">${esc(t.ref)} · ${esc(t.company_name)} (${esc(t.slug)})</div><h1 style="font-size:21px">${esc(t.subject)}</h1>
@@ -614,13 +669,28 @@ async function openTicket(id) {
       <button class="btn sm" id="x">Close</button></div>
       <p class="hint" style="margin:8px 0 0">${esc(t.raised_name)} &lt;${esc(t.raised_email)}&gt;${t.contact_phone ? " · company phone " + esc(t.contact_phone) : ""} · opened ${new Date(t.created_at).toLocaleString("en-IN")}${t.context?.screen ? " · on <b>" + esc(t.context.screen) + "</b>" : ""}</p>
     </header>
-    <div class="body"><div class="thread">${d.messages.map((m) => `
+    <div class="body">
+      <div class="cols" style="grid-template-columns:1fr 280px;align-items:start"><div><div class="thread">${d.messages.map((m) => `
       <div class="msg ${m.internal ? "internal" : m.author_kind}">
         ${m.author_kind === "system" ? `${esc(m.body)} · ${ago(m.at)}` : `<div class="who">${esc(m.author_name || m.author_email)}${m.internal ? " · internal note" : ""} · ${new Date(m.at).toLocaleString("en-IN")}</div><div class="txt">${esc(m.body)}</div>${img(m.attachments)}`}
       </div>`).join("")}</div>
       ${t.context?.browser ? `<p class="hint" style="margin-top:16px">Browser: ${esc(t.context.browser)}</p>` : ""}
+      </div>
+      <div class="stack">
+        ${ct ? `<div class="ctx"><b style="display:block;margin-bottom:6px">${esc(ct.companyName)}</b>
+          <div><span>Status</span><span class="pill ${ct.licence.status}">${STATUS[ct.licence.status] || ct.licence.status}</span></div>
+          <div><span>Plan</span><b>${esc(planName(ct.licence.plan))}</b></div><div><span>Users</span><span>${ct.seatsUsed ?? "?"} / ${ct.licence.seats}</span></div>
+          <div><span>Ends</span><span>${date(ct.licence.endsOn)}</span></div><div><span>Due</span><b style="color:${ct.money.due > 0 ? "var(--bad)" : "inherit"}">${inr(ct.money.due)}</b></div>
+          <div><span>Admin</span><span>${esc(ct.adminEmail || "")}</span></div></div>
+          <button class="bigbtn" id="tenter">🛟 Open their CRM as support</button>
+          <button class="btn" id="tcust">Customer profile</button>` : ""}
+        <label>Owner<select id="tas" class="search" style="min-width:0"><option value="">Unassigned</option>${state.admins.filter((a) => a.active !== false).map((a) => `<option value="${a.id}" ${a.id === t.assigned_to ? "selected" : ""}>${esc(a.name || a.email)}</option>`).join("")}</select></label>
+        <label>Tags<input id="ttg" value="${esc((t.tags || []).join(", "))}" placeholder="billing, bug" /></label>
+        <div class="hint">First reply: ${sla(t)}</div>
+      </div></div>
     </div>
     <footer style="flex-direction:column;align-items:stretch">
+      ${macRes.macros.length ? `<label>Saved reply<select id="rmac" class="search" style="min-width:0"><option value="">Insert a saved reply…</option>${macRes.macros.map((m) => `<option value="${m.id}">${esc(m.title)}</option>`).join("")}</select></label>` : ""}
       <label>Reply<textarea id="rb" rows="4" placeholder="Write to the customer… (they get it by email and in their CRM)"></textarea></label>
       <div class="spread">
         <div class="row">
@@ -632,6 +702,17 @@ async function openTicket(id) {
       </div>
     </footer>`);
   $("#x").onclick = closeDrawer;
+  $("#drawer").classList.add("wide");
+  if ($("#tenter")) $("#tenter").onclick = () => enterCrm({ id: t.tenant_id, companyName: t.company_name }, t.id);
+  if ($("#tcust")) $("#tcust").onclick = () => openCustomer(t.tenant_id);
+  $("#tas").onchange = () => api("ticketAssign", { id, adminId: $("#tas").value || null }).then(() => toast("Owner set.")).catch((e) => toast(e.message, true));
+  $("#ttg").onchange = () => api("ticketTags", { id, tags: $("#ttg").value.split(",") }).then(() => toast("Tags saved.")).catch((e) => toast(e.message, true));
+  if ($("#rmac")) $("#rmac").onchange = () => {
+    const m = macRes.macros.find((x) => x.id === $("#rmac").value); if (!m) return;
+    const first = String(t.raised_name || "").split(" ")[0] || "there";
+    $("#rb").value = ($("#rb").value ? $("#rb").value + "\n\n" : "") + m.body.replace(/\{name\}/g, first).replace(/\{company\}/g, t.company_name || "");
+    $("#rmac").value = ""; $("#rb").focus();
+  };
   $("#ri").onchange = () => ($("#rb").placeholder = $("#ri").checked ? "Note for your team — the customer never sees this." : "Write to the customer… (they get it by email and in their CRM)");
   const send = (extra) => async () => {
     const body = $("#rb").value.trim();
@@ -759,11 +840,321 @@ async function viewCoupons() {
   })));
 }
 
-function viewTeam() {
-  $("#main").innerHTML = `<h1>Console users</h1><p class="sub">People who can sign in here — your sales or accounts staff. They can create customers and record payments.</p>
-    <div class="card" style="padding:18px;max-width:640px"><div class="grid3"><label>Name<input id="tn" /></label><label>Email<input id="te" type="email" /></label><label>Password<input id="tp" /><span class="hint">10+ characters</span></label></div>
-    <button class="btn primary" id="ta" style="margin-top:12px">Add console user</button></div>`;
-  $("#ta").onclick = (e) => busy(e.target, async () => { await api("addAdmin", { name: $("#tn").value, email: $("#te").value, password: $("#tp").value }); toast("Added."); viewTeam(); });
+/* ═══ console v2: dashboard, customer control, support tools, admin ═══ */
+
+const ROLE_NAME = { owner: "Owner · full access", sales: "Sales", support: "Support", accounts: "Accounts" };
+const SLA_HOURS = { urgent: 4, high: 8, normal: 24, low: 72 };
+const adminName = (id) => { const a = state.admins.find((x) => x.id === id); return a ? (a.name || a.email) : ""; };
+const when = (iso) => iso ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+
+/** A small dialog. fields: html; returns a promise of the dialog element or null if cancelled. */
+function dialog(title, fieldsHtml, okLabel = "OK") {
+  return new Promise((resolve) => {
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<div class="card stack"><h1 style="font-size:19px">${title}</h1>${fieldsHtml}<div class="row" style="justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>${okLabel}</button></div></div>`;
+    document.body.appendChild(m);
+    const done = (v) => { m.remove(); resolve(v); };
+    m.querySelector("[data-x]").onclick = () => done(null);
+    m.onclick = (e) => { if (e.target === m) done(null); };
+    m.querySelector("[data-ok]").onclick = () => done(m);
+    const first = m.querySelector("input,textarea,select"); if (first) first.focus();
+  });
+}
+
+/* ── signing in to a customer's CRM as ZoidFlow Support ── */
+
+async function enterCrm(t, ticketId) {
+  const m = await dialog(`Open ${esc(t.companyName)}'s CRM`, `
+    <p class="hint" style="margin:0">You'll see their CRM exactly as their Admin does — every customer, quote, invoice and setting — signed in as <b>ZoidFlow Support</b>. It doesn't use one of their user licences, a bar inside shows it's support, and the visit is recorded in their activity log.</p>
+    <label>Why are you opening it?<input id="dr" placeholder="Ticket ZF-0012: quotation PDF missing logo" value="${ticketId ? "Support ticket" : ""}" /></label>
+    <label>Session length<select id="dm"><option value="30">30 minutes</option><option value="60" selected>1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select></label>`, "Open their CRM");
+  if (!m) return;
+  const reason = m.querySelector("#dr").value.trim();
+  const minutes = +m.querySelector("#dm").value;
+  /* Open the tab now (before the await) so the browser doesn't block it. */
+  const w = window.open("about:blank", "_blank");
+  try {
+    const r = await api("supportAccess", { id: t.id, reason, minutes, ticketId });
+    if (w) w.location.href = r.url; else location.href = r.url;
+    toast(`Opened ${t.companyName}'s CRM in a new tab for ${r.minutes} minutes.`);
+  } catch (e) { if (w) w.close(); toast(e.message, true); }
+}
+
+/* ── customer drawer: the extra tabs ── */
+
+async function loadTab(tab, t, id, reopen) {
+  try {
+    if (tab === "overview") {
+      if (t.status !== "ready") { $("#ov").textContent = "Their CRM isn't built yet."; return; }
+      const u = await api("tenantUsage", { id });
+      const h = u.health; const col = h.score >= 70 ? "var(--good)" : h.score >= 40 ? "var(--warn)" : "var(--bad)";
+      $("#ov").outerHTML = `<div style="padding:14px 16px" class="cols">
+        <div><div class="meter"><div class="ring" style="background:conic-gradient(${col} ${h.score * 3.6}deg, var(--grey-soft) 0);"><div style="background:#fff;width:58px;height:58px;border-radius:50%;display:grid;place-items:center">${h.score}</div></div>
+          <div><b style="font-size:16px">${h.label}</b><div class="hint">${u.activeUsers7d} user${u.activeUsers7d === 1 ? "" : "s"} signed in this week · last sign-in ${u.lastSignIn ? when(u.lastSignIn) : "never"}</div></div></div>
+          <table style="margin-top:12px"><thead><tr><th>Records</th><th style="text-align:right">Total</th><th style="text-align:right">Last 30 days</th></tr></thead><tbody>
+          ${u.counts.map((c) => `<tr><td>${esc(c.label)}</td><td class="num" style="text-align:right">${c.total ?? "—"}</td><td class="num" style="text-align:right">${c.last30 ?? "—"}</td></tr>`).join("")}</tbody></table></div>
+        <div class="stack"><div class="ctx">
+          <div><span>Contact</span><b>${esc(t.contactName || "—")}</b></div><div><span>Email</span><span>${esc(t.contactEmail || "—")}</span></div>
+          <div><span>Phone</span><span>${esc(t.contactPhone || "—")}</span></div><div><span>GSTIN</span><span>${esc(t.gstin || "—")}</span></div>
+          <div><span>Customer since</span><span>${date(t.createdAt)}</span></div><div><span>Plan</span><b>${esc(planName(t.licence.plan))}</b></div></div>
+          ${t.contactPhone ? `<a class="btn" href="https://wa.me/${esc(String(t.contactPhone).replace(/\D/g, "").replace(/^(\d{10})$/, "91$1"))}" target="_blank" rel="noopener">WhatsApp ${esc(t.contactName || "contact")}</a>` : ""}
+          ${t.contactEmail ? `<a class="btn" href="mailto:${esc(t.contactEmail)}">Email ${esc(t.contactName || "contact")}</a>` : ""}
+          <button class="btn" id="oventer">🛟 Open their CRM as support</button></div></div>`;
+      $("#oventer").onclick = () => enterCrm(t);
+    }
+    if (tab === "users") {
+      const r = await api("tenantUsers", { id });
+      $("#us").outerHTML = `<div style="padding:12px 14px">
+        <div class="spread"><b>${r.seats.used} of ${r.seats.limit} user licences in use</b><button class="btn sm primary" id="uadd">+ Add user</button></div>
+        <table style="margin-top:10px"><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
+        ${r.users.map((u) => `<tr><td class="co"><b>${esc(u.name || "—")}${u.support ? ` <span class="tag">ZoidFlow Support · not a seat</span>` : ""}</b><small>${esc(u.email)}</small></td>
+          <td>${u.support ? "Admin" : `<select data-role="${u.id}" class="search" style="min-width:0">${["Admin", "Manager", "Sales"].map((x) => `<option ${x === u.role ? "selected" : ""}>${x}</option>`).join("")}</select>`}</td>
+          <td class="num">${u.last_sign_in_at ? when(u.last_sign_in_at) : "never"}</td>
+          <td>${u.disabled ? `<span class="pill locked">Disabled</span>` : `<span class="pill active">Active</span>`}</td>
+          <td style="text-align:right">${u.support ? "" : `<button class="btn sm" data-pw="${u.id}" data-em="${esc(u.email)}">Reset password</button> <button class="btn sm" data-out="${u.id}">Sign out</button> <button class="btn sm ${u.disabled ? "" : "danger"}" data-dis="${u.id}" data-v="${u.disabled ? "0" : "1"}">${u.disabled ? "Enable" : "Disable"}</button>`}</td></tr>`).join("")}</tbody></table>
+        <p class="hint">Disabling frees their licence and signs them out at once. Their records stay.</p></div>`;
+      const upd = (body, msg) => api("tenantUserUpdate", { id, ...body }).then(() => { toast(msg); state.custTab = "users"; reopen(); }).catch((e) => toast(e.message, true));
+      document.querySelectorAll("[data-role]").forEach((s) => (s.onchange = () => upd({ userId: s.dataset.role, role: s.value }, "Role changed.")));
+      document.querySelectorAll("[data-out]").forEach((b) => (b.onclick = () => upd({ userId: b.dataset.out, signOut: true }, "Signed out everywhere.")));
+      document.querySelectorAll("[data-dis]").forEach((b) => (b.onclick = () => upd({ userId: b.dataset.dis, disabled: b.dataset.v === "1" }, b.dataset.v === "1" ? "User disabled." : "User enabled.")));
+      document.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = async () => {
+        const m = await dialog(`New password for ${esc(b.dataset.em)}`, `<label>New password<input id="np" /><span class="hint">8+ characters. Signs them out everywhere. Share it with them.</span></label>`, "Set password");
+        if (m) upd({ userId: b.dataset.pw, password: m.querySelector("#np").value }, "Password changed.");
+      }));
+      $("#uadd").onclick = async () => {
+        const m = await dialog("Add a user to their CRM", `<label>Name<input id="nn" /></label><label>Email<input id="ne" type="email" /></label>
+          <label>Role<select id="nr"><option>Sales</option><option>Manager</option><option>Admin</option></select></label><label>Password<input id="npw" /><span class="hint">8+ characters</span></label>`, "Add user");
+        if (!m) return;
+        api("tenantUserAdd", { id, name: m.querySelector("#nn").value, email: m.querySelector("#ne").value, role: m.querySelector("#nr").value, password: m.querySelector("#npw").value })
+          .then(() => { toast("User added."); state.custTab = "users"; reopen(); }).catch((e) => toast(e.message, true));
+      };
+    }
+    if (tab === "features") {
+      const r = await api("features", { id });
+      const st = Object.fromEntries(r.modules.map((m) => [m.key, m.state]));
+      $("#ft").outerHTML = `<div style="padding:12px 14px"><p class="hint" style="margin-top:0">Switch any feature on or off for <b>this customer only</b>, on top of their ${esc(r.planName || "")} plan — a free add-on, a trial of a higher plan, or a feature switched off on request. Takes effect within a minute.</p>
+        <table><thead><tr><th>Feature</th><th>In plan</th><th>For this customer</th></tr></thead><tbody>
+        ${r.modules.map((m) => `<tr><td><b>${esc(m.label)}</b><div class="hint">${esc(m.description)}</div></td><td>${m.inPlan ? "✓" : "—"}</td>
+          <td><div class="toggle3" data-mod="${m.key}">${[["plan", "As plan"], ["on", "On"], ["off", "Off"]].map(([k, n]) => `<button data-s="${k}" class="${m.state === k ? "on" : ""}">${n}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table>
+        <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="fsave">Save features</button></div></div>`;
+      document.querySelectorAll(".toggle3").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+        st[g.dataset.mod] = b.dataset.s; g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      })));
+      $("#fsave").onclick = (e) => busy(e.target, async () => { await api("setFeatures", { id, states: st }); toast("Features saved — their CRM updates within a minute."); });
+    }
+    if (tab === "invoices") {
+      const [r, d] = await Promise.all([api("invoices", { id }), api("get", { id })]);
+      const done = new Set(r.invoices.map((i) => i.subscription_id || i.charge_id));
+      const todo = [...d.subscriptions.filter((x) => !x.cancelled && x.term_months > 0 && !done.has(x.id)).map((x) => ({ k: "subscriptionId", id: x.id, what: `${planName(x.plan_code)} · ${x.seats} users · ${date(x.starts_on)} → ${date(x.ends_on)}`, amt: x.amount })),
+        ...d.charges.filter((c) => !done.has(c.id)).map((c) => ({ k: "chargeId", id: c.id, what: `${c.kind}: ${c.description}`, amt: c.amount }))];
+      $("#inv").outerHTML = `<div style="padding:12px 14px">
+        <table><thead><tr><th>Invoice</th><th>Date</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>
+        ${r.invoices.map((i) => `<tr><td class="num"><b>${esc(i.number)}</b></td><td class="num">${date(String(i.issued_on))}</td><td class="num" style="text-align:right">${inr(i.total)}</td><td style="text-align:right"><button class="btn sm" data-print="${i.id}">Print / PDF</button></td></tr>`).join("") || `<tr><td colspan="4" class="empty">No invoices raised yet.</td></tr>`}</tbody></table>
+        ${todo.length ? `<div class="section">Not invoiced yet</div><table><tbody>${todo.map((x) => `<tr><td>${esc(x.what)}</td><td class="num" style="text-align:right">${inr(x.amt)} + GST</td><td style="text-align:right"><button class="btn sm primary" data-issue="${x.k}:${x.id}">Raise invoice</button></td></tr>`).join("")}</tbody></table>` : ""}
+        <p class="hint">Numbering and your company details come from Settings.</p></div>`;
+      document.querySelectorAll("[data-print]").forEach((b) => (b.onclick = () => printInvoice(b.dataset.print)));
+      document.querySelectorAll("[data-issue]").forEach((b) => (b.onclick = () => busy(b, async () => {
+        const [k, v] = b.dataset.issue.split(":"); const r2 = await api("invoiceIssue", { [k]: v });
+        toast(`Invoice ${r2.invoice.number} raised.`); state.custTab = "invoices"; reopen();
+      })));
+    }
+    if (tab === "access") {
+      const r = await api("supportSessions", { id });
+      $("#sa").outerHTML = `<div style="padding:12px 14px"><p class="hint" style="margin-top:0">Every time someone from your team opened this customer's CRM as ZoidFlow Support.</p>
+        <table><thead><tr><th>When</th><th>Who</th><th>Why</th><th>Length</th><th>Used</th></tr></thead><tbody>
+        ${r.sessions.map((x) => `<tr><td class="num">${when(x.created_at)}</td><td>${esc(x.admin_name || x.admin_email || "—")}</td><td>${esc(x.reason)}</td><td class="num">${x.minutes} min</td><td>${x.used_at ? "✓ " + when(x.used_at) : "link not opened"}</td></tr>`).join("") || `<tr><td colspan="5" class="empty">Never opened.</td></tr>`}</tbody></table>
+        <button class="bigbtn" id="saopen" style="margin-top:12px">🛟 Open their CRM as support</button></div>`;
+      $("#saopen").onclick = () => enterCrm(t);
+    }
+  } catch (e) {
+    const box = $("#ov") || $("#us") || $("#ft") || $("#inv") || $("#sa");
+    if (box) box.textContent = e.message; else toast(e.message, true);
+  }
+}
+
+async function printInvoice(invoiceId) {
+  const w = window.open("about:blank", "_blank");
+  try {
+    const { invoice: i, buyer: b, seller: s } = await api("invoice", { invoiceId });
+    const lines = Array.isArray(i.lines) ? i.lines : JSON.parse(i.lines || "[]");
+    const rs = (n) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    w.document.write(`<!DOCTYPE html><html><head><title>${esc(i.number)}</title><style>
+      body{font:13px/1.5 "Segoe UI",system-ui,sans-serif;color:#0e1726;margin:0;padding:36px}
+      .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #072B4E;padding-bottom:14px}
+      h1{margin:0;font-size:24px;letter-spacing:1px;color:#072B4E} table{width:100%;border-collapse:collapse;margin-top:18px}
+      th{background:#072B4E;color:#fff;text-align:left;padding:8px;font-size:12px} td{padding:8px;border-bottom:1px solid #e3e8ef;vertical-align:top}
+      .r{text-align:right} .tot td{font-weight:700;font-size:15px;border-top:2px solid #072B4E} .two{display:flex;gap:30px;margin-top:18px}
+      .two div{flex:1} .muted{color:#5d6b7e;font-size:12px} @media print{button{display:none}}</style></head><body>
+      <div class="top"><div><img src="/saas/zoidflow-logo-900.png" style="height:44px" /><div class="muted" style="margin-top:6px">${esc(s.legalName || "")}<br/>${esc(s.address || "").replace(/\n/g, "<br/>")}<br/>${s.gstin ? "GSTIN " + esc(s.gstin) : ""} ${s.pan ? " · PAN " + esc(s.pan) : ""}<br/>${esc(s.email || "")} ${esc(s.phone || "")}</div></div>
+      <div style="text-align:right"><h1>TAX INVOICE</h1><div><b>${esc(i.number)}</b></div><div class="muted">Date ${date(String(i.issued_on))}</div></div></div>
+      <div class="two"><div><div class="muted">Billed to</div><b>${esc(b.name)}</b><br/>${esc(b.address || "").replace(/\n/g, "<br/>")}<br/>${b.gstin ? "GSTIN " + esc(b.gstin) : ""}<br/>${esc(b.email || "")} ${esc(b.phone || "")}</div></div>
+      <table><thead><tr><th>#</th><th>Description</th><th>SAC</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>
+      ${lines.map((l, n) => `<tr><td>${n + 1}</td><td>${esc(l.description)}${l.note ? `<div class="muted">${esc(l.note)}</div>` : ""}</td><td>${esc(l.sac || "")}</td><td class="r">${l.qty}</td><td class="r">${rs(l.rate)}</td><td class="r">${rs(l.amount)}</td></tr>`).join("")}
+      <tr><td colspan="5" class="r">Taxable value</td><td class="r">${rs(i.subtotal)}</td></tr>
+      <tr><td colspan="5" class="r">GST @ 18%</td><td class="r">${rs(i.gst)}</td></tr>
+      <tr class="tot"><td colspan="5" class="r">Total</td><td class="r">${rs(i.total)}</td></tr></tbody></table>
+      ${s.bankName ? `<div class="two"><div><div class="muted">Pay to</div>${esc(s.accountName || s.legalName || "")}<br/>${esc(s.bankName)} · A/c ${esc(s.accountNo || "")} · IFSC ${esc(s.ifsc || "")}${s.upi ? "<br/>UPI " + esc(s.upi) : ""}</div></div>` : ""}
+      ${s.invoiceNote ? `<p class="muted" style="margin-top:20px">${esc(s.invoiceNote)}</p>` : ""}
+      <p class="muted" style="margin-top:30px">This is a computer-generated invoice.</p>
+      <button onclick="print()" style="margin-top:10px;padding:8px 16px">Print / Save as PDF</button></body></html>`);
+    w.document.close();
+  } catch (e) { if (w) w.close(); toast(e.message, true); }
+}
+
+/* ── dashboard ── */
+
+async function viewDashboard() {
+  $("#main").innerHTML = `<h1>Dashboard</h1><p class="sub">How ZoidFlow is doing today.</p><div class="card empty">Loading…</div>`;
+  let d;
+  try { d = await api("dashboard"); } catch (e) { return toast(e.message, true); }
+  const max = Math.max(1, ...d.collectedByMonth.map((m) => m.collected));
+  const ren = (rows) => rows.map((r) => `<tr class="click" data-id="${r.id}"><td class="co"><b>${esc(r.companyName)}</b><small>${esc(r.slug)}</small></td><td class="num">${date(r.endsOn)}</td><td class="num" style="text-align:right">${r.daysLeft}d</td></tr>`).join("");
+  $("#main").innerHTML = `<div class="spread"><div><h1>Dashboard</h1><p class="sub">How ZoidFlow is doing today, ${date(d.today)}.</p></div><button class="btn accent" id="dnew">+ New customer</button></div>
+    <div class="kpis">
+      <div class="kpi"><span>MRR</span><b>${inr(d.mrr)}</b></div>
+      <div class="kpi"><span>ARR</span><b>${inr(d.arr)}</b></div>
+      <div class="kpi"><span>Paying customers</span><b>${d.live}</b></div>
+      <div class="kpi"><span>On trial</span><b>${d.trial}</b></div>
+      <div class="kpi"><span>New this month</span><b>${d.newThisMonth}</b></div>
+      <div class="kpi ${d.outstanding > 0 ? "hot" : ""}"><span>Outstanding</span><b>${inr(d.outstanding)}</b></div>
+    </div>
+    <div class="cols">
+      <div class="panel"><h3>Collections, last 12 months</h3>
+        ${d.collectedByMonth.length ? `<div class="chart">${d.collectedByMonth.map((m) => `<div style="height:${m.collected / max * 100}%"><b>${m.collected >= 100000 ? (m.collected / 100000).toFixed(1) + "L" : Math.round(m.collected / 1000) + "k"}</b><span>${m.m.slice(5)}/${m.m.slice(2, 4)}</span></div>`).join("")}</div><div style="height:16px"></div>` : `<div class="empty">No payments recorded yet.</div>`}
+        <div class="row" style="margin-top:10px"><span class="hint">Billed incl. GST ${inr(d.billedWithGst)} · collected ${inr(d.collected)}</span></div></div>
+      <div class="panel"><h3>Support load</h3>
+        <div class="facts" style="grid-template-columns:1fr 1fr">
+          <div class="fact"><span>Open</span><b>${d.support.open}</b></div><div class="fact"><span>Urgent / high</span><b style="color:${d.support.hot ? "var(--bad)" : "inherit"}">${d.support.hot}</b></div>
+          <div class="fact"><span>Past first-reply time</span><b style="color:${d.support.overdue ? "var(--bad)" : "inherit"}">${d.support.overdue}</b></div><div class="fact"><span>Unassigned</span><b>${d.support.unassigned}</b></div></div>
+        <p class="hint">Average first reply (30 days): <b>${d.support.avgFirstResponseHours} h</b></p>
+        <button class="btn sm" id="dsup">Open support desk</button></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="panel"><h3>Renewals coming up</h3>
+        ${[["Next 30 days", d.renewals.d30], ["31–60 days", d.renewals.d60], ["61–90 days", d.renewals.d90]].map(([n, rows]) => `<div class="section">${n} · ${rows.length}</div>${rows.length ? `<table><tbody>${ren(rows)}</tbody></table>` : `<div class="hint">None.</div>`}`).join("")}</div>
+      <div class="stack">
+        <div class="panel"><h3>At risk</h3>${d.atRisk.length ? `<table><tbody>${d.atRisk.map((r) => `<tr class="click" data-id="${r.id}"><td class="co"><b>${esc(r.companyName)}</b><small>${esc(r.slug)}</small></td><td><span class="pill ${r.status}">${STATUS[r.status] || r.status}</span></td></tr>`).join("")}</tbody></table>` : `<div class="hint">Nobody lapsed or paused. 🎉</div>`}</div>
+        <div class="panel"><h3>Plan mix</h3>${d.planMix.length ? d.planMix.map((p) => `<div class="spread" style="padding:3px 0"><span>${esc(p.name)}</span><b class="num">${p.customers}</b></div>`).join("") : `<div class="hint">No paying customers yet.</div>`}</div>
+      </div>
+    </div>`;
+  $("#dnew").onclick = () => { state.view = "customers"; renderShell(); newCustomer(); };
+  $("#dsup").onclick = () => { state.view = "support"; renderShell(); };
+  bindRows();
+}
+
+/* ── saved replies ── */
+
+async function viewMacros() {
+  $("#main").innerHTML = `<h1>Saved replies</h1><p class="sub">Ready answers for the support desk. Use {name} for the customer's name and {company} for their company.</p><div id="ml" class="card empty">Loading…</div>`;
+  let r;
+  try { r = await api("macros"); } catch (e) { return toast(e.message, true); }
+  const form = (m = {}) => `<div class="card mac" style="padding:14px;margin-bottom:12px" data-id="${m.id || ""}"><div class="grid2" style="grid-template-columns:1fr 2fr"><label>Title<input data-k="t" value="${esc(m.title || "")}" /></label><label>Text<textarea data-k="b" rows="3">${esc(m.body || "")}</textarea></label></div>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">${m.id ? `<button class="btn sm danger" data-del>Delete</button>` : ""}<button class="btn sm primary" data-sv>${m.id ? "Save" : "Add saved reply"}</button></div></div>`;
+  $("#ml").outerHTML = `<div>${r.macros.map(form).join("")}<div class="section">New saved reply</div>${form()}</div>`;
+  document.querySelectorAll(".mac").forEach((c) => {
+    c.querySelector("[data-sv]").onclick = (e) => busy(e.target, async () => { await api("macroSave", { macroId: c.dataset.id || undefined, title: c.querySelector('[data-k="t"]').value, body: c.querySelector('[data-k="b"]').value }); toast("Saved."); viewMacros(); });
+    const d = c.querySelector("[data-del]"); if (d) d.onclick = (e) => busy(e.target, async () => { await api("macroDelete", { macroId: c.dataset.id }); viewMacros(); });
+  });
+}
+
+/* ── announcements ── */
+
+async function viewAnnouncements() {
+  $("#main").innerHTML = `<h1>Announcements</h1><p class="sub">A banner across the top of your customers' CRM — new features, planned maintenance, renewal offers.</p><div id="al" class="card empty">Loading…</div>`;
+  let r;
+  try { r = await api("announcements"); } catch (e) { return toast(e.message, true); }
+  const plans = state.data.plans.filter((p) => p.active && p.code !== "trial");
+  $("#al").outerHTML = `<div>
+    <div class="card" style="padding:16px;margin-bottom:16px" id="an">
+      <div class="section" style="margin-top:0">New announcement</div>
+      <div class="grid2"><label>Title<input id="at" placeholder="New: WhatsApp reminders are live" /></label>
+        <label>Tone<select id="ao"><option value="info">Information</option><option value="success">Good news</option><option value="warning">Warning</option><option value="critical">Critical (can't be dismissed)</option></select></label></div>
+      <label style="margin-top:10px">Message<textarea id="ab" rows="2"></textarea></label>
+      <div class="grid3" style="margin-top:10px"><label>Button label<input id="al1" placeholder="Learn more" /></label><label>Button link (https://)<input id="al2" /></label>
+        <label>Show to<select id="aa"><option value="all">Every customer</option><option value="plans">Customers on plans…</option><option value="tenants">Chosen customers…</option></select></label></div>
+      <div id="aplans" style="display:none;margin-top:8px">${plans.map((p) => `<label style="display:inline-flex;flex-direction:row;gap:6px;margin-right:14px"><input type="checkbox" value="${p.code}" style="width:auto" />${esc(p.name)}</label>`).join("")}</div>
+      <div id="atenants" style="display:none;margin-top:8px;max-height:160px;overflow:auto">${state.data.tenants.map((t) => `<label style="display:inline-flex;flex-direction:row;gap:6px;margin-right:14px"><input type="checkbox" value="${t.id}" style="width:auto" />${esc(t.companyName)}</label>`).join("")}</div>
+      <div class="grid3" style="margin-top:10px"><label>Starts<input id="as" type="datetime-local" /></label><label>Ends<input id="ae2" type="datetime-local" /><span class="hint">Blank = until you switch it off</span></label></div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="apub">Publish</button></div></div>
+    <div class="card"><table><thead><tr><th>Announcement</th><th>Audience</th><th>Window</th><th>Status</th><th></th></tr></thead><tbody>
+    ${r.announcements.map((a) => `<tr><td><b>${esc(a.title)}</b><div class="hint">${esc(a.body)}</div></td><td>${a.audience === "all" ? "Everyone" : a.audience === "plans" ? a.plans.map(planName).join(", ") : a.tenant_ids.length + " customers"}</td>
+      <td class="num">${when(a.starts_at)} → ${a.ends_at ? when(a.ends_at) : "open"}</td><td>${a.active ? `<span class="pill active">Live</span>` : `<span class="pill pending">Off</span>`}</td>
+      <td style="text-align:right"><button class="btn sm" data-tog="${a.id}">${a.active ? "Switch off" : "Switch on"}</button></td></tr>`).join("") || `<tr><td colspan="5" class="empty">Nothing published yet.</td></tr>`}</tbody></table></div></div>`;
+  $("#aa").onchange = () => { $("#aplans").style.display = $("#aa").value === "plans" ? "" : "none"; $("#atenants").style.display = $("#aa").value === "tenants" ? "" : "none"; };
+  const picked = (sel) => [...document.querySelectorAll(`${sel} input:checked`)].map((x) => x.value);
+  $("#apub").onclick = (e) => busy(e.target, async () => {
+    await api("announcementSave", { title: $("#at").value, body: $("#ab").value, tone: $("#ao").value, audience: $("#aa").value, plans: picked("#aplans"), tenantIds: picked("#atenants"),
+      linkLabel: $("#al1").value, linkUrl: $("#al2").value, startsAt: $("#as").value ? new Date($("#as").value).toISOString() : undefined, endsAt: $("#ae2").value ? new Date($("#ae2").value).toISOString() : undefined });
+    toast("Published — customers see it on their next page load."); viewAnnouncements();
+  });
+  document.querySelectorAll("[data-tog]").forEach((b) => (b.onclick = () => busy(b, async () => {
+    const a = r.announcements.find((x) => x.id === b.dataset.tog);
+    await api("announcementSave", { announcementId: a.id, title: a.title, body: a.body, tone: a.tone, audience: a.audience, plans: a.plans, tenantIds: a.tenant_ids, linkLabel: a.link_label, linkUrl: a.link_url, startsAt: a.starts_at, endsAt: a.ends_at, active: !a.active });
+    viewAnnouncements();
+  })));
+}
+
+/* ── audit log ── */
+
+async function viewAudit() {
+  $("#main").innerHTML = `<h1>Audit log</h1><p class="sub">Everything done in this console and every support visit, newest first.</p><div id="au" class="card empty">Loading…</div>`;
+  let r;
+  try { r = await api("auditLog", { limit: 400 }); } catch (e) { return toast(e.message, true); }
+  const label = (a) => a.replace(/_/g, " ");
+  $("#au").outerHTML = `<div class="card"><table><thead><tr><th>When</th><th>Who</th><th>Customer</th><th>What</th></tr></thead><tbody>
+    ${r.entries.map((x) => `<tr><td class="num">${when(x.at)}</td><td>${esc(x.actor_name || x.actor_email || "system")}</td><td>${x.company_name ? `<b>${esc(x.company_name)}</b>` : "—"}</td>
+      <td><b>${esc(label(x.action))}</b> <span class="hint">${esc(JSON.stringify(x.detail)).slice(0, 220)}</span></td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nothing yet.</td></tr>`}</tbody></table></div>`;
+}
+
+/* ── team & roles ── */
+
+async function viewTeam() {
+  let r;
+  try { r = await api("admins"); } catch (e) { return toast(e.message, true); }
+  state.admins = r.admins;
+  const can = state.me?.role === "owner";
+  $("#main").innerHTML = `<h1>Team & roles</h1><p class="sub">Who can sign in to this console and what they can do.</p>
+    <div class="panel" style="margin-bottom:16px"><table><thead><tr><th>Role</th><th>Can do</th></tr></thead><tbody>
+      <tr><td><b>Owner</b></td><td>Everything, including plans, coupons, settings, team and archiving customers.</td></tr>
+      <tr><td><b>Sales</b></td><td>Create customers, renew, change plan and users, extend, reset passwords, reply to tickets.</td></tr>
+      <tr><td><b>Support</b></td><td>Support desk, saved replies, open a customer's CRM as support, manage their users, extend days.</td></tr>
+      <tr><td><b>Accounts</b></td><td>Record payments and charges, raise invoices, renew.</td></tr></tbody></table></div>
+    <div class="card"><table><thead><tr><th>Person</th><th>Role</th><th>Last sign-in</th><th>Status</th></tr></thead><tbody>
+    ${r.admins.map((a) => `<tr><td class="co"><b>${esc(a.name || "—")}</b><small>${esc(a.email)}</small></td>
+      <td>${can ? `<select data-ro="${a.id}" class="search" style="min-width:0">${r.roles.map((x) => `<option value="${x}" ${x === a.role ? "selected" : ""}>${ROLE_NAME[x]}</option>`).join("")}</select>` : esc(ROLE_NAME[a.role])}</td>
+      <td class="num">${a.last_login_at ? when(a.last_login_at) : "never"}</td>
+      <td>${can && a.id !== state.me.id ? `<button class="btn sm ${a.active ? "danger" : ""}" data-ac="${a.id}" data-v="${a.active ? 0 : 1}">${a.active ? "Remove access" : "Restore"}</button>` : a.active ? "Active" : "Removed"}</td></tr>`).join("")}</tbody></table></div>
+    ${can ? `<div class="card" style="padding:18px;margin-top:16px;max-width:760px"><div class="section" style="margin-top:0">Add a person</div><div class="grid2"><label>Name<input id="tn" /></label><label>Email<input id="te" type="email" /></label>
+      <label>Password<input id="tp" /><span class="hint">10+ characters — share it with them.</span></label><label>Role<select id="tr">${r.roles.map((x) => `<option value="${x}" ${x === "support" ? "selected" : ""}>${ROLE_NAME[x]}</option>`).join("")}</select></label></div>
+      <button class="btn primary" id="ta" style="margin-top:12px">Add to console</button></div>` : ""}`;
+  document.querySelectorAll("[data-ro]").forEach((s) => (s.onchange = () => api("adminUpdate", { adminId: s.dataset.ro, role: s.value }).then(() => toast("Role changed.")).catch((e) => { toast(e.message, true); viewTeam(); })));
+  document.querySelectorAll("[data-ac]").forEach((b) => (b.onclick = () => busy(b, async () => { await api("adminUpdate", { adminId: b.dataset.ac, active: b.dataset.v === "1" }); viewTeam(); })));
+  if ($("#ta")) $("#ta").onclick = (e) => busy(e.target, async () => { await api("addAdmin", { name: $("#tn").value, email: $("#te").value, password: $("#tp").value, role: $("#tr").value }); toast("Added."); viewTeam(); });
+}
+
+/* ── settings ── */
+
+async function viewSettings() {
+  let r;
+  try { r = await api("settingsGet"); } catch (e) { return toast(e.message, true); }
+  const s = r.settings.seller || {};
+  const f = (k, n, ph = "") => `<label>${n}<input data-k="${k}" value="${esc(s[k] || "")}" placeholder="${esc(ph)}" /></label>`;
+  $("#main").innerHTML = `<h1>Settings</h1><p class="sub">Your company details for ZoidFlow invoices.</p>
+    <div class="card" style="padding:18px;max-width:900px">
+      <div class="section" style="margin-top:0">Seller</div>
+      <div class="grid2">${f("legalName", "Legal name", "TechZoid Technologies Private Limited")}${f("gstin", "GSTIN")}${f("pan", "PAN")}${f("email", "Billing email")}${f("phone", "Phone")}${f("invoicePrefix", "Invoice prefix", "ZF")}</div>
+      <label style="margin-top:12px">Address<textarea data-k="address" rows="3">${esc(s.address || "")}</textarea></label>
+      <div class="section">Bank</div>
+      <div class="grid3">${f("bankName", "Bank")}${f("accountName", "Account name")}${f("accountNo", "Account no.")}${f("ifsc", "IFSC")}${f("upi", "UPI ID")}</div>
+      <label style="margin-top:12px">Note printed on invoices<textarea data-k="invoiceNote" rows="2">${esc(s.invoiceNote || "")}</textarea></label>
+      <div class="section">Support first-reply targets</div>
+      <p class="hint">Urgent ${r.slaHours.urgent} h · High ${r.slaHours.high} h · Normal ${r.slaHours.normal} h · Low ${r.slaHours.low} h — tickets past these show in red on the desk.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" id="ss">Save settings</button></div></div>`;
+  $("#ss").onclick = (e) => busy(e.target, async () => {
+    const seller = {}; document.querySelectorAll("#main [data-k]").forEach((el) => (seller[el.dataset.k] = el.value));
+    await api("settingsSave", { seller }); toast("Settings saved.");
+  });
 }
 
 boot();

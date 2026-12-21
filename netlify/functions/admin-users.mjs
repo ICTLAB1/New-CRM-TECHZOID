@@ -118,7 +118,7 @@ async function createUser(event, admin, body, caller) {
       if (saas) {
         const t = currentTenant();
         const used = (await db.query(
-          "select count(*)::int n from public.profiles where coalesce(email, '') <> ''")).rows[0].n;
+          "select count(*)::int n from public.profiles where coalesce(email, '') <> '' and lower(email) <> 'support@zoidflow.support'")).rows[0].n;
         const seat = seatCheck({ seats: t?.licence?.seats ?? 0, used, plan: t?.licence?.plan });
         if (!seat.allowed) {
           const e = new Error("seats"); e.code = "SEATS"; e.limit = seat.limit; throw e;

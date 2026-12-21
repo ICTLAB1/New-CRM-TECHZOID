@@ -122,3 +122,17 @@ export function planIncludes(modules, key) {
 }
 
 export const moduleLabel = (key) => MODULES.find((m) => m.key === key)?.label ?? key;
+
+/**
+ * A customer's modules after the console's per-customer changes:
+ * `add` switches a module on beyond the plan, `remove` switches one off.
+ * Returns null (= everything) only when nothing is removed from an
+ * everything-plan.
+ */
+export function effectiveModules(planModules, overrides = {}) {
+  const add = Array.isArray(overrides?.add) ? overrides.add.filter((k) => MODULE_KEYS.includes(k)) : [];
+  const remove = Array.isArray(overrides?.remove) ? overrides.remove.filter((k) => MODULE_KEYS.includes(k)) : [];
+  if (planModules == null && !remove.length) return null;
+  const base = planModules == null ? [...MODULE_KEYS] : [...planModules];
+  return [...new Set([...base, ...add])].filter((k) => !remove.includes(k));
+}

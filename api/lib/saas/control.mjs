@@ -96,7 +96,7 @@ export async function loadTenant(slug, { fresh = false } = {}) {
   if (!fresh && hit && hit.at > Date.now() - TTL_MS) return hit.value;
 
   const { rows } = await cq(
-    `select id, slug, company_name, db_name, status, suspended, branding, env
+    `select id, slug, company_name, db_name, status, suspended, branding, env, feature_overrides
        from tenants where slug = $1 and status = 'ready' limit 1`, [code]);
   const t = rows[0];
   let value = null;
@@ -118,6 +118,8 @@ export async function loadTenant(slug, { fresh = false } = {}) {
         if (p) { modules = p.modules ?? null; planName = p.name; }
       } catch { /* before the modules column exists */ }
     }
+    const { effectiveModules } = await import("./modules.mjs");
+    modules = effectiveModules(modules, t.feature_overrides ?? {});
     value = {
       id: t.id, slug: t.slug, dbName: t.db_name, companyName: t.company_name,
       branding: t.branding ?? {}, env, licence, modules, planName,

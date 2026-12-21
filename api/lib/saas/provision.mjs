@@ -48,7 +48,7 @@ export function migrationFiles(dir = SQL_DIR, saasDir = SAAS_SQL_DIR) {
   ];
 }
 
-function connect(dbName) {
+export function connect(dbName) {
   const base = process.env.SAAS_PG_URL;
   if (!base) throw new Error("SAAS_PG_URL is not configured.");
   const url = new URL(base);
@@ -204,7 +204,7 @@ export async function seatsUsed(dbName) {
   const c = connect(dbName);
   await c.connect();
   try {
-    const r = await c.query("select count(*)::int n from public.profiles where coalesce(email, '') <> ''");
+    const r = await c.query("select count(*)::int n from public.profiles where coalesce(email, '') <> '' and lower(email) <> 'support@zoidflow.support'");
     return r.rows[0].n;
   } finally {
     await c.end();

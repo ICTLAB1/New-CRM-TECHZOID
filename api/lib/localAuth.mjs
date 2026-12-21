@@ -43,15 +43,35 @@ function session(user, accessToken, claims, refreshToken) {
   };
 }
 
-async function startSession(client, user, userAgent) {
-  const { token: access, claims } = issue(user.id, user.email);
+async function startSession(client, user, userAgent, hardStop = null) {
+  /* A session with a hard stop (the console's support access) never
+     outlives it: neither the access token nor any refresh of it. */
+  const left = hardStop ? Math.floor((new Date(hardStop).getTime() - Date.now()) / 1000) : null;
+  if (left !== null && left <= 0) throw new AuthError("This support session has ended.", 400);
+  const { token: access, claims } = issue(user.id, user.email, left !== null ? Math.min(left, ACCESS_TTL_SECONDS) : undefined);
   const refresh = opaque();
   await client.query(
     `insert into auth.refresh_tokens (user_id, token_hash, expires_at, user_agent)
-     values ($1, $2, now() + ($3 || ' days')::interval, $4)`,
-    [user.id, sha256(refresh), String(REFRESH_TTL_DAYS), userAgent ?? null],
+     values ($1, $2, coalesce($5::timestamptz, now() + ($3 || ' days')::interval), $4)`,
+    [user.id, sha256(refresh), String(REFRESH_TTL_DAYS), userAgent ?? null, hardStop],
   );
   return session(user, access, claims, refresh);
+}
+
+/** The support account the owner's console signs in with (never a seat). */
+export const SUPPORT_USER_EMAIL = "support@zoidflow.support";
+
+/**
+ * A session for the support account, ending at `until` — used once a
+ * one-time code from the console has been checked. No password exists for
+ * this account, so this is the only way in.
+ */
+export async function supportSession(client, until, userAgent) {
+  const { rows } = await client.query(
+    "select id, email, raw_user_meta_data, created_at from auth.users where lower(email) = $1 and deleted_at is null",
+    [SUPPORT_USER_EMAIL]);
+  if (!rows[0]) throw new AuthError("Support access isn't set up for this workspace.", 400);
+  return startSession(client, rows[0], userAgent, until);
 }
 
 /** Email and password in, a session out. */
@@ -101,10 +121,11 @@ export async function refresh(client, token, userAgent) {
     throw new AuthError("Invalid refresh token.", 400);
   }
   await client.query(`update auth.refresh_tokens set revoked_at = now() where id = $1`, [row.id]);
+  const isSupport = String(row.email ?? "").toLowerCase() === SUPPORT_USER_EMAIL;
   return startSession(client, {
     id: row.user_id, email: row.email,
     raw_user_meta_data: row.raw_user_meta_data, created_at: row.created_at,
-  }, userAgent);
+  }, userAgent, isSupport ? row.expires_at : null);
 }
 
 /** Retire one refresh token. Signing out twice is not an error. */

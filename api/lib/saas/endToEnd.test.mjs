@@ -323,6 +323,135 @@ d("support tickets, end to end", () => {
   });
 });
 
+d("console v2: full control of a customer, and support access", () => {
+  const P = (action, body, tok = platformToken) => call("platform/{action}", { params: { action }, body, headers: { authorization: `Bearer ${tok}` } });
+  const signIn = (email, password, code = A) => call("auth/v1/token", { url: "auth/v1/token?grant_type=password", headers: ws(code), body: { email, password } });
+  const forget = async () => { const { forgetTenant } = await import("./control.mjs"); forgetTenant(); };
+
+  it("dashboard adds up the business", async () => {
+    const r = await P("dashboard", {});
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.mrr).toBeGreaterThan(0);
+    expect(r.body.arr).toBe(Math.round(r.body.mrr * 12 * 100) / 100);
+    expect(r.body.support.open).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lists a customer's users and changes them — disabling frees a licence and locks them out", async () => {
+    const r = await P("tenantUsers", { id: ids.a });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const u1 = r.body.users.find((u) => u.email === "user1@acme.test");
+    expect(u1.role).toBe("Sales");
+    expect(r.body.seats.used).toBe(4);
+    expect((await P("tenantUserUpdate", { id: ids.a, userId: u1.id, role: "Manager" })).status).toBe(200);
+    expect((await P("tenantUserUpdate", { id: ids.a, userId: u1.id, disabled: true })).status).toBe(200);
+    expect([400, 403]).toContain((await signIn("user1@acme.test", "user-pass-1")).status);
+    const after = await P("tenantUsers", { id: ids.a });
+    expect(after.body.seats.used).toBe(3);
+    expect(after.body.users.find((u) => u.id === u1.id)).toMatchObject({ role: "Manager", disabled: true });
+    expect((await P("tenantUserUpdate", { id: ids.a, userId: u1.id, disabled: false, password: "new-pass-22" })).status).toBe(200);
+    expect((await signIn("user1@acme.test", "new-pass-22")).status).toBe(200);
+  });
+
+  it("adds a user from the console, within the licences bought", async () => {
+    const full = await P("tenantUserAdd", { id: ids.a, email: "extra@acme.test", password: "extra-pass-1" });
+    expect(full.status).toBe(402);
+    await P("seats", { id: ids.a, seats: 5 }); await forget();
+    const ok = await P("tenantUserAdd", { id: ids.a, email: "extra@acme.test", name: "Extra", role: "Sales", password: "extra-pass-1" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await signIn("extra@acme.test", "extra-pass-1")).status).toBe(200);
+  });
+
+  it("usage and health", async () => {
+    const r = await P("tenantUsage", { id: ids.a });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.counts.find((c) => c.label === "Customers").total).toBe(1);
+    expect(r.body.health.score).toBeGreaterThan(0);
+  });
+
+  it("per-customer features: switch one on beyond the plan, one off within it", async () => {
+    const r = await P("setFeatures", { id: ids.a, states: { campaigns: "on", whatsapp: "off" } });
+    expect(r.status).toBe(200);
+    await forget();
+    const w = await call("workspace", { method: "GET", headers: ws(A) });
+    expect(w.body.modules).toContain("campaigns");
+    expect(w.body.modules).not.toContain("whatsapp");
+    const f = await P("features", { id: ids.a });
+    expect(f.body.modules.find((m) => m.key === "campaigns")).toMatchObject({ inPlan: false, state: "on", effective: true });
+    await P("setFeatures", { id: ids.a, states: {} }); await forget();
+  });
+
+  let supportTokens;
+  it("support access: a one-time code opens their CRM as an Admin that is not a seat", async () => {
+    const r = await P("supportAccess", { id: ids.a, reason: "Checking a quotation layout", minutes: 30 });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const code = /#zf-support=([\w-]+)/.exec(r.body.url)[1];
+    expect(r.body.url).toContain(`?w=${A}`);
+    const ex = await call("support/{action}", { params: { action: "exchange" }, headers: ws(A), body: { code } });
+    expect(ex.status, JSON.stringify(ex.body)).toBe(200);
+    supportTokens = ex.body;
+    expect(ex.body.user.email).toBe("support@zoidflow.support");
+    /* Can't be used twice. */
+    expect((await call("support/{action}", { params: { action: "exchange" }, headers: ws(A), body: { code } })).status).toBe(400);
+    /* Sees everything their Admin sees. */
+    const rows = await call("q", { headers: ws(A, ex.body.access_token), body: { table: "customers", op: "select", select: "id" } });
+    expect(rows.body.data).toHaveLength(1);
+    /* Not a seat. */
+    const u = await P("tenantUsers", { id: ids.a });
+    expect(u.body.seats.used).toBe(5);
+    expect(u.body.users.find((x) => x.support)).toBeTruthy();
+    /* No password works for the support account. */
+    expect((await signIn("support@zoidflow.support", "")).status).toBe(400);
+    /* Its session refreshes, but never beyond the 30 minutes. */
+    const re = await call("auth/v1/token", { url: "auth/v1/token?grant_type=refresh_token", headers: ws(A), body: { refresh_token: ex.body.refresh_token } });
+    expect(re.status).toBe(200);
+    expect(re.body.expires_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 30 * 60 + 5);
+    /* The code is useless in another workspace. */
+    const r2 = await P("supportAccess", { id: ids.a, reason: "again" });
+    const code2 = /#zf-support=([\w-]+)/.exec(r2.body.url)[1];
+    expect((await call("support/{action}", { params: { action: "exchange" }, headers: ws(B), body: { code: code2 } })).status).toBe(400);
+    /* Recorded. */
+    const log = await P("supportSessions", { id: ids.a });
+    expect(log.body.sessions[0].reason).toBe("again");
+    const audit = await P("auditLog", { id: ids.a });
+    expect(audit.body.entries.some((e) => e.action === "support_access")).toBe(true);
+  });
+
+  it("announcements reach the right customers", async () => {
+    expect((await P("announcementSave", { title: "Growth news", audience: "plans", plans: ["growth"] })).status).toBe(200);
+    expect((await P("announcementSave", { title: "For everyone", tone: "warning" })).status).toBe(200);
+    const a = await call("workspace", { method: "GET", headers: ws(A) });
+    expect(a.body.announcements.map((x) => x.title).sort()).toEqual(["For everyone", "Growth news"]);
+    const b = await call("workspace", { method: "GET", headers: ws(B) });
+    expect(b.body.announcements.map((x) => x.title)).toEqual(["For everyone"]);
+  });
+
+  it("raises a numbered GST invoice for a subscription, once", async () => {
+    await P("settingsSave", { seller: { legalName: "TechZoid Technologies Private Limited", invoicePrefix: "ZF", gstin: "07AAACT0000A1Z5" } });
+    const d = await P("get", { id: ids.a });
+    const sub = d.body.subscriptions.find((x) => x.term_months > 0 && !x.cancelled);
+    const r = await P("invoiceIssue", { subscriptionId: sub.id });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.invoice.number).toMatch(/^ZF\/\d{4}-\d{2}\/0001$/);
+    expect(Number(r.body.invoice.total)).toBeCloseTo(Number(sub.amount) * 1.18, 1);
+    const again = await P("invoiceIssue", { subscriptionId: sub.id });
+    expect(again.body.existed).toBe(true);
+    const full = await P("invoice", { invoiceId: r.body.invoice.id });
+    expect(full.body.seller.legalName).toMatch(/TechZoid/);
+    expect(full.body.buyer.name).toBe("Acme Industries");
+  });
+
+  it("console roles: support staff can help customers but not change prices", async () => {
+    expect((await P("addAdmin", { email: "help@platform.test", name: "Helper", password: "helper-pass-1", role: "support" })).status).toBe(200);
+    const login = await call("platform/{action}", { params: { action: "login" }, body: { email: "help@platform.test", password: "helper-pass-1" } });
+    const tok = login.body.token;
+    expect((await P("savePlan", { code: "growth", name: "Growth", price: 1 }, tok)).status).toBe(403);
+    expect((await P("supportAccess", { id: ids.a, reason: "ticket" }, tok)).status).toBe(200);
+    expect((await P("macroSave", { title: "Hello", body: "Hi {name}" }, tok)).status).toBe(200);
+    const me = (await P("admins", {})).body.admins.find((a) => a.email === "owner@platform.test");
+    expect((await P("adminUpdate", { adminId: me.id, role: "support" })).status).toBe(400);
+  });
+});
+
 /* Both suites share the databases; drop them once, at the very end. */
 afterAll(async () => {
   if (!BASE) return;
