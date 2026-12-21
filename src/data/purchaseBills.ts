@@ -1,7 +1,7 @@
 import { getDb, hasBackend } from "./backend";
 import {
   paidOf, statusAfterPayments,
-  type PurchaseBill, type PurchasePayment, type PurchaseBillStatus,
+  type BillLine, type PurchaseBill, type PurchasePayment, type PurchaseBillStatus,
 } from "../domain/purchasing/purchaseBill";
 
 /**
@@ -59,8 +59,8 @@ function toBill(r: Record<string, unknown>): PurchaseBill {
   /* The named fields come off; everything else is carried through
      untouched, so a save here never drops what another writer put
      there. The receivable side learned this the hard way. */
-  const { payments, notes, ...extra } = data as {
-    payments?: PurchasePayment[]; notes?: string;
+  const { payments, notes, lines, ...extra } = data as {
+    payments?: PurchasePayment[]; notes?: string; lines?: BillLine[];
   } & Record<string, unknown>;
 
   const status = str(row.status) as PurchaseBillStatus;
@@ -85,6 +85,10 @@ function toBill(r: Record<string, unknown>): PurchaseBill {
     amountPaid: num(row.amount_paid),
     status: STATUSES.has(status) ? status : "open",
     payments: Array.isArray(payments) ? payments : [],
+    /* Absent on every bill filed before lines were captured, and on any
+       filed without them since. The match reads that as "cannot check
+       this one", never as "nothing was billed". */
+    lines: Array.isArray(lines) ? lines : undefined,
     notes: str(notes),
     extra,
     createdAt: str(row.created_at),
@@ -117,7 +121,15 @@ function toRow(b: PurchaseBill): Record<string, unknown> {
     amount_paid: paid,
     status: statusAfterPayments(b.status, b.total, paid),
     /* The unknown keys FIRST, so the fields this file owns always win. */
-    data: { ...(b.extra ?? {}), payments: b.payments, notes: b.notes },
+    data: {
+      ...(b.extra ?? {}),
+      payments: b.payments,
+      notes: b.notes,
+      /* Only when there are some: writing `lines: undefined` would put a
+         null in the blob and make "never captured" indistinguishable
+         from "captured as empty". */
+      ...(b.lines?.length ? { lines: b.lines } : {}),
+    },
     updated_at: new Date().toISOString(),
   };
 }

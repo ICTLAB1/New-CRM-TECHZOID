@@ -13,7 +13,8 @@ import { accountantEmail } from "../../domain/purchasing/billNotice";
 import { fileAsBase64 } from "../customers/invoiceMessage";
 import { integrations } from "../../integrations";
 import {
-  billProblem, billWarning, computedTotal, taxShape, type PurchaseBill,
+  billProblem, billWarning, computedTotal, taxShape,
+  type BillLine, type PurchaseBill,
 } from "../../domain/purchasing/purchaseBill";
 
 /**
@@ -52,7 +53,14 @@ export function PurchaseBillDialog({
 }: {
   open: boolean;
   /** The purchase order this invoice answers. Never absent. */
-  order: { id: string; number: string; vendorName?: string; vendorGstin?: string; currency?: string };
+  order: {
+    id: string; number: string; vendorName?: string; vendorGstin?: string; currency?: string;
+    /* The order's own lines, so the supplier's can be checked against
+       something rather than typed from scratch. Absent on a caller that
+       does not have them, and the bill is then filed without lines —
+       which the match reports as unchecked rather than as a pass. */
+    items?: { id: string; desc?: string; qty?: number | string; rate?: number | string; gst?: number | string; hsn?: string }[];
+  };
   currentUser: { id: string; name: string };
   companyId: string | null;
   /** Read for the accountant's address; the default stands without it. */
@@ -72,6 +80,32 @@ export function PurchaseBillDialog({
     vendorGstin: order.vendorGstin,
     currency: order.currency,
   }));
+  /**
+   * The supplier's own lines, started from the order's.
+   *
+   * PRE-FILLED SO THEY ARE CORRECTED, NOT TYPED. An accountant who has
+   * to key twelve lines to file one bill will not do it, and a line
+   * match nobody feeds is a line match that never runs. What is on the
+   * order is almost always what was billed; the work is changing the
+   * two lines where it was not.
+   *
+   * ANY OF THEM CAN BE TAKEN OFF. A part shipment is billed for part of
+   * the order, and a line left on at full quantity would be read as
+   * billing ahead of delivery.
+   */
+  const [lines, setLines] = useState<BillLine[]>(() =>
+    (order.items ?? []).map((it, i) => ({
+      id: `bl-${i + 1}`,
+      itemId: it.id,
+      desc: String(it.desc ?? ""),
+      qty: it.qty ?? 0,
+      rate: it.rate ?? 0,
+      gst: it.gst ?? 18,
+      hsn: String(it.hsn ?? ""),
+    })),
+  );
+  const [withLines, setWithLines] = useState(true);
+
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,12 +123,16 @@ export function PurchaseBillDialog({
   };
   const current: PurchaseBill = useMemo(() => ({
     ...b,
+    /* Only when there is something to check. An empty list would read
+       as "the supplier billed nothing", which is a different claim from
+       "nobody captured the lines". */
+    lines: withLines && lines.length ? lines : undefined,
     taxableValue: money(figures.taxable),
     cgst: money(figures.cgst),
     sgst: money(figures.sgst),
     igst: money(figures.igst),
     total: money(figures.total),
-  }), [b, figures]);
+  }), [b, figures, lines, withLines]);
 
   const problem = billProblem(current);
   const warning = billWarning(current);
@@ -261,6 +299,101 @@ export function PurchaseBillDialog({
           </Field>
           {warning ? <p className="field-msg">{warning}</p> : null}
         </div>
+
+        {/* ── THE SUPPLIER'S OWN LINES ─────────────────────────────
+            What makes a LINE match possible instead of a value one.
+            Started from the order, so the work is correcting the two
+            lines that differ rather than keying all twelve. */}
+        {order.items?.length ? (
+          <div className="stack">
+            <span className="eyebrow">What the invoice charges for</span>
+            <label className="row-tight">
+              <input
+                type="checkbox"
+                checked={withLines}
+                onChange={(e) => setWithLines(e.target.checked)}
+              />
+              <span>
+                Check this invoice line by line
+              </span>
+            </label>
+            {withLines ? (
+              <>
+                <p className="field-hint" style={{ marginTop: 0 }}>
+                  Started from {order.number}. Correct anything the supplier billed differently, and
+                  take off what this invoice does not cover — a part shipment billed for the whole
+                  order reads as billing ahead of delivery.
+                </p>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr><th>Line</th><th className="num">Qty</th><th className="num">Rate</th><th /></tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((l, i) => (
+                        <tr key={l.id}>
+                          <td data-head>
+                            <Input
+                              aria-label={`Line ${i + 1} description`}
+                              value={l.desc}
+                              onChange={(e) => setLines((cur) =>
+                                cur.map((x) => (x.id === l.id ? { ...x, desc: e.target.value } : x)))}
+                            />
+                          </td>
+                          <td data-label="Qty" className="num">
+                            <Input
+                              aria-label={`Line ${i + 1} quantity`}
+                              inputMode="decimal"
+                              value={String(l.qty ?? "")}
+                              onChange={(e) => setLines((cur) =>
+                                cur.map((x) => (x.id === l.id ? { ...x, qty: e.target.value } : x)))}
+                            />
+                          </td>
+                          <td data-label="Rate" className="num">
+                            <Input
+                              aria-label={`Line ${i + 1} rate`}
+                              inputMode="decimal"
+                              value={String(l.rate ?? "")}
+                              onChange={(e) => setLines((cur) =>
+                                cur.map((x) => (x.id === l.id ? { ...x, rate: e.target.value } : x)))}
+                            />
+                          </td>
+                          <td>
+                            <Button
+                              size="sm"
+                              tone="quiet"
+                              onClick={() => setLines((cur) => cur.filter((x) => x.id !== l.id))}
+                            >
+                              Not on this bill
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="row-tight">
+                  <Button
+                    size="sm"
+                    tone="quiet"
+                    onClick={() => setLines((cur) => [...cur, {
+                      id: `bl-extra-${cur.length + 1}-${Date.now()}`,
+                      /* NO itemId: a line added here answers nothing on
+                         the order, and the match says so. */
+                      desc: "", qty: 1, rate: 0, gst: 18,
+                    }])}
+                  >
+                    Something not on the order
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="field-hint" style={{ marginTop: 0 }}>
+                It will be filed without lines, and the match will list it as one it could not check.
+              </p>
+            )}
+          </div>
+        ) : null}
 
         {/* THE FILE. What the accountant downloads and files. */}
         <Field

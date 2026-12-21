@@ -42,6 +42,33 @@ export interface PurchasePayment {
 
 export type PurchaseBillStatus = "open" | "paid" | "disputed" | "cancelled";
 
+/**
+ * One line of the supplier's own invoice.
+ *
+ * ── OPTIONAL, AND THAT IS NOT A HEDGE ────────────────────────────────
+ *
+ * A bill filed with no lines is still a bill: the figures are what the
+ * accountant keys into Tally, and insisting on lines would mean a real
+ * invoice sitting on a desk cannot be recorded until somebody has time
+ * to type it out. Lines are what make a LINE-LEVEL match possible, and
+ * the match says plainly which bills it could not check.
+ *
+ * `itemId` points at the purchase order's own line. Absent means the
+ * supplier billed something that is not on the order — which is a
+ * finding, not an error to swallow.
+ */
+export interface BillLine {
+  id: string;
+  /** The purchase order's LineItem id this answers, when it answers one. */
+  itemId?: string;
+  desc: string;
+  qty: number | string;
+  /** Per unit, as the supplier printed it, before tax. */
+  rate: number | string;
+  gst?: number | string;
+  hsn?: string;
+}
+
 export interface PurchaseBill {
   id: string;
   ownerId: string;
@@ -71,6 +98,8 @@ export interface PurchaseBill {
   status: PurchaseBillStatus;
 
   payments: PurchasePayment[];
+  /** The supplier's own lines, when they were captured. See BillLine. */
+  lines?: BillLine[];
   notes: string;
   /** Cess, rounding, place of supply, reverse charge. */
   extra?: Record<string, unknown>;
