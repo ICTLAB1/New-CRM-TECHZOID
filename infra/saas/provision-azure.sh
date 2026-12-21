@@ -145,7 +145,8 @@ say "support email (Azure Communication Services)"
 az extension add -n communication --only-show-errors -o none 2>/dev/null || az extension update -n communication --only-show-errors -o none 2>/dev/null || true
 ACS="${PREFIX}-acs-${SFX}"
 ECS="${PREFIX}-email-${SFX}"
-CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-techzoidtechnologies.com}"
+CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-zoidflow.com}"
+OLD_DOMAINS="${OLD_DOMAINS:-techzoidtechnologies.com}"
 SENDER_USER="${SENDER_USER:-no-reply}"
 DISPLAY="${PRODUCT_NAME} Support"
 
@@ -153,6 +154,15 @@ az communication email show -g "$RG" -n "$ECS" -o none 2>/dev/null || \
   az communication email create -g "$RG" -n "$ECS" --location global --data-location India -o none
 az communication show -g "$RG" -n "$ACS" -o none 2>/dev/null || \
   az communication create -g "$RG" -n "$ACS" --location global --data-location India -o none
+
+# Domains no longer used for sending are unlinked and removed.
+for old in $OLD_DOMAINS; do
+  if az communication email domain show -g "$RG" --email-service-name "$ECS" -n "$old" -o none 2>/dev/null; then
+    az communication update -g "$RG" -n "$ACS" --linked-domains $(az communication email domain show -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain --query id -o tsv 2>/dev/null) -o none 2>/dev/null || true
+    az communication email domain delete -g "$RG" --email-service-name "$ECS" -n "$old" --yes -o none 2>/dev/null || true
+    echo "removed $old from Azure email"
+  fi
+done
 
 # Azure-managed domain (instant).
 az communication email domain show -g "$RG" --email-service-name "$ECS" -n AzureManagedDomain -o none 2>/dev/null || \
@@ -194,7 +204,7 @@ if [ "$VERIFIED" != "yes" ]; then
 fi
 
 if [ "$VERIFIED" = "yes" ]; then
-  LINKED="$CUSTOM_ID $MANAGED_ID"; FROM_ADDR="${SENDER_USER}@${CUSTOM_DOMAIN}"
+  LINKED="$CUSTOM_ID"; FROM_ADDR="${SENDER_USER}@${CUSTOM_DOMAIN}"
 else
   LINKED="$MANAGED_ID"; FROM_ADDR="$MANAGED_FROM"
 fi
@@ -206,4 +216,27 @@ az functionapp config appsettings set -g "$RG" -n "$FA" -o none \
 az functionapp config appsettings delete -g "$RG" -n "$FA" --setting-names RESEND_API_KEY -o none 2>/dev/null || true
 echo "ticket emails go from: ${FROM_ADDR}"
 [ "$VERIFIED" = "yes" ] || echo "::warning::${CUSTOM_DOMAIN} is not verified for Azure email yet; see the DNS records above. Until then emails come from ${MANAGED_FROM}."
+done_
+
+# ---------------------------------------------------------------------------
+# The CRM's own address: app.zoidflow.com. Azure checks a CNAME
+# (app -> this Static Web App) before it will attach the name, so this
+# attaches it once the CNAME is in DNS, and then points links and CORS at it.
+say "web address"
+APP_HOST="${APP_HOST:-app.zoidflow.com}"
+STATE_HOST="$(az staticwebapp hostname show -g "$RG" -n "$WEB" --hostname "$APP_HOST" --query status -o tsv 2>/dev/null || true)"
+CNAME_NOW="$(dig +short CNAME "$APP_HOST" @8.8.8.8 2>/dev/null | sed 's/\.$//' | head -1)"
+echo "CNAME $APP_HOST -> ${CNAME_NOW:-(not set)}; Azure status: ${STATE_HOST:-(not added)}"
+if [ -z "$STATE_HOST" ] && [ "$CNAME_NOW" = "$WEB_HOST" ]; then
+  az staticwebapp hostname set -g "$RG" -n "$WEB" --hostname "$APP_HOST" --no-wait -o none && echo "attaching $APP_HOST (Azure issues the certificate in a few minutes)"
+  STATE_HOST="Validating"
+fi
+if [ "$STATE_HOST" = "Ready" ]; then
+  az functionapp config appsettings set -g "$RG" -n "$FA" -o none \
+    --settings "SAAS_APP_URL=https://${APP_HOST}" "ALLOWED_ORIGINS=https://${APP_HOST},https://${WEB_HOST}"
+  echo "the CRM's address is now https://${APP_HOST}"
+  echo "APP_URL=https://${APP_HOST}" >> "${GITHUB_ENV:-/dev/null}"
+elif [ "$CNAME_NOW" != "$WEB_HOST" ]; then
+  echo "::warning::add a CNAME record: app -> ${WEB_HOST} in zoidflow.com's DNS"
+fi
 done_
