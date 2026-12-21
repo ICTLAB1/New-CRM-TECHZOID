@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+  /* The console lives at app.zoidflow.com/console/; the Azure default
+     address forwards there. */
+  window.APP_URL = "__APP_URL__".startsWith("__") ? location.origin : "__APP_URL__";
+  if (/\.azurestaticapps\.net$/.test(location.hostname) && !window.APP_URL.includes("azurestaticapps")) location.replace(window.APP_URL + location.pathname + location.search + location.hash);
+</script>
 <link rel="icon" type="image/png" href="/saas/zoidflow-icon-64.png" />
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -430,7 +436,7 @@ async function openCustomer(id) {
   let d;
   try { d = await api("get", { id }); } catch (e) { return toast(e.message, true); }
   const t = d.tenant; const l = t.licence;
-  const signin = `${location.origin}/?w=${t.slug}`;
+  const signin = `${window.APP_URL || location.origin}/?w=${t.slug}`;
   let tab = "subs";
   const tabs = {
     subs: () => `<table><thead><tr><th>Plan</th><th>Term</th><th>Users</th><th>From</th><th>To</th><th style="text-align:right">Amount</th></tr></thead><tbody>

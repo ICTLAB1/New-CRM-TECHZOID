@@ -7,7 +7,13 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(join(root, "dist", "console"), { recursive: true });
-copyFileSync(join(root, "saas", "console", "index.html"), join(root, "dist", "console", "index.html"));
+/* The CRM's public address, from .env.saas, so links in the console never
+   use whichever address the console happened to be opened on. */
+const envText = (() => { try { return readFileSync(join(root, ".env.saas"), "utf8"); } catch { return ""; } })();
+const appUrl = (process.env.VITE_APP_URL || (envText.match(/^VITE_APP_URL=(.*)$/m)?.[1] ?? "")).trim().replace(/\/+$/, "");
+const html = readFileSync(join(root, "saas", "console", "index.html"), "utf8").replaceAll("__APP_URL__", appUrl);
+writeFileSync(join(root, "dist", "console", "index.html"), html);
+void copyFileSync;
 
 /* Static Web Apps: /console is a real page, not a route for the CRM's
    single-page fallback, and is never cached stale. */

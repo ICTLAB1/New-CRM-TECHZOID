@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
 const env = loadEnv(mode, process.cwd(), "VITE_");
 const saas = env.VITE_SAAS === "on";
 const product = env.VITE_PRODUCT_NAME || "ZoidFlow";
+const appUrl = String(env.VITE_APP_URL ?? "").replace(/\/+$/, "");
 return {
   plugins: [
     saas && {
@@ -17,7 +18,12 @@ return {
         .replace(/<title>[^<]*<\/title>/, `<title>${product}</title>`)
         .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${product}`)
         .replace('href="/favicon.png"', 'href="/saas/zoidflow-icon-64.png"')
-        .replace('href="/apple-touch-icon.png"', 'href="/saas/zoidflow-icon-180.png"'),
+        .replace('href="/apple-touch-icon.png"', 'href="/saas/zoidflow-icon-180.png"')
+        /* The CRM's address is app.zoidflow.com; anyone arriving on the
+           Azure default address is sent there, keeping the path and ?w=. */
+        .replace("<head>", appUrl
+          ? `<head>\n<script>if(/\\.azurestaticapps\\.net$/.test(location.hostname))location.replace(${JSON.stringify(appUrl)}+location.pathname+location.search+location.hash)</script>`
+          : "<head>"),
     },
     react(),
     /* THE CRM AS AN APP. Installable from the browser on iPhone and Android
