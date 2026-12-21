@@ -349,3 +349,62 @@ describe("an advance, received before anything was billed", () => {
     expect(s.rows.every((r) => r.balance === null)).toBe(true);
   });
 });
+
+describe("what the customer must actually send us today", () => {
+  /**
+   * REPORTED, with a screenshot: "the calculations are wrong". An invoice
+   * for ₹2,21,250 shown as outstanding, on an account holding an advance
+   * of ₹2,21,250 from the same customer. Both figures were true. The line
+   * as a whole asked for money we already had.
+   */
+  const invoice = (amount: number) => ({
+    id: "b1", invoiceNo: "TTPL/2026-27/399", invoiceDate: "2026-12-17",
+    dueDate: "2027-01-16", amount, currency: "INR", status: "open", payments: [],
+  });
+  const advance = (amount: number, over: Record<string, unknown> = {}) => ({
+    id: "a1", number: "RV/26-27/0001", receivedOn: "2026-12-17",
+    amount, currency: "INR", state: "issued", adjusted: 0, refunded: 0, ...over,
+  });
+
+  it("IS NOTHING WHEN THE ADVANCE COVERS THE INVOICE EXACTLY", () => {
+    const s = buildStatement([invoice(221250)] as never, [advance(221250)] as never);
+    // The two figures that contradicted each other are unchanged…
+    expect(s.outstanding).toBe(221250);
+    expect(s.advanceHeld).toBe(221250);
+    // …and this is what they come to.
+    expect(s.dueNow).toBe(0);
+  });
+
+  it("is the shortfall when the advance covers only part", () => {
+    const s = buildStatement([invoice(221250)] as never, [advance(100000)] as never);
+    expect(s.dueNow).toBe(121250);
+  });
+
+  it("NEVER GOES NEGATIVE when we hold more than was billed", () => {
+    /* Holding ₹3,00,000 against a ₹2,21,250 invoice is a credit of
+       ₹78,750, not a debt of minus ₹78,750 — and a negative "to collect"
+       on screen reads as the customer owing us a refund. */
+    const s = buildStatement([invoice(221250)] as never, [advance(300000)] as never);
+    expect(s.dueNow).toBe(0);
+    expect(s.advanceHeld).toBe(300000);
+  });
+
+  it("is the whole invoice when no advance is held", () => {
+    const s = buildStatement([invoice(221250)] as never, [] as never);
+    expect(s.dueNow).toBe(221250);
+    expect(s.dueNow).toBe(s.outstanding);
+  });
+
+  it("counts only what is LEFT of an advance, not what has been applied", () => {
+    const s = buildStatement([invoice(221250)] as never, [advance(221250, { adjusted: 221250 })] as never);
+    expect(s.advanceHeld).toBe(0);
+    // Applied money also went into `received`, so nothing is owed either way.
+    expect(s.dueNow).toBe(s.outstanding);
+  });
+
+  it("does not count an advance that has gone back to the customer", () => {
+    const s = buildStatement([invoice(221250)] as never, [advance(221250, { refunded: 221250 })] as never);
+    expect(s.advanceHeld).toBe(0);
+    expect(s.dueNow).toBe(221250);
+  });
+});

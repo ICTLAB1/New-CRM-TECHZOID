@@ -51,6 +51,26 @@ const NOT_SENT = new Set(["draft", "cancelled", "canceled"]);
 const counts = (status: string | undefined): boolean =>
   !NOT_SENT.has(String(status ?? "").toLowerCase().trim());
 
+/**
+ * Everything billed to this customer, however it was billed.
+ *
+ * Read off the statement, which already folds CRM invoices and uploaded
+ * bills into one list and already drops what was never sent. A
+ * cancelled invoice is not billed; a written-off one is — it was
+ * billed, and giving up on it does not unbill it, which is the rule
+ * Statement.invoiced follows.
+ */
+function invoiceTally(profile: CustomerProfile): Tally {
+  const statement = profile.statement;
+  const charges = statement.rows.filter((r) => r.kind === "invoice");
+  return {
+    count: charges.length,
+    value: statement.currency ? statement.invoiced : 0,
+    currency: statement.currency || "INR",
+    mixedCurrency: !statement.currency,
+  };
+}
+
 function tally(rows: readonly { amount?: string; currency?: string; status?: string }[]): Tally {
   const live = rows.filter((r) => counts(r.status));
   const currencies = new Set(live.map((r) => r.currency || "INR"));
@@ -75,7 +95,19 @@ export function accountSummary(profile: CustomerProfile): AccountSummary {
 
   return {
     quotes: tally(docs.filter((d) => d.source === "quotation")),
-    invoices: tally(docs.filter((d) => d.source === "invoice")),
+    /* ── REPORTED: "INVOICED 0" OVER A STATEMENT SHOWING ONE ──────────
+       This counted only invoices RAISED IN THE CRM. An invoice that was
+       uploaded — the Tally invoice the accountant files against the
+       customer — lives in `bills`, and the statement counts both. So a
+       customer billed ₹2,21,250 showed "Invoiced 0 · —" directly above a
+       statement reading "Billed ₹2,21,250". Two panels, one question,
+       two answers.
+
+       The statement is the one that was right, so the tile reads it.
+       Counting the two lists separately here would mean two definitions
+       of "invoiced" again, and the next one to drift would drift
+       silently. */
+    invoices: invoiceTally(profile),
     products: { lines: profile.licences.length, seats },
     nextRenewal: next
       ? { on: next.expiryDate ?? "", product: next.product, seats: Number(next.seats) || 0 }

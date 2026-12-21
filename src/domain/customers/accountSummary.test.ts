@@ -123,3 +123,59 @@ describe("the four figures at the top of a customer", () => {
     expect(s.nextRenewal).toBeNull();
   });
 });
+
+describe("the Invoiced tile and the statement under it", () => {
+  /**
+   * REPORTED, with a screenshot: a customer account reading
+   * "INVOICED 0 · —" directly above "Billed ₹2,21,250". The tile counted
+   * only invoices RAISED IN THE CRM; the statement counts those and the
+   * ones UPLOADED against the customer, which is what that ₹2,21,250
+   * was. Two panels, one question, two answers.
+   */
+  const bill = (o: Record<string, unknown> = {}) => ({
+    id: "b1",
+    invoiceNo: "TTPL/2026-27/399",
+    invoiceDate: "2026-12-17",
+    dueOn: "2027-01-16",
+    amount: 221250,
+    balance: 221250,
+    currency: "INR",
+    status: "open",
+    daysOverdue: 0,
+    payments: [],
+    ...o,
+  });
+
+  it("COUNTS AN UPLOADED INVOICE, which is what the statement was counting", () => {
+    const got = summaryOf({ bills: [bill()] as never });
+    expect(got.invoices.count).toBe(1);
+    expect(got.invoices.value).toBe(221250);
+  });
+
+  it("agrees with the statement, whichever way the invoice arrived", () => {
+    const sources = {
+      documents: { invoices: [doc({ id: "d1", number: "TZ/INV/1", status: "Sent", items: [{ id: "i1", qty: 1, rate: 50000, gst: 18 }] as never })] },
+      bills: [bill()] as never,
+    };
+    const profile = buildCustomerProfile(customer(), { sellerState: "Delhi", ...sources } as never);
+    const got = accountSummary(profile);
+    /* THE INVARIANT, not two figures that happen to match today: the tile
+       is the statement's own total, so they cannot drift apart. */
+    expect(got.invoices.value).toBe(profile.statement.invoiced);
+    expect(got.invoices.count).toBe(profile.statement.rows.filter((r) => r.kind === "invoice").length);
+  });
+
+  it("still reports nothing for a customer who has never been billed", () => {
+    const got = summaryOf({});
+    expect(got.invoices.count).toBe(0);
+    expect(got.invoices.value).toBe(0);
+  });
+
+  it("says so rather than adding up two currencies", () => {
+    const got = summaryOf({
+      bills: [bill(), bill({ id: "b2", invoiceNo: "USD-1", currency: "USD", amount: 500, balance: 500 })] as never,
+    });
+    expect(got.invoices.mixedCurrency).toBe(true);
+    expect(got.invoices.value).toBe(0);
+  });
+});

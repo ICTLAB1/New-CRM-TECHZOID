@@ -65,7 +65,7 @@ export function StatementPanel({
    *  shown somewhere that cannot navigate, and then the number is text. */
   onOpenDocument?: (source: DocSource, id: string) => void;
 }) {
-  const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld } = statement;
+  const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld, dueNow } = statement;
 
   if (rows.length === 0) {
     return (
@@ -106,6 +106,19 @@ export function StatementPanel({
               is an invoice nobody chases. */}
           {advanceHeld > 0 ? (
             <> · <strong className="accent">{moneyList(advanceHeld, currency)} held in advance</strong></>
+          ) : null}
+          {/* AND WHAT THE TWO COME TO. Reported: a ₹2,21,250 invoice shown
+              as outstanding while we sat on a ₹2,21,250 advance of the
+              same customer's. Both figures were true and the line as a
+              whole was wrong, because it asked for money we already had.
+              The figures above are unchanged; this is the answer to
+              "so what do they actually owe me today". */}
+          {advanceHeld > 0 && outstanding > 0 ? (
+            <> · <strong className={dueNow > 0 ? "bad" : "good"}>
+              {dueNow > 0
+                ? `${moneyList(dueNow, currency)} to collect after applying it`
+                : "nothing to collect — the advance covers it"}
+            </strong></>
           ) : null}
         </p>
       )}

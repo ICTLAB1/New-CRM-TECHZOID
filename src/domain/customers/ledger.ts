@@ -186,6 +186,26 @@ export interface Statement {
    * a set of unpaid invoices look settled.
    */
   advanceHeld: number;
+  /**
+   * What the customer must actually send us today.
+   *
+   * REPORTED, A ₹2,21,250 INVOICE SHOWN AS OUTSTANDING WHILE WE SAT ON A
+   * ₹2,21,250 ADVANCE OF THE SAME CUSTOMER'S — "the calculations are
+   * wrong", and the reader was right: two true figures that contradict
+   * each other on one line are a wrong answer however each was reached.
+   *
+   * `outstanding` and `advanceHeld` both stay exactly as they were, and
+   * are still kept apart: an invoice must not look settled because a
+   * deposit is sitting on the account, or nobody chases it. This is the
+   * third figure that says what they come to together — outstanding less
+   * what we are already holding, floored at zero, because holding more
+   * than is billed is a credit and not a negative debt.
+   *
+   * It is NOT an allocation. Applying an advance to a named invoice is a
+   * decision somebody makes, and it writes `adjusted` on the receipt.
+   * This only stops the screen asking for money we already have.
+   */
+  dueNow: number;
 }
 
 const money = (v: unknown): number => {
@@ -378,6 +398,9 @@ export function buildStatement(
     outstanding: round(invoiced - received - writtenOffTotal),
     writtenOff: writtenOffTotal,
     advanceHeld,
+    /* …but the screen must not ASK for money we are already holding.
+       See the note on Statement.dueNow. */
+    dueNow: Math.max(0, round(invoiced - received - writtenOffTotal - advanceHeld)),
     currency,
   };
 }
