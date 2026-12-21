@@ -93,7 +93,9 @@ jobs:
           echo "APEX_FULL_JSON:"
           az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" -o json 2>/dev/null
           echo ""
-          IP=$(az rest --method get --url "https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Web/staticSites/$SWA?api-version=2022-09-01" --query "properties.stableInboundIp" -o tsv 2>/dev/null)
+          echo "PROPERTIES (for the apex A-record IP):"
+          az rest --method get --url "https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Web/staticSites/$SWA?api-version=2024-04-01" --query "properties" -o json 2>/dev/null | grep -iE "inbound|ip" || true
+          IP=$(az rest --method get --url "https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Web/staticSites/$SWA?api-version=2024-04-01" --query "properties.stableInboundIP" -o tsv 2>/dev/null)
           echo "DNS RECORDS TO ADD IN MICROSOFT 365 (zoidflow.com):"
           echo ">>> 1. CNAME   host: www    value: $HOST"
           echo ">>> 2. TXT     host: @      value: $TOKEN"
