@@ -81,11 +81,19 @@ jobs:
           az staticwebapp hostname set -n "$SWA" -g "$RG" --hostname "$WWW" -o none 2>/dev/null
           echo "[www.zoidflow.com]  add CNAME:  www  ->  $HOST"
           echo ""
-          # apex: TXT-token validation, then an A record to the SWA
+          # apex: TXT-token validation
           az staticwebapp hostname set -n "$SWA" -g "$RG" --hostname "$APEX" --validation-method "dns-txt-token" -o none 2>/dev/null
-          echo "[zoidflow.com apex] validation details:"
-          az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" \
-            --query "{status:status, validationToken:validationToken}" -o json 2>/dev/null
+          echo "[zoidflow.com apex] waiting for the validation token..."
+          TOKEN=""
+          for i in $(seq 1 20); do
+            TOKEN=$(az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" --query "validationToken" -o tsv 2>/dev/null)
+            [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ] && break
+            sleep 6
+          done
+          echo "APEX_FULL_JSON:"
+          az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" -o json 2>/dev/null
+          echo ""
+          echo ">>> apex TXT record:   name: zoidflow.com (or @)   type: TXT   value: $TOKEN"
           echo ""
           echo "After adding the records, Azure validates within minutes and issues HTTPS."
           echo "============================================"
