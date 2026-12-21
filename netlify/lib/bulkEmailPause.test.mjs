@@ -45,6 +45,16 @@ const NOT_BULK = [
   /* NOT BULK: one verification code, emailed only when a WhatsApp chat asks
      for it, to an address already on that customer's record. */
   "bot-lookup.mjs",
+  /* THE HIGHEST-VOLUME ENTRY ON THIS LIST, and still not bulk by the
+     line stated above. One requirement goes to the suppliers chosen for
+     it — capped at 40, usually three or four — and every one of them is
+     a distributor this company already buys from, waiting to quote.
+     No attachment, and a buyer sitting watching for the prices to come
+     back. The mailshot the pause exists for is hundreds of COLD
+     introductions carrying two megabytes each; this is neither. If the
+     cap is ever raised, or it starts carrying a PDF, it belongs in BULK
+     and this comment is where to come back to. */
+  "requisition-send.mjs",
 ];
 
 describe("the pause on automated email", () => {

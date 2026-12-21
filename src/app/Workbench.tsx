@@ -30,6 +30,7 @@ import { Showcase } from "./Showcase";
 import { QuotationsScreen } from "../features/quotations/QuotationsScreen";
 import { PurchaseInvoicesScreen } from "../features/purchasing/PurchaseInvoicesScreen";
 import { VendorsScreen } from "../features/purchasing/VendorsScreen";
+import { RequisitionsScreen } from "../features/purchasing/RequisitionsScreen";
 import { OrdersScreen } from "../features/orders/OrdersScreen";
 import { DispatchScreen } from "../features/orders/DispatchScreen";
 import { RenewalsScreen } from "../features/subscriptions/RenewalsScreen";
@@ -524,6 +525,13 @@ export function Workbench({
           currentUser={user}
           settings={settings}
           onChange={(next) => onChange("invoices", next)}
+        />
+      ) : view === "requirements" ? (
+        <RequisitionsScreen
+          companyId={activeCompanyId}
+          currentUser={user}
+          settings={settings}
+          onOpenSuppliers={() => setView("suppliers")}
         />
       ) : view === "suppliers" ? (
         <VendorsScreen

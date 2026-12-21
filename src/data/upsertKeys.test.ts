@@ -75,6 +75,37 @@ function upsertTargets(): { file: string; table: string; columns: string[] }[] {
   return found;
 }
 
+/**
+ * Table-level `unique (a, b)` constraints written inside a `create table`.
+ *
+ * POSTGRES BACKS ONE WITH A UNIQUE INDEX, and ON CONFLICT (a, b) matches
+ * it exactly as it matches a `create unique index`. This reader was
+ * missing, so a table whose only compound key is written that way looked
+ * to this test like it had none — requisition_vendors in 080 is one, and
+ * its upsert was reported as unmatched when it is fine. Proven on a real
+ * server in supabase/tests/requisition_vendors.sql, not assumed here.
+ */
+function tableUniques(): Map<string, string[][]> {
+  const byTable = new Map<string, string[][]>();
+  const files = readdirSync(SQL_DIR).filter((f) => /\.sql$/.test(f)).sort();
+  for (const file of files) {
+    const text = readFileSync(join(SQL_DIR, file), "utf8");
+    const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?([a-z0-9_]+)\s*\(([\s\S]*?)\n\s*\)\s*;/gi;
+    for (const m of text.matchAll(re)) {
+      const [, table, body] = m;
+      const found: string[][] = [];
+      /* `unique (a, b)` as its own constraint — NOT `x text unique`,
+         which is one column and is matched by the inline reader's job
+         elsewhere, and not the word inside `create unique index`. */
+      for (const u of body!.matchAll(/(?:^|,)\s*(?:constraint\s+[a-z0-9_]+\s+)?unique\s*\(([^)]+)\)/gi)) {
+        found.push(u[1]!.split(",").map((c) => c.trim()).filter(Boolean));
+      }
+      if (found.length) byTable.set(table!, [...(byTable.get(table!) ?? []), ...found]);
+    }
+  }
+  return byTable;
+}
+
 /** Every `create table` in the migrations and in schema.sql, and the columns
  *  its primary key covers. Both the inline form (`id text primary key`) and
  *  the table-constraint form (`primary key (a, b)`) are read. */
@@ -151,6 +182,7 @@ function uniqueIndexes(): Map<string, string[][]> {
 describe("every upsert names a conflict target the database can match", () => {
   const targets = upsertTargets();
   const indexes = uniqueIndexes();
+  const inlineUniques = tableUniques();
   const keys = primaryKeys();
 
   it("reads primary keys as well as unique indexes", () => {
@@ -168,7 +200,7 @@ describe("every upsert names a conflict target the database can match", () => {
   for (const t of targets) {
     it(`${t.table} (${t.columns.join(", ")}) — ${t.file}`, () => {
       const pk = keys.get(t.table);
-      const candidates = [...(indexes.get(t.table) ?? []), ...(pk ? [pk] : [])];
+      const candidates = [...(indexes.get(t.table) ?? []), ...(inlineUniques.get(t.table) ?? []), ...(pk ? [pk] : [])];
       const match = candidates.some(
         (cols) =>
           cols.length === t.columns.length &&

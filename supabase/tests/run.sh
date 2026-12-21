@@ -60,3 +60,8 @@ psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/refund_vouchers
 # once, and a bill that outlives the order it answered.
 psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../083_purchase_bills.sql"
 psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/purchase_bills.sql"
+
+# Who was asked for a price, and the one rule the send endpoint depends
+# on: ON CONFLICT (requisition_id, vendor_id) must match a real index.
+psql -h /tmp -p "$PORT" -U postgres -q -v ON_ERROR_STOP=1 -f "$HERE/../080_vendors_requisitions.sql"
+psql -h /tmp -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -f "$HERE/requisition_vendors.sql"
