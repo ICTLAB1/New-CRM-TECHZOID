@@ -8,6 +8,10 @@ import { moneyList } from "../../domain/currency/format";
 import { checkFile } from "../../domain/attachments/files";
 import { attachmentsAvailable, uploadAttachment } from "../../data/attachments";
 import { blankPurchaseBill, savePurchaseBill } from "../../data/purchaseBills";
+import { sendBillToAccountant, type BillNoticeApi } from "../../data/billNoticeSend";
+import { accountantEmail } from "../../domain/purchasing/billNotice";
+import { fileAsBase64 } from "../customers/invoiceMessage";
+import { integrations } from "../../integrations";
 import {
   billProblem, billWarning, computedTotal, taxShape, type PurchaseBill,
 } from "../../domain/purchasing/purchaseBill";
@@ -44,13 +48,17 @@ import {
 const CURRENCIES = ["INR", "USD", "AED", "EUR", "GBP"];
 
 export function PurchaseBillDialog({
-  open, order, currentUser, companyId, onClose, onSaved,
+  open, order, currentUser, companyId, settings, api = integrations, onClose, onSaved,
 }: {
   open: boolean;
   /** The purchase order this invoice answers. Never absent. */
   order: { id: string; number: string; vendorName?: string; vendorGstin?: string; currency?: string };
   currentUser: { id: string; name: string };
   companyId: string | null;
+  /** Read for the accountant's address; the default stands without it. */
+  settings?: Record<string, unknown>;
+  /** Injected by the tests. The app sends through the real one. */
+  api?: BillNoticeApi | null;
   onClose: () => void;
   onSaved?: (bill: PurchaseBill) => void;
 }) {
@@ -131,6 +139,37 @@ export function PurchaseBillDialog({
         }
       } else {
         toast(`${saved.invoiceNo} filed against ${saved.poNumber}. No file attached yet.`, "warn");
+      }
+
+      /* ── AND IT GOES TO THE ACCOUNTANT, BY ITSELF ─────────────────
+         Asked for: "when purchase invoice is added here, it must
+         automatically go to kuldeep.k@techzoidtechnologies.com".
+
+         AFTER the save and the upload, and never instead of them. The
+         filing is the thing that must not be lost; the notice is how
+         somebody hears about it. A send that fails is said out loud
+         rather than swallowed, because an accountant who was never
+         told is indistinguishable from one who was. */
+      let attachment: { base64: string; filename: string } | null = null;
+      if (file) {
+        try {
+          attachment = { base64: await fileAsBase64(file), filename: file.name };
+        } catch {
+          /* The notice still goes, and says the file is not on it. */
+          attachment = null;
+        }
+      }
+      const notice = await sendBillToAccountant(api, {
+        bill: saved,
+        to: accountantEmail(settings),
+        attachment,
+        filedBy: currentUser.name,
+        companyId,
+      });
+      if (notice.emailed) {
+        toast(`Sent to ${notice.emailed}${notice.attached ? " with the invoice attached" : ", without the file"}.`, notice.attached ? "good" : "warn");
+      } else {
+        toast(`Filed, but not sent to the accountant: ${notice.error}`, "bad");
       }
 
       onSaved?.(saved);

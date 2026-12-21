@@ -37,9 +37,12 @@ import { PurchaseBillDialog } from "./PurchaseBillDialog";
 
 type Filter = "unpaid" | "all" | "disputed";
 
-export function PurchaseInvoicesScreen({ companyId, currentUser, purchaseOrders = [], onOpenOrders }: {
+export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purchaseOrders = [], onOpenOrders }: {
   companyId: string | null;
   currentUser: { id: string; name: string; role?: string };
+  /** Only read for the accountant's address, which the filing dialog
+      sends the invoice on to. */
+  settings?: Record<string, unknown>;
   /* ── FILING A BILL FROM HERE ──────────────────────────────────────
      The rule is unchanged: a vendor invoice answers a purchase order,
      and there is still no path that files one answering nothing. What
@@ -308,6 +311,7 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, purchaseOrders 
           }}
           currentUser={{ id: currentUser.id, name: currentUser.name }}
           companyId={companyId}
+          settings={settings}
           onClose={() => { setBilling(null); setReloads((n) => n + 1); }}
         />
       ) : null}

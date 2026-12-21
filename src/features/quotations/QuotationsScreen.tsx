@@ -1042,6 +1042,9 @@ export function QuotationsScreen({
           }}
           currentUser={{ id: currentUser.id, name: currentUser.name }}
           companyId={companyId ?? null}
+          /* Where the accountant's copy goes, if it has been changed
+             from the default. */
+          settings={settings}
           onClose={() => setBilling(null)}
         />
       ) : null}

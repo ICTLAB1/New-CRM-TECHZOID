@@ -548,6 +548,7 @@ export function Workbench({
         <PurchaseInvoicesScreen
           companyId={activeCompanyId}
           currentUser={user}
+          settings={settings}
           /* So a bill can be filed from this screen too — against an
              order, never from nowhere. See ChooseOrderDialog. */
           purchaseOrders={purchaseOrders}
