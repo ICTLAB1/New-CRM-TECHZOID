@@ -93,7 +93,11 @@ jobs:
           echo "APEX_FULL_JSON:"
           az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" -o json 2>/dev/null
           echo ""
-          echo ">>> apex TXT record:   name: zoidflow.com (or @)   type: TXT   value: $TOKEN"
+          IP=$(az rest --method get --url "https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Web/staticSites/$SWA?api-version=2022-09-01" --query "properties.stableInboundIp" -o tsv 2>/dev/null)
+          echo "DNS RECORDS TO ADD IN MICROSOFT 365 (zoidflow.com):"
+          echo ">>> 1. CNAME   host: www    value: $HOST"
+          echo ">>> 2. TXT     host: @      value: $TOKEN"
+          echo ">>> 3. A       host: @      value: $IP"
           echo ""
           echo "After adding the records, Azure validates within minutes and issues HTTPS."
           echo "============================================"
