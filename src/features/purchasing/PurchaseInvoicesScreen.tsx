@@ -15,6 +15,7 @@ import {
 } from "../../domain/purchasing/purchaseBill";
 import { ChooseOrderDialog, type OrderChoice } from "./ChooseOrderDialog";
 import { PurchaseBillDialog } from "./PurchaseBillDialog";
+import { MatchChip, MatchNotice, matchFor, type MatchableOrder } from "./MatchNotice";
 
 /**
  * Every vendor invoice, in one place, against the order it answers.
@@ -53,7 +54,7 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
 
      So the orders come in, the picker asks which one, and the same
      dialog the Purchase orders screen opens does the filing. */
-  purchaseOrders?: readonly OrderChoice[];
+  purchaseOrders?: readonly (OrderChoice & MatchableOrder)[];
   /** Takes them to Purchase orders, when there is none to bill against. */
   onOpenOrders?: () => void;
 }) {
@@ -251,6 +252,11 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
                         {b.status === "cancelled" ? "—" : moneyList(outstandingOf(b), b.currency)}
                       </td>
                       <td data-label="Status">
+                        {/* ORDERED, RECEIVED, BILLED. On the row so a
+                            list can be scanned without opening
+                            anything; in full on the payment dialog,
+                            where money actually leaves. */}
+                        <MatchChip match={matchFor(purchaseOrders.find((o) => o.id === b.poId), bills ?? [])} />{" "}
                         <span className={`chip ${b.status === "paid" ? "good"
                           : b.status === "disputed" ? "bad"
                           : b.status === "cancelled" ? "neutral" : "accent"}`}>
@@ -319,6 +325,7 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
       {paying ? (
         <RecordPayment
           bill={paying}
+          match={matchFor(purchaseOrders.find((o) => o.id === paying.poId), bills ?? [])}
           onClose={() => setPaying(null)}
           onDone={() => { setPaying(null); setReloads((n) => n + 1); }}
           onCancelBill={async (bill) => {
@@ -340,8 +347,10 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
 
 /* ── paying one ────────────────────────────────────────────────────── */
 
-function RecordPayment({ bill, onClose, onDone, onCancelBill, currentUser }: {
+function RecordPayment({ bill, match, onClose, onDone, onCancelBill, currentUser }: {
   bill: PurchaseBill;
+  /** The three records compared, or null when the order has gone. */
+  match: ReturnType<typeof matchFor>;
   onClose: () => void;
   onDone: () => void;
   onCancelBill: (bill: PurchaseBill) => void;
@@ -394,6 +403,11 @@ function RecordPayment({ bill, onClose, onDone, onCancelBill, currentUser }: {
           {moneyList(owed, bill.currency)} outstanding, against {bill.poNumber || "no order"}.
           Recorded by {currentUser.name}.
         </p>
+        {/* BEFORE THE AMOUNT BOX, DELIBERATELY. Somebody who has
+            already typed the figure and reached for Record it is not
+            going to read a warning underneath it. */}
+        <MatchNotice match={match} />
+
         <div className="grid grid-2">
           <Field label="Amount" hint={amount.trim() ? undefined : `Blank pays all of it — ${moneyList(owed, bill.currency)}`}>
             <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
