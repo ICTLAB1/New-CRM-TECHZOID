@@ -149,15 +149,14 @@ export function createStore(
          the team any more, so it is not listed here. Without this filter a
          removed person came straight back on the next refresh. */
       .neq("email", "")
-      /* ZoidFlow Support's own account is never part of the customer's team:
-         it is kept out of the team screen, every assignee and owner picker,
-         and every "created by / edited by" name the customer could see, so a
-         support visit leaves no visible trace in their CRM. Our own record of
-         what support did lives in the console's audit log, not here. */
-      .neq("email", "support@zoidflow.support")
       .order("created_at", { ascending: true });
     if (error) throw error;
-    return (data as Profile[] | null) || [];
+    /* ZoidFlow Support's own account is never part of the customer's team:
+       it is kept out of the team screen, every assignee and owner picker,
+       and every "created by / edited by" name the customer could see, so a
+       support visit leaves no visible trace in their CRM. Our own record of
+       what support did lives in the console's audit log, not here. */
+    return ((data as Profile[] | null) || []).filter((p) => (p.email ?? "").toLowerCase() !== "support@zoidflow.support");
   }
 
   /**

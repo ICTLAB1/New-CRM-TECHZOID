@@ -3,6 +3,7 @@ import { installEnvOverlay } from "./envOverlay.mjs";
 import { tenantApp } from "./tenantApp.mjs";
 import { handlePlatform, handleWorkspace } from "./platform.mjs";
 import { handleSupport } from "./support.mjs";
+import { handleSignup } from "./signup.mjs";
 
 /**
  * The one decision the entry point makes: which `app` the CRM's own routes
@@ -23,6 +24,11 @@ export function appFor(app) {
   app.http("platform", {
     methods: ["POST"], authLevel: "anonymous", route: "platform/{action}",
     handler: (request, context) => handlePlatform(request, context),
+  });
+  /* Public self-service trial sign-up (no workspace yet), like the console. */
+  app.http("signup", {
+    methods: ["POST"], authLevel: "anonymous", route: "signup/{action}",
+    handler: (request) => handleSignup(request),
   });
   wrapped.http("workspace", {
     methods: ["GET"], authLevel: "anonymous", route: "workspace",

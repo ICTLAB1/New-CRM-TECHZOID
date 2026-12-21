@@ -121,10 +121,12 @@ export async function applySchema(dbName, { files = migrationFiles(), log = () =
  * The customer's company and first Admin.
  * @returns {{ userId: string, companyId: string }}
  */
-export async function seedWorkspace(dbName, { companyName, adminName, adminEmail, adminPassword, gstin = "", address = "", phone = "" }) {
+export async function seedWorkspace(dbName, { companyName, adminName, adminEmail, adminPassword, adminPasswordHash, gstin = "", address = "", phone = "" }) {
   const email = String(adminEmail ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("A valid admin email is required.");
-  if (String(adminPassword ?? "").length < 8) throw new Error("The admin password must be at least 8 characters.");
+  /* Self-service sign-up seals the password before this point and never
+     keeps the plaintext, so it hands in a ready bcrypt hash instead. */
+  if (!adminPasswordHash && String(adminPassword ?? "").length < 8) throw new Error("The admin password must be at least 8 characters.");
 
   const c = connect(dbName);
   await c.connect();
@@ -153,7 +155,7 @@ export async function seedWorkspace(dbName, { companyName, adminName, adminEmail
       [companyName, gstin, address, phone, email]);
 
     const existing = await c.query("select id from auth.users where lower(email) = $1", [email]);
-    const hash = await bcrypt.hash(String(adminPassword), 10);
+    const hash = adminPasswordHash || await bcrypt.hash(String(adminPassword), 10);
     let userId = existing.rows[0]?.id;
     if (userId) {
       await c.query("update auth.users set encrypted_password = $2 where id = $1", [userId, hash]);

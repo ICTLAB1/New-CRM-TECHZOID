@@ -420,15 +420,23 @@ const invoice = async (b) => {
 
 /* ── console settings ────────────────────────────────────────────────── */
 
-const settingsGet = async () => ({ settings: await settings(), slaHours: SLA_HOURS });
+const settingsGet = async () => {
+  const s = await settings();
+  return { settings: { signup: { enabled: true, trialDays: 14, seats: 3 }, ...s }, slaHours: SLA_HOURS };
+};
 const settingsSave = async (b, admin) => {
-  const seller = b.seller ?? {};
-  const clean = {};
-  for (const k of ["legalName", "gstin", "pan", "address", "email", "phone", "bankName", "accountName", "accountNo", "ifsc", "upi", "invoicePrefix", "invoiceNote"]) {
-    clean[k] = str(seller[k], k === "address" || k === "invoiceNote" ? 600 : 120);
+  if (b.seller) {
+    const clean = {};
+    for (const k of ["legalName", "gstin", "pan", "address", "email", "phone", "bankName", "accountName", "accountNo", "ifsc", "upi", "invoicePrefix", "invoiceNote"]) {
+      clean[k] = str(b.seller[k], k === "address" || k === "invoiceNote" ? 600 : 120);
+    }
+    await cq("insert into platform_settings (key, value) values ('seller', $1) on conflict (key) do update set value = excluded.value", [clean]);
   }
-  await cq("insert into platform_settings (key, value) values ('seller', $1) on conflict (key) do update set value = excluded.value", [clean]);
-  await audit(null, admin, "settings_saved", { keys: Object.keys(clean) });
+  if (b.signup) {
+    const su = { enabled: !!b.signup.enabled, trialDays: Math.min(90, Math.max(1, int(b.signup.trialDays) || 14)), seats: Math.min(50, Math.max(1, int(b.signup.seats) || 3)) };
+    await cq("insert into platform_settings (key, value) values ('signup', $1) on conflict (key) do update set value = excluded.value", [su]);
+  }
+  await audit(null, admin, "settings_saved", { keys: Object.keys(b) });
   return { ok: true };
 };
 

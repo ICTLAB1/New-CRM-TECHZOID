@@ -6,6 +6,8 @@ import { NavIcon } from "./NavIcon";
 import { IS_SAAS, PRODUCT_NAME, PRODUCT_TAGLINE } from "../domain/edition";
 import { getWorkspace, isValidCode, normaliseCode, setWorkspace } from "../saas/workspace";
 import { forgetSupabase } from "../data/supabase";
+import { startSignup, verifySignup, verifyTokenFromUrl, wantsSignup, type VerifyResult } from "../saas/signup";
+import { useEffect } from "react";
 
 /**
  * Sign in.
@@ -167,7 +169,142 @@ function Arrow() {
   );
 }
 
+/* ── self-service trial: the sign-up form ──────────────────────────── */
+
+function slugGuess(company: string): string {
+  return company.toLowerCase()
+    .replace(/private limited|pvt\.? ?ltd\.?|limited|llp|inc\.?/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/^[^a-z]+/, "").slice(0, 24);
+}
+
+function SignupScreen({ onBack }: { onBack: () => void }) {
+  const [company, setCompany] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [codeTouched, setCodeTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sentTo, setSentTo] = useState("");
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!company.trim()) return setError("Enter your company name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setError("Enter a valid work email.");
+    if (password.length < 8) return setError("Choose a password of at least 8 characters.");
+    setBusy(true);
+    try {
+      const r = await startSignup({ companyName: company, name, email, password, slug: code.trim() || undefined });
+      setSentTo(r.email);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't start your sign-up.");
+    } finally { setBusy(false); }
+  };
+
+  if (sentTo) {
+    return (
+      <Frame>
+        <h2 className="signin-title">Check your email</h2>
+        <div className="stack">
+          <div className="notice notice-good"><span>We've sent a confirmation link to <strong>{sentTo}</strong>. Open it and your ZoidFlow CRM will be ready in under a minute.</span></div>
+          <p className="field-hint" style={{ margin: 0 }}>The link lasts 24 hours. Don't see it? Check spam, or wait a minute and try again.</p>
+          <Button tone="quiet" size="sm" onClick={onBack}>Back to sign in</Button>
+        </div>
+      </Frame>
+    );
+  }
+
+  return (
+    <Frame>
+      <h2 className="signin-title">Start your free trial</h2>
+      <p className="signin-welcome">14 days of {PRODUCT_NAME}, all features, up to 3 users — no card needed.</p>
+      <form onSubmit={(e) => void submit(e)}>
+        <div className="stack">
+          <Field label="Company name">
+            <Input autoFocus value={company} onChange={(e) => { setCompany(e.target.value); if (!codeTouched) setCode(slugGuess(e.target.value)); }} />
+          </Field>
+          <Field label="Your name">
+            <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="Work email">
+            <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Password">
+            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Field label="Workspace code">
+            <Input autoCapitalize="none" spellCheck={false} placeholder="e.g. acme" value={code}
+              onChange={(e) => { setCodeTouched(true); setCode(e.target.value.toLowerCase()); }} />
+          </Field>
+          <p className="field-hint" style={{ margin: "-4px 0 0" }}>Your team signs in with this short code. You can keep the suggestion.</p>
+          {error ? <div className="notice notice-bad"><span>{error}</span></div> : null}
+          <Button className="signin-go" loading={busy} loadingLabel="Creating your trial…" type="submit" tone="primary" disabled={busy}>
+            Create my CRM<Arrow />
+          </Button>
+          <div className="spread wrap">
+            <Button tone="quiet" size="sm" onClick={onBack}>Already have an account? Sign in</Button>
+          </div>
+        </div>
+      </form>
+    </Frame>
+  );
+}
+
+/* ── self-service trial: confirming the email link ─────────────────── */
+
+function VerifyScreen({ token }: { token: string }) {
+  const [state, setState] = useState<"working" | "done" | "error">("working");
+  const [result, setResult] = useState<VerifyResult | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    verifySignup(token)
+      .then((r) => { if (live) { setResult(r); setState("done"); } })
+      .catch((err: unknown) => { if (live) { setError(err instanceof Error ? err.message : "That link didn't work."); setState("error"); } });
+    return () => { live = false; };
+  }, [token]);
+
+  const go = () => {
+    if (!result) return;
+    setWorkspace(result.slug);
+    window.location.href = result.signInUrl;
+  };
+
+  return (
+    <Frame>
+      {state === "working" ? (
+        <>
+          <h2 className="signin-title">Building your CRM…</h2>
+          <p className="signin-welcome">Confirming your email and setting up your workspace. This takes under a minute.</p>
+        </>
+      ) : state === "done" ? (
+        <>
+          <h2 className="signin-title">You're all set 🎉</h2>
+          <div className="stack">
+            <div className="notice notice-good"><span>{result?.email} is confirmed and your CRM is ready. Your workspace code is <strong>{result?.slug}</strong>.</span></div>
+            <Button className="signin-go" tone="primary" onClick={go}>Sign in to your CRM<Arrow /></Button>
+            <p className="field-hint" style={{ margin: 0 }}>Sign in with the email and password you just chose.</p>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 className="signin-title">We couldn't confirm that link</h2>
+          <div className="stack">
+            <div className="notice notice-bad"><span>{error}</span></div>
+            <Button tone="primary" onClick={() => { window.location.href = window.location.pathname + "?start=trial"; }}>Start the sign-up again</Button>
+          </div>
+        </>
+      )}
+    </Frame>
+  );
+}
+
 export function SignIn() {
+  const verifyToken = IS_SAAS ? verifyTokenFromUrl() : null;
+  const [showSignup, setShowSignup] = useState(() => IS_SAAS && wantsSignup());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -226,6 +363,9 @@ export function SignIn() {
       setError(err instanceof Error ? err.message : "Couldn't send that.");
     }
   };
+
+  if (verifyToken) return <VerifyScreen token={verifyToken} />;
+  if (showSignup) return <SignupScreen onBack={() => { setShowSignup(false); if (typeof window !== "undefined") history.replaceState(null, "", window.location.pathname); }} />;
 
   /* WHEN MICROSOFT SIGN-IN IS ON, THE PASSWORD FORM IS NOT SHOWN AT ALL.
      Not disabled, not hidden behind a tab — absent. Leaving it there would
@@ -318,9 +458,15 @@ export function SignIn() {
           </Button>
 
           {IS_SAAS ? (
-            <p className="field-hint" style={{ margin: 0 }}>
-              Forgotten your password? Your admin can set a new one from Team. Accounts are created by your admin.
-            </p>
+            <>
+              <p className="field-hint" style={{ margin: 0 }}>
+                Forgotten your password? Your admin can set a new one from Team.
+              </p>
+              <div className="signin-trial-cta">
+                <span>New to {PRODUCT_NAME}?</span>
+                <Button tone="quiet" size="sm" onClick={() => setShowSignup(true)}>Start a free trial →</Button>
+              </div>
+            </>
           ) : (
             <div className="spread wrap">
               <Button tone="quiet" size="sm" onClick={() => void reset()}>Forgot your password?</Button>

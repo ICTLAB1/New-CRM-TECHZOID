@@ -66,7 +66,7 @@ d("the subscription edition, end to end", () => {
     Object.assign(process.env, {
       SAAS_MODE: "on", SAAS_PG_URL: BASE, CONTROL_DATABASE_URL: url.toString(), PGSSL: "off",
       JWT_SECRET: "e2e-master-secret-".padEnd(48, "x"), PLATFORM_OWNER_EMAIL: "owner@platform.test",
-      SAAS_APP_URL: "https://app.test",
+      SAAS_APP_URL: "https://app.test", SAAS_SIGNUP_ECHO_TOKEN: "1",
     });
     const { appFor } = await import("./register.mjs");
     const { register } = await import("../../src/functions/register.mjs");
@@ -452,14 +452,80 @@ d("console v2: full control of a customer, and support access", () => {
   });
 });
 
+d("self-service trial sign-up", () => {
+  const P = (action, body) => call("platform/{action}", { params: { action }, body, headers: { authorization: `Bearer ${platformToken}` } });
+  const S = (action, body) => call("signup/{action}", { params: { action }, body });
+  const signIn = (email, password, code) => call("auth/v1/token", { url: "auth/v1/token?grant_type=password", headers: ws(code), body: { email, password } });
+  let signupSlug;
+
+  it("a stranger registers, confirms their email, and their CRM is built on the trial", async () => {
+    const avail = await S("check", { slug: "freshco" });
+    expect(avail.body.available).toBe(true);
+    const start = await S("start", { companyName: "Fresh Co", name: "Nina Rao", email: "nina@freshco.test", password: "fresh-pass-1", slug: "freshco" });
+    expect(start.status, JSON.stringify(start.body)).toBe(200);
+    expect(start.body.slug).toBe("freshco");
+    const token = start.body.token;
+    expect(token).toBeTruthy();
+    /* Nothing is built until the link is opened. */
+    expect((await P("overview", {})).body.tenants.some((t) => t.slug === "freshco")).toBe(false);
+
+    const v = await S("verify", { token });
+    expect(v.status, JSON.stringify(v.body)).toBe(200);
+    signupSlug = v.body.slug;
+    expect(v.body.signInUrl).toContain("?w=freshco");
+    /* They can sign in with the password they chose, and it's a trial. */
+    const login = await signIn("nina@freshco.test", "fresh-pass-1", signupSlug);
+    expect(login.status, JSON.stringify(login.body)).toBe(200);
+    const w = await call("workspace", { method: "GET", headers: ws(signupSlug) });
+    expect(w.body.status).toBe("trial");
+    /* Opening the link twice is harmless. */
+    const again = await S("verify", { token });
+    expect(again.status).toBe(200);
+    expect(again.body.existed).toBe(true);
+    /* It shows up in the owner's console. */
+    expect((await P("overview", {})).body.tenants.some((t) => t.slug === "freshco")).toBe(true);
+  }, 120_000);
+
+  it("won't let the same email start a second live trial, and a bad link is refused", async () => {
+    const dup = await S("start", { companyName: "Fresh Again", name: "Nina", email: "nina@freshco.test", password: "fresh-pass-2" });
+    expect(dup.status).toBe(409);
+    expect((await S("verify", { token: "not-a-real-token" })).status).toBe(400);
+  });
+
+  it("auto-generates a free workspace code from the company name", async () => {
+    const start = await S("start", { companyName: "Fresh Co", name: "Omar", email: "omar@other.test", password: "omar-pass-1" });
+    expect(start.status).toBe(200);
+    /* 'freshco' is taken, so a different code is chosen. */
+    expect(start.body.slug).not.toBe(signupSlug);
+    expect(start.body.slug.startsWith("fresh")).toBe(true);
+  });
+
+  it("the owner can switch self-service sign-up off", async () => {
+    expect((await P("settingsSave", { signup: { enabled: false } })).status).toBe(200);
+    const off = await S("start", { companyName: "Late Co", name: "X", email: "x@late.test", password: "late-pass-1" });
+    expect(off.status).toBe(403);
+    await P("settingsSave", { signup: { enabled: true, trialDays: 14, seats: 3 } });
+  });
+});
+
 /* Both suites share the databases; drop them once, at the very end. */
 afterAll(async () => {
   if (!BASE) return;
+  /* Every tenant database built in this run — including the self-service
+     sign-ups, whose codes aren't known up front — so nothing is left behind. */
+  const toDrop = new Set([CONTROL, `crm_t_${A}`, `crm_t_${B}`]);
+  try {
+    const curl = new URL(BASE); curl.pathname = `/${CONTROL}`;
+    const ctl = new pg.Client({ connectionString: curl.toString() });
+    await ctl.connect();
+    for (const r of (await ctl.query("select db_name from tenants")).rows) toDrop.add(r.db_name);
+    await ctl.end();
+  } catch { /* control DB may already be gone */ }
   const { closePool } = await import("../db.mjs");
   const { closeControlPool } = await import("./control.mjs");
   await closePool(); await closeControlPool();
   const admin = new pg.Client({ connectionString: BASE });
   await admin.connect();
-  for (const db of [CONTROL, `crm_t_${A}`, `crm_t_${B}`]) await admin.query(`drop database if exists ${db} with (force)`);
+  for (const db of toDrop) await admin.query(`drop database if exists ${db} with (force)`);
   await admin.end();
 });

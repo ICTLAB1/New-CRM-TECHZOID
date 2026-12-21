@@ -1139,8 +1139,16 @@ async function viewSettings() {
   let r;
   try { r = await api("settingsGet"); } catch (e) { return toast(e.message, true); }
   const s = r.settings.seller || {};
+  const su = r.settings.signup || { enabled: true, trialDays: 14, seats: 3 };
   const f = (k, n, ph = "") => `<label>${n}<input data-k="${k}" value="${esc(s[k] || "")}" placeholder="${esc(ph)}" /></label>`;
-  $("#main").innerHTML = `<h1>Settings</h1><p class="sub">Your company details for ZoidFlow invoices.</p>
+  $("#main").innerHTML = `<h1>Settings</h1><p class="sub">Self-service trials and your company details for ZoidFlow invoices.</p>
+    <div class="card" style="padding:18px;max-width:900px;margin-bottom:16px">
+      <div class="section" style="margin-top:0">Self-service trials</div>
+      <p class="hint" style="margin-top:0">When on, anyone can register at app.zoidflow.com, confirm their email, and get their own CRM on the trial automatically — no action from your team.</p>
+      <label style="display:flex;flex-direction:row;gap:9px;align-items:center;font-weight:600"><input type="checkbox" id="su-on" ${su.enabled ? "checked" : ""} style="width:auto" /> Allow customers to sign up and start a trial on their own</label>
+      <div class="grid3" style="margin-top:12px"><label>Trial length (days)<input id="su-days" type="number" min="1" max="90" value="${su.trialDays ?? 14}" /></label><label>Users during trial<input id="su-seats" type="number" min="1" max="50" value="${su.seats ?? 3}" /></label></div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="su-save">Save trial settings</button></div>
+    </div>
     <div class="card" style="padding:18px;max-width:900px">
       <div class="section" style="margin-top:0">Seller</div>
       <div class="grid2">${f("legalName", "Legal name", "TechZoid Technologies Private Limited")}${f("gstin", "GSTIN")}${f("pan", "PAN")}${f("email", "Billing email")}${f("phone", "Phone")}${f("invoicePrefix", "Invoice prefix", "ZF")}</div>
@@ -1154,6 +1162,10 @@ async function viewSettings() {
   $("#ss").onclick = (e) => busy(e.target, async () => {
     const seller = {}; document.querySelectorAll("#main [data-k]").forEach((el) => (seller[el.dataset.k] = el.value));
     await api("settingsSave", { seller }); toast("Settings saved.");
+  });
+  $("#su-save").onclick = (e) => busy(e.target, async () => {
+    await api("settingsSave", { signup: { enabled: $("#su-on").checked, trialDays: +$("#su-days").value, seats: +$("#su-seats").value } });
+    toast($("#su-on").checked ? "Self-service trials are on." : "Self-service trials are off.");
   });
 }
 

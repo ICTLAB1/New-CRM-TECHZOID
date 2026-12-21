@@ -1057,3 +1057,7 @@
 .signin[data-saas] .signin-aside-logo { width: min(360px, 82%); }
 .signin[data-saas] .signin-card-logo { width: 310px; max-width: 100%; }
 @media (max-width: 640px) { .signin[data-saas] .signin-card-logo { width: 260px; } }
+
+/* Self-service trial call-to-action under the subscription sign-in form. */
+.signin-trial-cta{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+.signin-trial-cta span{font-weight:500}
