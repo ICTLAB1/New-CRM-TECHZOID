@@ -106,3 +106,38 @@ export function clientIp(event) {
   const fwd = h["x-nf-client-connection-ip"] || h["x-forwarded-for"] || "";
   return String(fwd).split(",")[0].trim() || "unknown";
 }
+
+/**
+ * The caller's IP as a value an `inet` column will actually take, or null.
+ *
+ * ── THE BUG THIS EXISTS FOR, FOUND IN PRODUCTION ─────────────────────
+ *
+ * `clientIp` is written for the RATE LIMITER, where the value is only a
+ * key and "unknown" is a perfectly good one. Three tables store it in an
+ * `inet` column instead, and Postgres rejects anything that is not an
+ * address — so the whole insert failed and the customer was told "That
+ * didn't save. Please try again.", however many times they tried.
+ *
+ * Two values get there. "unknown", whenever neither header is present.
+ * And "49.37.1.2:56789" — Azure puts the PORT on X-Forwarded-For, which
+ * Netlify does not, so this only broke once the site moved. Both were
+ * proved against a real Postgres, not reasoned about.
+ *
+ * A LOST IP MUST NEVER COST A SUBMISSION. The address is a note about
+ * who sent something; the answers are the thing somebody typed out. So
+ * anything unrecognisable becomes null and the row is written.
+ */
+export function clientIpForInet(event) {
+  const raw = clientIp(event);
+  if (!raw || raw === "unknown") return null;
+  /* Azure appends :port to IPv4 here. An IPv6 address has colons of its
+     own, so only a single trailing :digits is taken off. */
+  const bare = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(raw)?.[1] ?? raw;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
+  if (v4) return v4.slice(1).every((n) => Number(n) <= 255) ? bare : null;
+  /* IPv6, loosely: hex groups and colons, optionally bracketed as a URL
+     writes it. Postgres is the real judge; this only keeps obvious
+     rubbish out of a column that would otherwise refuse the whole row. */
+  const v6 = bare.replace(/^\[|\]$/g, "");
+  return /^[0-9a-f:]+$/i.test(v6) && v6.includes(":") ? v6 : null;
+}

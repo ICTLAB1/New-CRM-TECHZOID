@@ -1,4 +1,4 @@
-import { clientIp, fail, guard, json, readJson } from "../lib/http.mjs";
+import { clientIp, clientIpForInet, fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
@@ -166,7 +166,7 @@ export async function handler(event) {
       token_id: link.id,
       path,
       answers,
-      submitted_ip: clientIp(event) || null,
+      submitted_ip: clientIpForInet(event),
     });
     if (error) throw error;
 
