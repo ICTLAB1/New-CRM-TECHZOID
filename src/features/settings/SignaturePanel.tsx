@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../../domain/edition";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Field, Input, Textarea } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
@@ -117,12 +118,12 @@ export function SignaturePanel({
       <Card title="What the company does" padded>
         <Field
           label="Credentials line"
-          hint="One line, shown in bold under the contact details. Separate with | — for example: Enterprise Software Licensing | Microsoft | Adobe | Autodesk | Cloud | Cybersecurity"
+          hint={IS_SAAS ? "One line, shown in bold under the contact details. Separate with | — for example: Industrial Supplies | Fasteners | Tools | Delivery across India" : "One line, shown in bold under the contact details. Separate with | — for example: Enterprise Software Licensing | Microsoft | Adobe | Autodesk | Cloud | Cybersecurity"}
         >
           <Input
             value={draft.credentials}
             disabled={!canEdit}
-            placeholder="Enterprise Software Licensing | Microsoft | Adobe | Autodesk | Cloud | Cybersecurity"
+            placeholder={IS_SAAS ? "What you do | Your main products or services" : "Enterprise Software Licensing | Microsoft | Adobe | Autodesk | Cloud | Cybersecurity"}
             onChange={(e) => setDraft((d) => ({ ...d, credentials: e.target.value }))}
           />
         </Field>

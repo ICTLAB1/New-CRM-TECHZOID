@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 import { addDays, TODAY } from "../dates";
 import { DEFAULT_PREFIX, buildDocNumber } from "../numbering/docNumber";
 import type { Customer } from "../customers/customer";
@@ -621,7 +622,7 @@ export function newQuotation({ settings, user, customer = null, today = TODAY() 
     ...fields,
     ownerId: fields.ownerId || user.id,
     partySource: partySnapshot(customer, settings),
-    subject: "Quotation for IT products and services",
+    subject: IS_SAAS ? "Quotation" : "Quotation for IT products and services",
     referenceNo: "", enquiryRef: "", revisionNo: 0,
     paymentTerms: "As specified", deliveryTerms: "As specified",
     date: today,
@@ -654,7 +655,7 @@ export function newProforma({ settings, user, customer = null, today = TODAY() }
     ownerId: fields.ownerId || user.id,
     quoteId: "", quoteNumber: "",
     partySource: partySnapshot(customer, settings),
-    subject: "Proforma invoice for IT products and services",
+    subject: IS_SAAS ? "Proforma invoice" : "Proforma invoice for IT products and services",
     referenceNo: "", enquiryRef: "", revisionNo: 0, bankAccountId: "",
     paymentTerms: "As specified", deliveryTerms: "As specified",
     date: today,
@@ -733,7 +734,7 @@ export function newPurchaseOrder({ settings, user, customer = null, today = TODA
     currency: settings.defaultCurrency || "INR",
     taxType: settings.defaultTaxType || "gst",
 
-    subject: "Purchase order for IT products and services",
+    subject: IS_SAAS ? "Purchase order" : "Purchase order for IT products and services",
     referenceNo: "", enquiryRef: "", revisionNo: 0,
     paymentTerms: "As specified", deliveryTerms: "As specified",
     date: today,
@@ -892,7 +893,7 @@ export function invoiceFrom(
       settings.company?.name,
     ),
     ownerId: base.ownerId || user.id,
-    subject: "Tax invoice for IT products and services",
+    subject: IS_SAAS ? "Tax invoice" : "Tax invoice for IT products and services",
     date: today,
     validUntil: addDays(today, dueDays),
     status: "Draft",

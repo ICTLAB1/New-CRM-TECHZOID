@@ -1,4 +1,5 @@
 import type { Block } from "./emailHtml";
+import { IS_SAAS } from "../edition";
 
 /**
  * The library of first-contact and follow-up emails.
@@ -54,7 +55,7 @@ export interface EmailTemplate {
    block underneath it. See src/domain/outreach/signature.ts. */
 export const LEGACY_SIGNATURE: Block = { kind: "signature", text: "{{sender_signature}}" };
 
-export const TEMPLATES: EmailTemplate[] = [
+const TECHZOID_TEMPLATES: EmailTemplate[] = [
   {
     /* Written in the shape that actually works for this business: a bold
        lead-in that says why the mail exists, an italic aside that lowers the
@@ -304,16 +305,167 @@ export const TEMPLATES: EmailTemplate[] = [
   },
 ];
 
+/**
+ * THE SUBSCRIPTION EDITION'S TEMPLATES. ZoidFlow is sold to every kind of
+ * business — manufacturers, traders, distributors, agencies, service firms —
+ * so these name no industry, product or vendor. The same rules as above: one
+ * reason to write, one easy question, follow-ups that each add something.
+ */
+const GENERIC_TEMPLATES: EmailTemplate[] = [
+  {
+    id: "g-intro",
+    name: "Introduction — a quick question (recommended)",
+    category: "Introduction",
+    audience: "Owner, Director, Purchase Head, Department Head",
+    step: 0,
+    subject: "A quick question for {{company_name}}",
+    preheader: "A short introduction from {{sender_company}}.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "I'm **{{sender_name}}** at **{{sender_company}}**. We work with businesses like {{company_name}} to supply what they need reliably, at a fair price, and with one person to call when something comes up." },
+      { kind: "paragraph", text: "_Rather than send you a brochure, I'd rather ask:_" },
+      { kind: "paragraph", text: "==Is there anything you're buying regularly at the moment where you'd welcome a second quote or a more dependable supplier?==" },
+      { kind: "paragraph", text: "If there is, I'll come back with a clear, written quotation. If not, no problem at all — I'd still value a one-line reply." },
+    ],
+  },
+  {
+    id: "g-intro-procurement",
+    name: "Introduction — Procurement / Purchase Manager",
+    category: "Procurement",
+    audience: "Procurement Manager, Purchase Manager, Finance",
+    step: 0,
+    subject: "Quotations for {{company_name}}",
+    preheader: "Clear quotations, GST invoices and on-time delivery.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "{{sender_name}} here from **{{sender_company}}**. I'm writing to ask whether we could be added to your list of suppliers. What you can expect from us:" },
+      { kind: "bullets", items: [
+        "A written quotation with a stated validity you can put in front of an approver",
+        "Proper GST invoices against your GSTIN",
+        "Delivery dates we commit to — and a call before they slip, not after",
+      ] },
+      { kind: "paragraph", text: "Is there a requirement coming up that we could quote on?" },
+    ],
+  },
+  {
+    id: "g-followup-1",
+    name: "Follow-up 1 — short nudge",
+    category: "Follow-up",
+    audience: "Anyone who did not reply to the introduction",
+    step: 1,
+    waitDays: 3,
+    subject: "Re: A quick question for {{company_name}}",
+    preheader: "Following up briefly.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "Following up on my note last week — I know these rarely sit at the top of the list." },
+      { kind: "paragraph", text: "If you have a requirement coming up in the next few weeks, I can turn a quotation round within a day. Just reply with what you need." },
+      { kind: "paragraph", text: "If this isn't relevant, say so and I'll leave it there." },
+    ],
+  },
+  {
+    id: "g-followup-2",
+    name: "Follow-up 2 — something useful",
+    category: "Follow-up",
+    audience: "Still no reply after the first follow-up",
+    step: 2,
+    waitDays: 5,
+    subject: "Two quick ideas for {{company_name}}",
+    preheader: "Worth knowing whether or not you buy from us.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "I won't keep writing, but two things come up often enough with the businesses we work with that they're worth passing on:" },
+      { kind: "numbers", items: [
+        "Prices set a year ago are often out of date — a fresh quote on your regular purchases is a quick way to check you're still paying the right amount.",
+        "A second supplier on file protects you when your usual one is late or out of stock.",
+      ] },
+      { kind: "paragraph", text: "If either is useful, I'm here. If not, that's genuinely fine." },
+    ],
+  },
+  {
+    id: "g-followup-final",
+    name: "Follow-up 3 — closing the loop",
+    category: "Follow-up",
+    audience: "No reply after two follow-ups",
+    step: 3,
+    waitDays: 7,
+    subject: "Closing the loop — {{company_name}}",
+    preheader: "My last note on this.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "I'll stop here rather than keep filling your inbox. If something comes up later — a new requirement, or a quotation you'd like compared — my details are below and I'll be glad to help." },
+      { kind: "paragraph", text: "Thanks for your time." },
+    ],
+  },
+  {
+    id: "g-requirement-check",
+    name: "Requirements check",
+    category: "Follow-up",
+    audience: "Somebody who showed interest but sent no details",
+    step: 0,
+    subject: "Details for your quotation — {{company_name}}",
+    preheader: "A few details and I can get this quoted.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "Thank you for coming back to me. To put an accurate quotation together, could you confirm:" },
+      { kind: "numbers", items: [
+        "What you need — the item or service, and any specification that matters",
+        "Quantity",
+        "When you need it, and where it should be delivered",
+        "The billing name and GSTIN, so the invoice is raised correctly",
+      ] },
+      { kind: "paragraph", text: "If you're not sure of any of it, send what you have and I'll come back with options." },
+    ],
+  },
+  {
+    id: "g-renewal",
+    name: "Renewal reminder",
+    category: "Renewal",
+    audience: "An existing customer with a renewal or contract approaching",
+    step: 0,
+    subject: "Renewal coming up — {{company_name}}",
+    preheader: "Your renewal is due shortly.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "Your renewal is due shortly, so I wanted to give you time rather than send this the week before." },
+      { kind: "paragraph", text: "Has anything changed since last time — quantities, requirements or the billing details? Tell me and I'll send a revised quotation. If everything is the same, just say so and I'll process it as it stands." },
+    ],
+  },
+  {
+    id: "g-thank-you",
+    name: "Thank you — after a purchase",
+    category: "Follow-up",
+    audience: "A customer who has just bought",
+    step: 0,
+    subject: "Thank you, {{first_name}}",
+    preheader: "Thanks for your order.",
+    blocks: [
+      { kind: "paragraph", text: "Hello {{first_name}}," },
+      { kind: "paragraph", text: "Thank you for your order with **{{sender_company}}**. If anything isn't right — the delivery, the invoice, or anything else — reply to this email and I'll sort it out personally." },
+      { kind: "paragraph", text: "And if there's anything else on your list, I'd be glad to quote for it." },
+    ],
+  },
+];
+
+export const TEMPLATES: EmailTemplate[] = IS_SAAS ? GENERIC_TEMPLATES : TECHZOID_TEMPLATES;
+
 /** The default sequence: introduction, then three follow-ups that each add
  *  something, spaced so they never arrive on consecutive days. */
-export const DEFAULT_SEQUENCE = ["intro-licensing-audit", "followup-1", "followup-2-value", "followup-final"] as const;
+export const DEFAULT_SEQUENCE: readonly string[] = IS_SAAS
+  ? ["g-intro", "g-followup-1", "g-followup-2", "g-followup-final"]
+  : ["intro-licensing-audit", "followup-1", "followup-2-value", "followup-final"];
 
-export const byId = (id: string): EmailTemplate | undefined => TEMPLATES.find((t) => t.id === id);
+/* Both sets are searched, so a stored campaign keeps rendering whichever
+   edition wrote it. */
+export const byId = (id: string): EmailTemplate | undefined =>
+  TEMPLATES.find((t) => t.id === id) ?? [...TECHZOID_TEMPLATES, ...GENERIC_TEMPLATES].find((t) => t.id === id);
 
 export const byCategory = (category: TemplateCategory): EmailTemplate[] =>
   TEMPLATES.filter((t) => t.category === category);
 
-export const CATEGORIES: TemplateCategory[] = [
-  "Introduction", "Microsoft", "Adobe", "Autodesk", "Renewal",
-  "Procurement", "Follow-up", "Enterprise", "Government", "IT Services",
-];
+export const CATEGORIES: TemplateCategory[] = IS_SAAS
+  ? ["Introduction", "Procurement", "Follow-up", "Renewal"]
+  : [
+    "Introduction", "Microsoft", "Adobe", "Autodesk", "Renewal",
+    "Procurement", "Follow-up", "Enterprise", "Government", "IT Services",
+  ];

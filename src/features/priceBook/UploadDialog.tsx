@@ -63,7 +63,7 @@ export function UploadDialog({
   const fileInput = useRef<HTMLInputElement>(null);
   const now = new Date();
 
-  const [oem, setOem] = useState<string>(PRICE_BOOK_OEMS[0]);
+  const [oem, setOem] = useState<string>(PRICE_BOOK_OEMS[0] ?? "Other");
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [activate, setActivate] = useState(true);

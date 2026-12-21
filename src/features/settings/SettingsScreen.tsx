@@ -318,7 +318,7 @@ function CompanyPanel({ settings, canEdit, onChange }: { settings: Record<string
               value={draft.company.services ?? ""}
               disabled={!canEdit}
               onChange={set("services")}
-              placeholder="Enterprise Software Licensing | Microsoft | Adobe | Autodesk | VMware | Cloud | Cybersecurity | GeM Procurement"
+              placeholder={IS_SAAS ? "What you do | Your main products or services | Your city" : "Enterprise Software Licensing | Microsoft | Adobe | Autodesk | VMware | Cloud | Cybersecurity | GeM Procurement"}
             />
           </Field>
           <div className="grid grid-3">

@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 import type { Tone } from "../../components/primitives";
 
 /**
@@ -13,11 +14,15 @@ export const SUB_STATUSES = [
 ] as const;
 export type SubStatus = (typeof SUB_STATUSES)[number];
 
-export const SUB_TYPES = ["Subscription", "Perpetual", "AMC", "Support Contract", "Software Assurance"] as const;
+/* ZoidFlow (the subscription edition) is used by every kind of business,
+   so its lists name no particular industry or brand. */
+export const SUB_TYPES: readonly string[] = IS_SAAS
+  ? ["Subscription", "AMC", "Service Contract", "Warranty", "Rental / Lease", "Membership", "Other"]
+  : ["Subscription", "Perpetual", "AMC", "Support Contract", "Software Assurance"];
 
-export const SUB_VENDORS = [
-  "Microsoft", "Adobe", "Autodesk", "VMware", "Kaspersky", "Dell", "HP", "Lenovo", "Sophos", "Fortinet", "Other",
-] as const;
+export const SUB_VENDORS: readonly string[] = IS_SAAS
+  ? ["Our own", "Other"]
+  : ["Microsoft", "Adobe", "Autodesk", "VMware", "Kaspersky", "Dell", "HP", "Lenovo", "Sophos", "Fortinet", "Other"];
 
 export const SUB_BILLING = ["Monthly", "Annual", "3-Year", "One-time"] as const;
 

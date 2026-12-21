@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../../domain/edition";
 import { useRef, useState } from "react";
 import { Button, Card, Field, Input } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
@@ -40,11 +41,15 @@ const SETTINGS_KEY: Record<StripKey, string> = {
   certifications: "certLogos",
 };
 
-const DEFAULTS: Record<StripKey, readonly StripEntry[]> = {
-  designations: DEFAULT_PARTNER_DESIGNATIONS,
-  partners: DEFAULT_TECHNOLOGY_PARTNERS,
-  certifications: DEFAULT_CERTIFICATIONS,
-};
+/* TechZoid's partner badges and certificates are TechZoid's own; a ZoidFlow
+   customer starts with empty strips and adds their own. */
+const DEFAULTS: Record<StripKey, readonly StripEntry[]> = IS_SAAS
+  ? { designations: [], partners: [], certifications: [] }
+  : {
+    designations: DEFAULT_PARTNER_DESIGNATIONS,
+    partners: DEFAULT_TECHNOLOGY_PARTNERS,
+    certifications: DEFAULT_CERTIFICATIONS,
+  };
 
 const HELP: Record<StripKey, string> = {
   designations:

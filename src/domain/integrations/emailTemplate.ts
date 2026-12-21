@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../edition";
 import { reviewInviteHtml, reviewInviteText } from "./reviewInvite";
 import { automatedNotice, type AutomatedKind } from "./automated";
 /**
@@ -551,16 +552,27 @@ export function signatureHtml(sender: EmailSender, company: EmailCompany): strin
  * are stated once, in one place, and are somebody's to check — not derived
  * from a list that might have been edited for another purpose.
  */
-const ABOUT_LINE =
-  "is a certified IT solutions and services company, helping businesses and government "
-  + "organizations modernize, secure and grow through world-class technology solutions.";
+/* The subscription edition goes to every kind of business, so its words
+   name no industry: what any good supplier offers. */
+const ABOUT_LINE = IS_SAAS
+  ? "works with businesses to supply what they need — reliably, at a fair price, and with "
+    + "one team to call when something comes up."
+  : "is a certified IT solutions and services company, helping businesses and government "
+    + "organizations modernize, secure and grow through world-class technology solutions.";
 
-const ABOUT_TILES: ReadonlyArray<readonly [string, string]> = [
-  ["tile-rocket", "IT Solutions<br>&amp; Licensing"],
-  ["tile-cloud", "Cloud &amp;<br>Modern Workplace"],
-  ["tile-shield", "Cybersecurity<br>&amp; Compliance"],
-  ["tile-gear", "Implementation<br>&amp; Support"],
-];
+const ABOUT_TILES: ReadonlyArray<readonly [string, string]> = IS_SAAS
+  ? [
+    ["tile-rocket", "Quality<br>Products &amp; Services"],
+    ["tile-cloud", "Clear<br>Quotations"],
+    ["tile-shield", "On-time<br>Delivery"],
+    ["tile-gear", "After-sales<br>Support"],
+  ]
+  : [
+    ["tile-rocket", "IT Solutions<br>&amp; Licensing"],
+    ["tile-cloud", "Cloud &amp;<br>Modern Workplace"],
+    ["tile-shield", "Cybersecurity<br>&amp; Compliance"],
+    ["tile-gear", "Implementation<br>&amp; Support"],
+  ];
 
 /**
  * What each standard is, for the ones we can caption.
@@ -582,7 +594,12 @@ const STANDARD_CAPTIONS: Readonly<Record<string, string>> = {
   "ISO/IEC 20000-1:2018": "IT Service Management System",
 };
 
-const REASONS: ReadonlyArray<readonly [string, string]> = [
+const REASONS: ReadonlyArray<readonly [string, string]> = IS_SAAS ? [
+  ["why-shield", "Genuine Products<br>&amp; Reliable Supply"],
+  ["why-team", "Experienced<br>Team"],
+  ["why-handshake", "End-to-End<br>Support"],
+  ["why-chart", "Competitive<br>Pricing"],
+] : [
   ["why-badge", "Authorized &amp;<br>Certified Partner"],
   ["why-shield", "Genuine Products<br>&amp; Reliable Supply"],
   ["why-team", "Expert<br>Technical Team"],
@@ -839,7 +856,7 @@ function partnersHtml(company: EmailCompany): string {
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
       <tr>
         <td style="background:${LINE};height:1px;font-size:0;line-height:0;">&nbsp;</td>
-        <td style="padding:0 14px;font-size:17px;font-weight:700;color:${BRAND_NAVY};white-space:nowrap;">Our Technology Partners</td>
+        <td style="padding:0 14px;font-size:17px;font-weight:700;color:${BRAND_NAVY};white-space:nowrap;">${IS_SAAS ? "Our Partners" : "Our Technology Partners"}</td>
         <td style="background:${LINE};height:1px;font-size:0;line-height:0;">&nbsp;</td>
       </tr>
     </table>

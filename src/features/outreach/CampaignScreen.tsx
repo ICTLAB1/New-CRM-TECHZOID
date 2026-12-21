@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../../domain/edition";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import {
@@ -373,7 +374,7 @@ export function CampaignScreen({ currentUser, settings, preselected, onDoneWithP
       <Card title="New campaign" padded>
         <div className="grid grid-2">
           <Field label="Name" hint="For you, not the recipient.">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Autodesk renewals — Q3" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={IS_SAAS ? "New product launch — Q3" : "Autodesk renewals — Q3"} />
           </Field>
 
           <Field label="Start from a template" hint="Everything stays editable afterwards.">
@@ -410,7 +411,7 @@ export function CampaignScreen({ currentUser, settings, preselected, onDoneWithP
         </div>
 
         <Field label="Subject">
-          <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Software licensing for {{company_name}}" />
+          <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={IS_SAAS ? "A quick question for {{company_name}}" : "Software licensing for {{company_name}}"} />
         </Field>
 
         <Field

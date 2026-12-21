@@ -3,6 +3,7 @@ import {
   type EmailCompany, type EmailProductGroup, type EmailSender,
 } from "../integrations/emailTemplate";
 import { CERTIFICATION_NAMES } from "../integrations/emailIdentity";
+import { IS_SAAS } from "../edition";
 import { fill, valuesFor, type Values } from "./personalise";
 import { enrichFromAddress, firstNameFromEmail, parsePastedList } from "./paste";
 
@@ -131,6 +132,20 @@ export function senderNumber(myPhone: unknown, companyPhone: unknown): SenderNum
 export function profileCallToAction(senderEmail: string): {
   heading: string; lines: string[]; label: string; href: string;
 } {
+  /* The subscription edition is sold to every kind of business, so the ask
+     names no industry and no product. */
+  if (IS_SAAS) {
+    const s = encodeURIComponent("Requirement");
+    return {
+      heading: "Have an upcoming requirement?",
+      lines: [
+        "Tell us what you need — the items or services, the quantities and when you need them — "
+        + "and we will come back with a suitable option and a price.",
+      ],
+      label: "Send us your requirement",
+      href: senderEmail.trim() ? `mailto:${senderEmail.trim()}?subject=${s}` : "",
+    };
+  }
   /* THE SUBJECT IS THE CUSTOMER'S, NOT OURS. The first version put our own
      company name in it — which lands in the customer's sent items as
      "Software requirement — TechZoid Technologies Private Limited", a
@@ -168,9 +183,10 @@ export function profileCallToAction(senderEmail: string): {
  * request to forward is useful on its own; the pressure costs more than it
  * earns.
  */
-export const PROFILE_FORWARD_NOTE =
-  "If software and IT purchasing is handled by a colleague, we would be grateful "
-  + "if you could pass this on to them.";
+export const PROFILE_FORWARD_NOTE = IS_SAAS
+  ? "If purchasing is handled by a colleague, we would be grateful if you could pass this on to them."
+  : "If software and IT purchasing is handled by a colleague, we would be grateful "
+    + "if you could pass this on to them.";
 
 /**
  * Why work with us.
@@ -223,7 +239,14 @@ export const PROFILE_HIGHLIGHTS: { heading: string; points: Array<{ title: strin
   ],
 };
 
-export const PROFILE_BODY = [
+/** The subscription edition's starting note: any business, any industry. */
+const PROFILE_BODY_GENERIC = [
+  "Greetings from {{sender_company}}!",
+  "We are pleased to introduce ourselves and share a little about what we do.",
+  "Our company profile is attached — we would be glad to hear how we can help you.",
+].join("\n\n");
+
+const PROFILE_BODY_TECHZOID = [
   /* THE COMPANY'S OWN WORDS, supplied verbatim. What changed is the name:
      {{sender_company}} rather than the name typed out. It renders exactly
      the same, and it cannot go stale when the name changes or print one
@@ -254,6 +277,8 @@ export const PROFILE_BODY = [
      vendor, with every product named — see productLines.ts. The block
      announces itself; this does not need to announce the block. */
 ].join("\n\n");
+
+export const PROFILE_BODY = IS_SAAS ? PROFILE_BODY_GENERIC : PROFILE_BODY_TECHZOID;
 
 export interface ProfileRecipient {
   /** The customer this goes to, when it is one of ours. Empty for a pasted
@@ -359,7 +384,9 @@ export function messageFor(draft: ProfileDraft, recipient: ProfileRecipient): Pr
        copy: the credentials are facts about the company rather than a note
        somebody writes per mailshot, and a block of claims that can be
        retyped per send is a block of claims nobody is keeping true. */
-    highlights: PROFILE_HIGHLIGHTS,
+    /* TechZoid's own certifications and claims; another company's mail
+       carries none of them. */
+    highlights: IS_SAAS ? null : PROFILE_HIGHLIGHTS,
     forwardNote: PROFILE_FORWARD_NOTE,
     callToAction: draft.callToAction ?? null,
     /* DELIBERATELY NOT MARKED AUTOMATED. A person chose these recipients

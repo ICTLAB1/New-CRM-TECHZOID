@@ -1,4 +1,5 @@
 import { IS_SAAS, neutralTerms } from "../edition";
+import { GENERIC_QUOTATION_TERMS } from "./genericTerms";
 /* eslint-disable max-len */
 /**
  * TERMS & CONDITIONS - QUOTATION, as supplied by the company.
@@ -66,4 +67,6 @@ const QUOTATION_TERMS_TECHZOID: readonly string[] = [
 /* The subscription edition: the same clauses with TechZoid's short name
    replaced by "the Company", so a customer's documents never name another
    business. Their admin edits the wording under Settings → Terms. */
-export const QUOTATION_TERMS: readonly string[] = IS_SAAS ? QUOTATION_TERMS_TECHZOID.map(neutralTerms) : QUOTATION_TERMS_TECHZOID;
+export const QUOTATION_TERMS: readonly string[] = IS_SAAS ? GENERIC_QUOTATION_TERMS : QUOTATION_TERMS_TECHZOID;
+/* neutralTerms stays imported for older callers. */
+void neutralTerms;

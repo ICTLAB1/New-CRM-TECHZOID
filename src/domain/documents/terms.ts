@@ -1,3 +1,5 @@
+import { IS_SAAS } from "../edition";
+import { GENERIC_QUOTATION_TERMS, anyBusiness } from "./genericTerms";
 /**
  * Default commercial terms.
  *
@@ -70,7 +72,7 @@ export function forCompany(terms: readonly string[], company: string | null | un
  * from this CRM. The TDS, limitation of liability, cancellation and
  * jurisdiction clauses are the ones tested when something goes wrong.
  */
-export const DOMESTIC_TERMS: readonly string[] = [
+const DOMESTIC_TERMS_TZ: readonly string[] = [
   "Quotation Validity: This quotation is valid for 7 days from the date of issue, unless otherwise specified. Prices and product availability are subject to change thereafter.",
   "Taxes & GST: All applicable taxes shall be charged at the rates prevailing on the date of invoicing. Currently, GST at 18% is applicable wherever applicable and shall be charged extra unless specifically included in the quotation.",
   "TDS on Software Licenses: No TDS shall be deducted on the purchase of software licenses wherever the transaction qualifies for exemption under applicable provisions of the Income-tax Act, 1961, read with CBDT Notification No. 21/2012 [F. No. 142/10/2012-SO (TPL)], S.O. 1323(E), dated 13 June 2012, effective from 1 July 2012. The exemption shall be subject to fulfilment of the prescribed conditions under the applicable law.",
@@ -102,7 +104,7 @@ export const DOMESTIC_TERMS: readonly string[] = [
  * versus Incoterms and duties, INR versus exchange-rate risk, and
  * cross-border data and sanctions obligations.
  */
-export const INTERNATIONAL_TERMS: readonly string[] = [
+const INTERNATIONAL_TERMS_TZ: readonly string[] = [
   "All prices are quoted in the currency stated on this quotation and are exclusive of all taxes, duties, levies and charges applicable outside India.",
   "This supply is an export from India and is zero-rated under the Integrated Goods and Services Tax Act. Any tax, duty or levy applicable in the country of import is to the customer's account.",
   "Delivery is on the Incoterms 2020 basis stated on this quotation. Where none is stated, delivery is Ex Works (EXW) New Delhi, India.",
@@ -186,6 +188,12 @@ function asProformaSet(terms: readonly string[]): readonly string[] {
   return [...numbered, NOT_A_TAX_INVOICE, ...notes];
 }
 
+/* The subscription edition's copies: made fit for any business (see
+   genericTerms.ts). TechZoid's own edition is unchanged. */
+const fit = (t: readonly string[]): readonly string[] => (IS_SAAS ? anyBusiness(t) : t);
+export const DOMESTIC_TERMS: readonly string[] = IS_SAAS ? GENERIC_QUOTATION_TERMS : DOMESTIC_TERMS_TZ;
+export const INTERNATIONAL_TERMS: readonly string[] = fit(INTERNATIONAL_TERMS_TZ);
+
 export const PROFORMA_TERMS: readonly string[] = asProformaSet(DOMESTIC_TERMS);
 
 /** The export set the same way. A proforma raised on a customer outside
@@ -209,7 +217,7 @@ export const PROFORMA_EXPORT_TERMS: readonly string[] = asProformaSet(INTERNATIO
  * by a legal adviser before being relied on for a significant order — they
  * are the ones that get tested when a supplier fails to deliver.
  */
-export const PURCHASE_ORDER_TERMS: readonly string[] = [
+const PURCHASE_ORDER_TERMS_TZ: readonly string[] = [
   "This purchase order is placed subject to the terms and conditions stated herein. Commencement of supply, acknowledgement, or delivery against this order constitutes acceptance of these terms in full.",
   "Any terms proposed by the supplier, whether in a quotation, acknowledgement, invoice or otherwise, that conflict with or add to these terms shall have no effect unless accepted by {{company}} in writing.",
   "The prices stated in this purchase order are firm and inclusive of packing, marking and loading. No escalation, surcharge or additional charge of any kind shall be payable unless agreed in writing before despatch.",
@@ -259,7 +267,7 @@ export const PURCHASE_ORDER_TERMS: readonly string[] = [
  * interest, title-retention, warranty and liability clauses should be
  * reviewed by a legal adviser before being relied on.
  */
-export const INVOICE_TERMS: readonly string[] = [
+const INVOICE_TERMS_TZ: readonly string[] = [
   "Payment is due by the date stated on this invoice. Where no date is stated, payment is due within 30 days of the invoice date.",
   "Payment must be made only to the bank account printed on this invoice. {{company}} will not change its bank details by email; any message appearing to do so should be verified by telephone on a previously known number before any payment is made.",
   "The invoice number must be quoted on every remittance so that the payment can be applied to the correct account.",
@@ -292,7 +300,7 @@ export const INVOICE_TERMS: readonly string[] = [
  * CRM as its own company with its own registration, every invoice here is
  * raised from India, and that is what this says.
  */
-export const INVOICE_EXPORT_TERMS: readonly string[] = [
+const INVOICE_EXPORT_TERMS_TZ: readonly string[] = [
   "All amounts are payable in the currency stated on this invoice. Payment in any other currency must be agreed in writing in advance.",
   "Payment must be made only to the bank account printed on this invoice. {{company}} will not change its bank details by email; any message appearing to do so should be verified by telephone on a previously known number before any payment is made.",
   "Payment shall be made by telegraphic transfer or irrevocable letter of credit, free of all bank charges to {{company}}. Correspondent and intermediary bank charges are to the customer's account, and the amount stated on this invoice must be received in full.",
@@ -309,6 +317,10 @@ export const INVOICE_EXPORT_TERMS: readonly string[] = [
   "The United Nations Convention on Contracts for the International Sale of Goods (CISG) is excluded.",
   "This invoice is governed by the laws of India. Any dispute shall be finally resolved by arbitration seated in New Delhi, India, under the Arbitration and Conciliation Act, 1996, in the English language.",
 ];
+
+export const PURCHASE_ORDER_TERMS: readonly string[] = fit(PURCHASE_ORDER_TERMS_TZ);
+export const INVOICE_TERMS: readonly string[] = fit(INVOICE_TERMS_TZ);
+export const INVOICE_EXPORT_TERMS: readonly string[] = fit(INVOICE_EXPORT_TERMS_TZ);
 
 export interface TermsSet {
   id: "domestic" | "international";

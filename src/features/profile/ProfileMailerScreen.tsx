@@ -14,6 +14,7 @@ import { audienceSummary, readPastedNumbers, whatsappAudience } from "../../doma
 import type { EmailCompany, EmailSender } from "../../domain/integrations/emailTemplate";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
 import { emailProductGroups } from "../../domain/integrations/productLines";
+import { IS_SAAS } from "../../domain/edition";
 import {
   MAX_PROFILE_BYTES, ProfileError, loadProfileFile, loadProfileInfo, loadRecentSends,
   saveProfile, type ProfileInfo,
@@ -328,8 +329,10 @@ export function ProfileMailerScreen({
     /* The origin is this site, which is where the logos are served from.
        In a browser that is always known; the server never builds this
        draft, because the browser renders and the server only sends. */
-    products: emailProductGroups(),
-    hero: PROFILE_HERO,
+    /* TechZoid's product panels and banner are about TechZoid's business;
+       a ZoidFlow customer's profile mail carries their own note only. */
+    products: IS_SAAS ? null : emailProductGroups(),
+    hero: IS_SAAS ? null : PROFILE_HERO,
     /* The reply goes to the person sending it, which is the whole point of
        sending one message per recipient. */
     callToAction: profileCallToAction(user.email ?? ""),

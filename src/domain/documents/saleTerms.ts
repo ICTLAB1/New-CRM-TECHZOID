@@ -1,4 +1,5 @@
 import { IS_SAAS, neutralTerms } from "../edition";
+import { GENERIC_SALE_TERMS } from "./genericTerms";
 /* eslint-disable max-len */
 /**
  * THE SUPPLIED SCHEDULE OF SALE TERMS, used on a proforma invoice.
@@ -61,4 +62,5 @@ const SALE_TERMS_TECHZOID: readonly string[] = [
 /* The subscription edition: the same clauses with TechZoid's short name
    replaced by "the Company", so a customer's documents never name another
    business. Their admin edits the wording under Settings → Terms. */
-export const SALE_TERMS: readonly string[] = IS_SAAS ? SALE_TERMS_TECHZOID.map(neutralTerms) : SALE_TERMS_TECHZOID;
+export const SALE_TERMS: readonly string[] = IS_SAAS ? GENERIC_SALE_TERMS : SALE_TERMS_TECHZOID;
+void neutralTerms;

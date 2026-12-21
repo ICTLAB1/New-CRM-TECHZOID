@@ -286,7 +286,9 @@ export function emailCompanyFrom(
     /* The names default to the ones we hold, so every email states them
        without each screen having to remember to pass a list. A caller may
        still override — the document model passes the strip it printed. */
-    certifications: options.certifications ?? [...CERTIFICATION_NAMES],
+    /* TechZoid's certifications are TechZoid's; a ZoidFlow customer's mail
+       claims none unless they add their own. */
+    certifications: options.certifications ?? (IS_SAAS ? [] : [...CERTIFICATION_NAMES]),
     phones: phones.length > 1 ? phones : undefined,
     /* Both of them, or neither: one lone labelled address reads as though
        the other office has been closed. */

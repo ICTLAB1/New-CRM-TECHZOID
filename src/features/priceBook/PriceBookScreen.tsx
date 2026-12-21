@@ -1,3 +1,4 @@
+import { IS_SAAS } from "../../domain/edition";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs } from "../../components/primitives";
@@ -40,7 +41,9 @@ import { MarginReports } from "./MarginReports";
  */
 
 /** The five TechZoid resells, with room for the sixth. */
-export const PRICE_BOOK_OEMS = ["Microsoft", "Adobe", "Autodesk", "Kaspersky", "Other"] as const;
+export const PRICE_BOOK_OEMS: readonly string[] = IS_SAAS
+  ? ["Our range", "Other"]
+  : ["Microsoft", "Adobe", "Autodesk", "Kaspersky", "Other"];
 
 type Tab = "browse" | "lists" | "margins" | "earning";
 
