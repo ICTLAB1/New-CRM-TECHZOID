@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import {
-  hashPortalToken, isPortalUrl, linkState, looksLikeToken, newPortalToken, portalLink, readPortalToken,
+  hashPortalToken, isOnboardingUrl, isPortalUrl, isQuotingUrl, linkState, looksLikeToken,
+  newPortalToken, portalLink, quotingLink, readPortalToken, readQuotingToken,
 } from "./token";
 
 describe("the secret in a portal link", () => {
@@ -126,5 +127,48 @@ describe("a link that arrived broken", () => {
   it("and a page that is not one is left alone", () => {
     expect(isPortalUrl({ search: "" })).toBe(false);
     expect(isPortalUrl({ search: "?lead=K7QM2P" })).toBe(false);
+  });
+});
+
+describe("the supplier's quoting link", () => {
+  const at = (pathname: string, search = "") => ({ pathname, search });
+
+  it("is recognised by its own path", () => {
+    expect(isQuotingUrl(at("/rfq/abc123XYZ_token-here-padded-to-32-plus"))).toBe(true);
+    expect(isQuotingUrl(at("/rfq/abc123XYZ_token-here-padded-to-32-plus/"))).toBe(true);
+    expect(isQuotingUrl(at("/", "?rfq=abc123XYZ_token-here-padded-to-32-plus"))).toBe(true);
+  });
+
+  it("IS NOT CONFUSED WITH THE OTHER PUBLIC PAGES", () => {
+    /* All three are decided in one place in App.tsx, in order. A path
+       that matched two of them would draw whichever came first and
+       nobody would know why. */
+    expect(isQuotingUrl(at("/f/abc123XYZ_token-here-padded-to-32-plus"))).toBe(false);
+    expect(isQuotingUrl(at("/p/abc123XYZ_token-here-padded-to-32-plus"))).toBe(false);
+    expect(isQuotingUrl(at("/r/ABC123"))).toBe(false);
+    expect(isOnboardingUrl(at("/rfq/abc123XYZ_token-here-padded-to-32-plus"))).toBe(false);
+    expect(isPortalUrl(at("/rfq/abc123XYZ_token-here-padded-to-32-plus"))).toBe(false);
+  });
+
+  it("reads the token out of either shape", () => {
+    expect(readQuotingToken(at("/rfq/abc123XYZ_token-here-padded-to-32-plus"))).toBe("abc123XYZ_token-here-padded-to-32-plus");
+    expect(readQuotingToken(at("/", "?rfq=abc123XYZ_token-here-padded-to-32-plus"))).toBe("abc123XYZ_token-here-padded-to-32-plus");
+  });
+
+  it("REFUSES ANYTHING THAT IS NOT TOKEN-SHAPED", () => {
+    /* A mail client that broke the link across two lines, or somebody
+       poking at the path. Either way the page must say "ask for a fresh
+       one" rather than send nonsense to the server. */
+    expect(readQuotingToken(at("/rfq/"))).toBe("");
+    expect(readQuotingToken(at("/rfq/short"))).toBe("");
+    /* 31 characters: one short of what the minters produce. */
+    expect(readQuotingToken(at("/rfq/" + "a".repeat(31)))).toBe("");
+    expect(readQuotingToken(at("/rfq/has%20a%20space%20in%20it%20and%20is%20long%20enough%20otherwise"))).toBe("");
+    expect(readQuotingToken(at("/", "?rfq="))).toBe("");
+  });
+
+  it("builds a link on a host typed without a scheme", () => {
+    expect(quotingLink("crm.example.test", "tok")).toBe("https://crm.example.test/rfq/tok");
+    expect(quotingLink("https://crm.example.test/", "tok")).toBe("https://crm.example.test/rfq/tok");
   });
 });

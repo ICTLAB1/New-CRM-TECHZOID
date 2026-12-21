@@ -6,10 +6,11 @@ import { SignIn, NoProfile } from "./SignIn";
 import { COMPANY_LOCKUP_PATH } from "./brand";
 import { PublicLeadForm } from "../features/leads/PublicLeadForm";
 import { CustomerPortal } from "../features/portal/CustomerPortal";
+import { VendorQuote } from "../features/portal/VendorQuote";
 import { TenantOnboarding } from "../features/portal/TenantOnboarding";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { readLeadRef } from "../domain/leads/link";
-import { isOnboardingUrl, isPortalUrl } from "../domain/portal/token";
+import { isQuotingUrl, isOnboardingUrl, isPortalUrl } from "../domain/portal/token";
 import { useWorkspace, type WorkspaceData } from "../data/useWorkspace";
 import { isConfigured, lastAuthFailure, loadProfile, onSessionChange, signOut, type SignedInUser } from "../data/session";
 import { CHALLANS, CUSTOMERS, ORDERS, INVOICES, PROFORMAS, PURCHASE_ORDERS, QUOTATIONS, SETTINGS, SUBSCRIPTIONS, USERS } from "./demoData";
@@ -47,6 +48,20 @@ export function App() {
      for the same reasons: a stranger with a link must never meet a sign-in
      screen, and both public routes are decided here so there is one place
      to look for "what can a stranger reach". */
+  /* /rfq/<token> is the supplier's own page for putting prices on a
+     requirement. Checked here with the other public routes, and for the
+     same reason: somebody arriving with a link must never meet a
+     sign-in screen for an account they will never have. */
+  if (isQuotingUrl(window.location)) {
+    return (
+      <ToastProvider>
+        <ErrorBoundary where="this page">
+          <VendorQuote />
+        </ErrorBoundary>
+      </ToastProvider>
+    );
+  }
+
   if (isOnboardingUrl(window.location)) {
     return (
       <ToastProvider>

@@ -47,8 +47,17 @@ const MAX_LINES = 200;
 
 const hashToken = (token) => createHash("sha256").update(String(token), "utf8").digest("hex");
 
-/** A token shaped like one of ours. Cheap, and keeps nonsense off the database. */
-const looksLikeToken = (t) => /^[A-Za-z0-9_-]{16,128}$/.test(String(t ?? ""));
+/**
+ * A token shaped like one of ours. Cheap, and keeps nonsense off the
+ * database.
+ *
+ * 32 IS THE FLOOR BECAUSE THAT IS WHAT WE MINT — requisitionSend's
+ * newToken is 24 random bytes, which is 32 characters of base64url, and
+ * src/domain/portal/token holds every other link to the same minimum.
+ * Accepting 16 here would have let a guess half the length of a real
+ * token reach the database before being refused.
+ */
+const looksLikeToken = (t) => /^[A-Za-z0-9_-]{32,128}$/.test(String(t ?? ""));
 
 const num = (v) => {
   const n = Number(String(v ?? "").replace(/,/g, "").trim());
