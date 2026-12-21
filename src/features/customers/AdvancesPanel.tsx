@@ -26,8 +26,11 @@ function left(a: ProfileAdvance): number {
     ((a.amount ?? 0) - (a.adjusted ?? 0) - (a.refunded ?? 0)) * 100) / 100);
 }
 
-export function AdvancesPanel({ advances, onRefund, onDownload, onSend, busyId }: {
+export function AdvancesPanel({ advances, onRefund, onApply, onDownload, onSend, busyId }: {
   advances: readonly ProfileAdvance[];
+  /** Set it against one of this customer's invoices. Absent where
+   *  nobody may, and not offered on an advance with nothing left. */
+  onApply?: (advance: ProfileAdvance) => void;
   /** Raise a refund voucher against one. Absent where nobody may. */
   onRefund?: (advance: ProfileAdvance) => void;
   /** Save the receipt voucher's PDF. Works with nothing connected, which
@@ -125,6 +128,23 @@ export function AdvancesPanel({ advances, onRefund, onDownload, onSend, busyId }
                       {/* Offered only where there is something to give back.
                           A button that explains itself by failing is worse
                           than one that is not there. */}
+                      {/* THE RESOLUTION, FIRST. An advance that is still
+                          held and an invoice that is still owed is the
+                          case this account panel exists to show, and
+                          until now it was the one thing it could not
+                          act on. It sits before Refund because applying
+                          it is the ordinary ending and a refund is the
+                          exception. */}
+                      {onApply && !over ? (
+                        <button
+                          type="button"
+                          className="row-open"
+                          disabled={busyId === a.id}
+                          onClick={() => onApply(a)}
+                        >
+                          {busyId === a.id ? "Applying…" : "Apply to an invoice"}
+                        </button>
+                      ) : null}
                       {onRefund && !over ? (
                         <button type="button" className="row-open" onClick={() => onRefund(a)}>
                           Refund

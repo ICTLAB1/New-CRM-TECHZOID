@@ -15,6 +15,8 @@ import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import { AccountHeader } from "./AccountHeader";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
 import { RecordAdvanceDialog } from "./RecordAdvanceDialog";
+import { applyAdvanceToBill } from "../../data/applyAdvance";
+import { ApplyAdvanceDialog } from "./ApplyAdvanceDialog";
 import { RefundAdvanceDialog } from "./RefundAdvanceDialog";
 import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
 import { voucherModel } from "../../domain/receipts/voucherModel";
@@ -220,6 +222,8 @@ export function CustomerSheet({
      included the tax — and the statement's summary of it carries none of
      those. Issuing one off a summary would guess at the tax. */
   const [refunding, setRefunding] = useState<ReceiptVoucher | null>(null);
+  const [applying, setApplying] = useState<ReceiptVoucher | null>(null);
+  const [applyBusy, setApplyBusy] = useState(false);
   /* This customer's receipt vouchers in full, so the bill form can offer
      to set an advance against an invoice being uploaded. The profile's
      summary of them carries no tax particulars, which a refund needs. */
@@ -426,6 +430,42 @@ export function CustomerSheet({
       setRefunding(one);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "bad");
+    }
+  };
+
+  /** Fetch the receipt voucher in full, then open the invoice picker. */
+  const openApply = async (advanceId: string) => {
+    try {
+      const all = vouchers.length ? vouchers : await listVouchers(customer.id);
+      const one = all.find((x) => x.id === advanceId);
+      if (!one) { toast("That receipt voucher could not be read.", "bad"); return; }
+      setApplying(one);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    }
+  };
+
+  const doApply = async (billId: string) => {
+    if (!applying) return;
+    setApplyBusy(true);
+    try {
+      const got = await applyAdvanceToBill(applying, billId);
+      /* Both lists again: the statement is built from the bills and the
+         vouchers together, and showing one stale is how a settled
+         invoice still looks owed. */
+      onBillAdded?.();
+      reloadVouchers();
+      setApplying(null);
+      toast(
+        got.warning
+          ? got.warning
+          : `${moneyList(got.used, got.voucher.currency)} set against ${got.bill.invoiceNo}.`,
+        got.warning ? "warn" : "good",
+      );
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setApplyBusy(false);
     }
   };
 
@@ -987,6 +1027,7 @@ export function CustomerSheet({
             section={isNew ? "all" : SECTION_FOR[tab]}
             onOpenDocument={onOpenDocument}
             onRefundAdvance={currentUser ? (id) => void openRefund(id) : undefined}
+            onApplyAdvance={currentUser ? (id) => void openApply(id) : undefined}
             onDownloadAdvance={(id) => void downloadAdvance(id)}
             onSendAdvance={currentUser ? (id) => void sendAdvanceAgain(id) : undefined}
             /* CORRECTING THE ACCOUNT IS ADMIN AND MANAGER WORK. The
@@ -1153,6 +1194,17 @@ export function CustomerSheet({
           }}
         />
       ) : null}
+
+      <ApplyAdvanceDialog
+        open={!!applying}
+        advance={applying}
+        /* The bills with something still owed on them, which is exactly
+           the set an advance can go against. */
+        bills={profile?.outstanding.bills ?? []}
+        busy={applyBusy}
+        onApply={(billId) => void doApply(billId)}
+        onClose={() => { if (!applyBusy) setApplying(null); }}
+      />
 
       {refunding && currentUser ? (
         <RefundAdvanceDialog

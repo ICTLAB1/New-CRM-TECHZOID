@@ -30,7 +30,7 @@ export type AccountSection =
   | "people" | "activity" | "notes";
 
 export function Customer360Panel({
-  profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance,
+  profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance, onApplyAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
   onSendInvoice, sendingInvoiceId, onWhatsAppInvoice,
 }: {
@@ -39,6 +39,8 @@ export function Customer360Panel({
   section?: AccountSection;
   onOpenDocument?: (source: DocSource, id: string) => void;
   onRefundAdvance?: (advanceId: string) => void;
+  /** Set an advance against one of this customer's invoices. */
+  onApplyAdvance?: (advanceId: string) => void;
   onDownloadAdvance?: (advanceId: string) => void;
   onSendAdvance?: (advanceId: string) => void;
   /** The advance currently being sent, so its button can say so. */
@@ -125,6 +127,7 @@ export function Customer360Panel({
       {show("money") && advances.length > 0 ? (
         <AdvancesPanel
           advances={advances}
+          onApply={onApplyAdvance ? (a) => onApplyAdvance(a.id) : undefined}
           onRefund={onRefundAdvance ? (a) => onRefundAdvance(a.id) : undefined}
           onDownload={onDownloadAdvance ? (a) => onDownloadAdvance(a.id) : undefined}
           onSend={onSendAdvance ? (a) => onSendAdvance(a.id) : undefined}
