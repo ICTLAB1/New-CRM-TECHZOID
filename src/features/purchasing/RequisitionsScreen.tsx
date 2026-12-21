@@ -11,7 +11,10 @@ import {
   saveRequisition, sendRequisition, type Invite, type SendOutcome,
 } from "../../data/requisitions";
 import { listVendors } from "../../data/vendors";
+import { markQuotesAwarded, quotesFor, type StoredQuote } from "../../data/requisitionQuotes";
+import type { DraftOrder } from "../../domain/purchasing/award";
 import { RequisitionEditor } from "./RequisitionEditor";
+import { QuoteComparison } from "./QuoteComparison";
 
 /**
  * Requirements: what we need to buy, and who was asked for a price.
@@ -40,9 +43,22 @@ export interface RequisitionsScreenProps {
   currentUser: { id: string; name: string; role?: string; phone?: string };
   settings?: Record<string, unknown>;
   onOpenSuppliers?: () => void;
+  /**
+   * Turn the awarded lines into purchase orders.
+   *
+   * WRITTEN BY THE WORKBENCH, not here: a purchase order is a document
+   * in the same list the Purchase orders screen edits and saves, and a
+   * second path that wrote them would be a second place for the
+   * numbering, the approval rule and the company's own details to drift
+   * apart. This screen decides WHAT is ordered; the workbench raises it.
+   *
+   * Returns the orders it actually saved, so the award is only recorded
+   * once they exist.
+   */
+  onRaiseOrders?: (orders: readonly DraftOrder[], req: Requisition, vendors: readonly Vendor[]) => Promise<number>;
 }
 
-export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOpenSuppliers }: RequisitionsScreenProps) {
+export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOpenSuppliers, onRaiseOrders }: RequisitionsScreenProps) {
   const toast = useToast();
   const [reqs, setReqs] = useState<Requisition[] | null>(null);
   const [vendors, setVendors] = useState<Vendor[]>([]);
@@ -53,6 +69,8 @@ export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOp
   const [outcome, setOutcome] = useState<SendOutcome | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [reloads, setReloads] = useState(0);
+  const [quotes, setQuotes] = useState<StoredQuote[] | null>(null);
+  const [raising, setRaising] = useState(false);
 
   const companyName = String((settings["company"] as { name?: string } | undefined)?.name ?? "").trim()
     || "TechZoid Technologies";
@@ -72,11 +90,17 @@ export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOp
 
   useEffect(() => {
     const id = editing?.id;
-    if (!id || editing?.state === "draft") { setInvites([]); return; }
+    if (!id || editing?.state === "draft") { setInvites([]); setQuotes(null); return; }
     let live = true;
     void invitesFor(id).then((rows) => { if (live) setInvites(rows); }).catch(() => {});
+    /* The answers, for the comparison. A salesperson's read comes back
+       empty by row-level security — these are costs — so an error here
+       leaves the card saying nobody has answered rather than throwing
+       the whole screen away. */
+    setQuotes(null);
+    void quotesFor(id).then((rows) => { if (live) setQuotes(rows); }).catch(() => { if (live) setQuotes([]); });
     return () => { live = false; };
-  }, [editing?.id, editing?.state, outcome]);
+  }, [editing?.id, editing?.state, outcome, reloads]);
 
   const start = () => {
     setOutcome(null);
@@ -125,6 +149,47 @@ export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOp
   };
 
   const answered = useMemo(() => invites.filter((i) => i.respondedAt).length, [invites]);
+
+  /**
+   * Raise the orders, then record the award.
+   *
+   * IN THAT ORDER, AND IT MATTERS. The purchase orders are what commit
+   * this company to the money; the mark on the quotes is a record of
+   * why they were raised. Marking first and then failing to raise would
+   * leave a requirement that says it was awarded with nothing to show
+   * for it — and the comparison would stop offering the award that was
+   * never actually made.
+   *
+   * A mark that fails after the orders exist is REPORTED, not undone.
+   * The orders are real by then and deleting them would be worse than a
+   * requirement whose state is a step behind.
+   */
+  const raise = async (orders: readonly DraftOrder[], req: Requisition) => {
+    if (!onRaiseOrders) return;
+    setRaising(true);
+    try {
+      const made = await onRaiseOrders(orders, req, vendors);
+      toast(
+        made === 1 ? "One purchase order raised, as a draft." : `${made} purchase orders raised, as drafts.`,
+        "good",
+      );
+
+      const quoteIds = orders.map((o) => o.quoteId).filter((id): id is string => Boolean(id));
+      try {
+        await markQuotesAwarded(quoteIds, currentUser.id);
+        const awarded = { ...req, state: "awarded" as const };
+        await saveRequisition(awarded, companyId);
+        setEditing(awarded);
+        setReloads((n) => n + 1);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "The orders were raised, but the requirement could not be marked awarded.", "warn");
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "The purchase orders could not be raised.", "bad");
+    } finally {
+      setRaising(false);
+    }
+  };
 
   if (editing) {
     return (
@@ -223,6 +288,19 @@ export function RequisitionsScreen({ companyId, currentUser, settings = {}, onOp
               </table>
             </div>
           </Card>
+        ) : null}
+
+        {/* THE COMPARISON SITS ABOVE THE EDITOR, because by the time
+            answers are in, reading them is what somebody opened this
+            requirement to do. A draft has nothing to compare. */}
+        {editing.state !== "draft" ? (
+          <QuoteComparison
+            req={editing}
+            quotes={quotes ?? []}
+            loading={quotes === null}
+            raising={raising}
+            onRaise={(orders) => void raise(orders, editing)}
+          />
         ) : null}
 
         <RequisitionEditor

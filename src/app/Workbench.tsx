@@ -31,6 +31,8 @@ import { QuotationsScreen } from "../features/quotations/QuotationsScreen";
 import { PurchaseInvoicesScreen } from "../features/purchasing/PurchaseInvoicesScreen";
 import { VendorsScreen } from "../features/purchasing/VendorsScreen";
 import { RequisitionsScreen } from "../features/purchasing/RequisitionsScreen";
+import { purchaseOrderFromAward } from "../domain/purchasing/orderFromAward";
+import type { DocSettings } from "../domain/documents/create";
 import { OrdersScreen } from "../features/orders/OrdersScreen";
 import { DispatchScreen } from "../features/orders/DispatchScreen";
 import { RenewalsScreen } from "../features/subscriptions/RenewalsScreen";
@@ -532,6 +534,29 @@ export function Workbench({
           currentUser={user}
           settings={settings}
           onOpenSuppliers={() => setView("suppliers")}
+          /* The awarded lines become purchase orders HERE, in the list
+             the Purchase orders screen already edits and saves — so the
+             numbering, the approval rule and the company's own details
+             have exactly one implementation. The requirements screen
+             decides what is ordered; this raises it and takes the buyer
+             to it. */
+          onRaiseOrders={async (drafts, req, vendorList) => {
+            const customer = req.customerId
+              ? customers.find((c) => c.id === req.customerId) ?? null
+              : null;
+            const made = drafts.map((d) => purchaseOrderFromAward(d, {
+              req,
+              settings: settings as unknown as DocSettings,
+              user,
+              customer,
+              vendor: vendorList.find((v) => v.id === d.vendorId) ?? null,
+            }));
+            onChange("purchaseOrders", [...made, ...purchaseOrders]);
+            /* Straight to the first one: a draft order nobody opens is
+               a draft order nobody sends. */
+            if (made[0]) request("purchase-orders", "open", made[0].id);
+            return made.length;
+          }}
         />
       ) : view === "suppliers" ? (
         <VendorsScreen
