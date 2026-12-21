@@ -375,6 +375,12 @@ function newCustomer() {
   let touched = false;
   $("#cn").oninput = () => { if (!touched) $("#sl").value = slugify($("#cn").value); };
   $("#sl").oninput = () => { touched = true; };
+  /* Their first Admin defaults to the contact person until typed over. */
+  let aeTouched = false, anTouched = false;
+  $("#ae").oninput = () => { aeTouched = true; };
+  $("#an").oninput = () => { anTouched = true; };
+  $("#ce").addEventListener("input", () => { if (!aeTouched) $("#ae").value = $("#ce").value; });
+  $("#ct").addEventListener("input", () => { if (!anTouched) $("#an").value = $("#ct").value; });
   const requote = async () => {
     const plan = $("#pl").value; const isTrial = plan === "trial";
     $("#tm").style.opacity = isTrial ? .4 : 1;
@@ -394,6 +400,9 @@ function newCustomer() {
   requote();
   $("#cx").onclick = closeDrawer;
   $("#ok").onclick = (e) => busy(e.target, async () => {
+    const need = (id, msg) => { const el = $("#" + id); el.scrollIntoView({ block: "center" }); el.focus(); throw new Error(msg); };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("#ae").value.trim())) need("ae", "Enter the email of their first Admin.");
+    if ($("#ap").value.length < 8) need("ap", "Give their first Admin a temporary password of at least 8 characters.");
     e.target.textContent = "Building their CRM… (about a minute)";
     try {
       const r = await api("create", {
@@ -437,7 +446,7 @@ async function openCustomer(id) {
     openDrawer(`
       <header><div class="spread"><div><h1>${esc(t.companyName)}</h1><span class="pill ${st}">${t.status !== "ready" ? (t.status === "failed" ? "Build failed" : t.status) : STATUS[l.status]}</span> <span class="hint num">${esc(t.slug)}</span></div><button class="btn sm" id="x">Close</button></div></header>
       <div class="body">
-        ${t.status === "failed" ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--bad)"><b>Their CRM didn't finish building.</b><div class="hint">${esc(t.provisionError)}</div><div class="row" style="margin-top:8px"><input id="rp" placeholder="admin password (8+)" class="search" style="min-width:200px" /><button class="btn sm primary" id="retry">Retry</button></div></div>` : ""}
+        ${t.status === "failed" ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--bad)"><b>Their CRM didn't finish building.</b><div class="hint">${esc(t.provisionError)}</div><div class="row" style="margin-top:8px"><input id="re" type="email" placeholder="admin email" value="${esc(t.adminEmail || t.contactEmail || "")}" class="search" style="min-width:220px" /><input id="rp" placeholder="admin password (8+)" class="search" style="min-width:200px" /><button class="btn sm primary" id="retry">Retry</button></div></div>` : ""}
         <div class="facts">
           <div class="fact"><span>Plan</span><b>${esc(l.plan || "—")}</b></div>
           <div class="fact"><span>Users</span><b>${t.seatsUsed ?? "?"} / ${l.seats}</b></div>
@@ -471,7 +480,7 @@ async function openCustomer(id) {
       $("#ctl").outerHTML = ticketTable(r.tickets, false);
       document.querySelectorAll("tr[data-ticket]").forEach((tr) => (tr.onclick = () => openTicket(tr.dataset.ticket)));
     }).catch((e) => toast(e.message, true));
-    if ($("#retry")) $("#retry").onclick = (e) => busy(e.target, async () => { await api("retry", { id, adminPassword: $("#rp").value }); toast("Built."); await refresh(id); });
+    if ($("#retry")) $("#retry").onclick = (e) => busy(e.target, async () => { await api("retry", { id, adminEmail: $("#re").value, adminPassword: $("#rp").value }); toast("Built."); await refresh(id); });
   };
   const refresh = async (keepOpen) => { state.data = await api("overview"); renderShell(); if (keepOpen) openCustomer(keepOpen); };
   const form = (title, fields, submit, label = "Save") => {

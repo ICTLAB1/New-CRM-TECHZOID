@@ -156,7 +156,9 @@ const actions = {
     if (!SLUG.test(slug)) throw new Fail(400, "Workspace code: 3–31 lowercase letters, digits or hyphens, starting with a letter.");
     const companyName = str(b.companyName, 160);
     if (!companyName) throw new Fail(400, "Company name is required.");
-    const adminEmail = str(b.adminEmail, 320).toLowerCase();
+    const adminEmail = str(b.adminEmail || b.contactEmail, 320).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(adminEmail)) throw new Fail(400, "Enter the email of their first Admin (under \"Their first Admin\").");
+    if (String(b.adminPassword ?? "").length < 8) throw new Fail(400, "Give their first Admin a temporary password of at least 8 characters.");
     const plan = (await cq("select * from plans where code = $1 and active", [str(b.plan, 40) || "standard"])).rows[0];
     if (!plan) throw new Fail(400, "Choose a plan.");
     const termMonths = plan.code === "trial" ? 0 : int(b.termMonths);
@@ -213,6 +215,13 @@ const actions = {
   /** Finish a provisioning that failed half-way. */
   async retry(b, admin) {
     const t = await tenantRow(str(b.id, 64));
+    const newEmail = str(b.adminEmail, 320).toLowerCase();
+    if (newEmail && newEmail !== t.admin_email) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) throw new Fail(400, "That admin email doesn't look right.");
+      await cq("update tenants set admin_email = $2 where id = $1", [t.id, newEmail]);
+      t.admin_email = newEmail;
+    }
+    if (String(b.adminPassword ?? "").length < 8) throw new Fail(400, "Give their first Admin a temporary password of at least 8 characters.");
     await provisionWorkspace(t.db_name, {
       companyName: t.company_name, adminName: str(b.adminName, 120), adminEmail: t.admin_email,
       adminPassword: b.adminPassword, gstin: t.gstin, address: t.billing_address,
