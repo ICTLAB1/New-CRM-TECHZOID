@@ -85,13 +85,18 @@ export function MatchNotice({ match }: { match: FullMatch | null }) {
       {all.length === 0 ? (
         match.verdict === "matched"
           ? (
-            <p className="field-msg">
-              {match.lines.checked
-                ? "These agree, line by line and in total, allowing for freight."
-                : "The figures agree, allowing for freight."}
-            </p>
+            /* GOOD NEWS IS NOT PRINTED IN THE ERROR COLOUR. field-msg
+               is red by definition — it is what a failed field says —
+               and a match that passed read as a match that failed. */
+            <div className="notice notice-good">
+              <span>
+                {match.lines.checked
+                  ? "These agree, line by line and in total, allowing for freight."
+                  : "The figures agree, allowing for freight."}
+              </span>
+            </div>
           )
-          : <p className="field-msg">Nothing has been billed against this order yet.</p>
+          : <p className="field-hint">Nothing has been billed against this order yet.</p>
       ) : (
         all.map((f) => (
           <div key={f.kind + f.what} className="notice notice-bad"><span>{f.what}</span></div>

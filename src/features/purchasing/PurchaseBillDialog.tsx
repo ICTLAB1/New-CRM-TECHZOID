@@ -327,7 +327,15 @@ export function PurchaseBillDialog({
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
-                      <tr><th>Line</th><th className="num">Qty</th><th className="num">Rate</th><th /></tr>
+                      {/* The description carries the weight: a part
+                          number truncated to "HP EliteBook 840 G…" is
+                          exactly the detail somebody is checking. */}
+                      <tr>
+                        <th>Line</th>
+                        <th className="num" style={{ width: 96 }}>Qty</th>
+                        <th className="num" style={{ width: 140 }}>Rate</th>
+                        <th style={{ width: 150 }} />
+                      </tr>
                     </thead>
                     <tbody>
                       {lines.map((l, i) => (
