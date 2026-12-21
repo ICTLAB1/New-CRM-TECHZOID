@@ -60,6 +60,16 @@ async function acsClient(conn) {
   return emailClient.client;
 }
 
+/** The platform's emails: the ZoidFlow logo, then the message. */
+export function platformHtml(text) {
+  const base = String(process.env.SAAS_APP_URL ?? "").replace(/\/+$/, "");
+  const logo = /^https:\/\//.test(base)
+    ? `<img src="${base}/saas/zoidflow-logo-900.png" width="260" alt="ZoidFlow" style="display:block;width:260px;max-width:100%;height:auto;border:0;margin:0 0 18px" />`
+    : "";
+  return `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;color:#0e1726;max-width:620px">`
+    + `${logo}<div style="white-space:pre-wrap">${escapeHtml(text)}</div></div>`;
+}
+
 export let sendPlatformMail = async ({ to, subject, text, replyTo }) => {
   const conn = process.env.ACS_CONNECTION_STRING;
   const sender = parseFrom(process.env.SAAS_EMAIL_FROM);
@@ -74,7 +84,7 @@ export let sendPlatformMail = async ({ to, subject, text, replyTo }) => {
       content: {
         subject,
         plainText: text,
-        html: `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;color:#0e1726;white-space:pre-wrap">${escapeHtml(text)}</div>`,
+        html: platformHtml(text),
       },
       recipients: { to: [{ address: to }] },
       ...(replyTo ? { replyTo: [{ address: replyTo }] } : {}),

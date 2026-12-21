@@ -32,3 +32,12 @@ describe("welcome email to a new customer's Admin", () => {
     expect(sent[0].text).toContain("3 users");
   });
 });
+
+describe("platform email look", () => {
+  it("puts the ZoidFlow logo on top when the app has an https address", async () => {
+    const { platformHtml } = await import("./support.mjs");
+    process.env.SAAS_APP_URL = "https://app.zoidflow.com";
+    expect(platformHtml("Hi <b>")).toContain('src="https://app.zoidflow.com/saas/zoidflow-logo-900.png"');
+    expect(platformHtml("Hi <b>")).toContain("Hi &lt;b&gt;");
+  });
+});

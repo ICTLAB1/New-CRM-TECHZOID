@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="icon" type="image/png" href="/saas/zoidflow-icon-64.png" />
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
@@ -194,7 +195,8 @@ async function api(action, body = {}) {
 function renderGate(mode = "login") {
   $("#root").innerHTML = `
     <div class="gate"><div class="card stack">
-      <div class="mark" style="color:var(--ink)"><i>₹</i><div>Licence Console<small style="color:var(--muted)">ZoidFlow</small></div></div>
+      <img src="/saas/zoidflow-logo-900.png" alt="ZoidFlow" style="display:block;width:100%;max-width:300px;height:auto;margin:0 0 6px" />
+      <div class="mark" style="color:var(--ink);font-size:13px"><div>Licence Console<small style="color:var(--muted)">For the ZoidFlow team</small></div></div>
       <h1>${mode === "setup" ? "First-time setup" : "Sign in"}</h1>
       <p class="sub" style="margin:0">${mode === "setup" ? "Create the owner account. Only the email set as PLATFORM_OWNER_EMAIL can do this, once." : "For the people who sell and manage the CRM."}</p>
       <label>Email<input id="e" type="email" autocomplete="username" /></label>
@@ -238,7 +240,7 @@ function renderShell() {
   $("#root").innerHTML = `
     <div class="app">
       <aside class="spine">
-        <div class="mark"><i>₹</i><div>Licence Console<small>ZoidFlow</small></div></div>
+        <div class="mark"><img src="/saas/zoidflow-icon-64.png" alt="" style="width:36px;height:36px;border-radius:9px;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.45)" /><div>ZoidFlow<small>Licence Console</small></div></div>
         <nav class="nav">
           <button data-v="customers" class="${state.view === "customers" ? "on" : ""}">Customers <span class="num">${ts.length}</span></button>
           <button data-v="renewals" class="${state.view === "renewals" ? "on" : ""}">Needs attention <span class="num">${attention}</span></button>

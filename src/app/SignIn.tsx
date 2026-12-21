@@ -143,7 +143,7 @@ function Uses() {
 /** The frame both forms sit in. */
 function Frame({ children, uses = false }: { children: ReactNode; uses?: boolean }) {
   return (
-    <main className="signin">
+    <main className="signin" data-saas={IS_SAAS || undefined}>
       <Aside />
       <div className="signin-main">
         <div className="signin-card">

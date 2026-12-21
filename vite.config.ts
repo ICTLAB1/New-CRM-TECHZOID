@@ -15,7 +15,9 @@ return {
       name: "saas-title",
       transformIndexHtml: (html: string) => html
         .replace(/<title>[^<]*<\/title>/, `<title>${product}</title>`)
-        .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${product}`),
+        .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${product}`)
+        .replace('href="/favicon.png"', 'href="/saas/zoidflow-icon-64.png"')
+        .replace('href="/apple-touch-icon.png"', 'href="/saas/zoidflow-icon-180.png"'),
     },
     react(),
     /* THE CRM AS AN APP. Installable from the browser on iPhone and Android
@@ -37,8 +39,12 @@ return {
         display: "standalone",
         orientation: "any",
         background_color: "#EEF1F6",
-        theme_color: "#0176D3",
-        icons: [
+        theme_color: saas ? "#072B4E" : "#0176D3",
+        icons: saas ? [
+          { src: "/saas/zoidflow-icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/saas/zoidflow-icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/saas/zoidflow-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ] : [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
           { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },

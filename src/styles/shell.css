@@ -1052,3 +1052,8 @@
 
   .toast-dock { bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* ZoidFlow: the lockup carries a tagline line, so it needs more width to read. */
+.signin[data-saas] .signin-aside-logo { width: min(360px, 82%); }
+.signin[data-saas] .signin-card-logo { width: 310px; max-width: 100%; }
+@media (max-width: 640px) { .signin[data-saas] .signin-card-logo { width: 260px; } }
