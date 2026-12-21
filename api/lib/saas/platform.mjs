@@ -6,7 +6,7 @@ import { dbNameFor, provisionWorkspace, resetUserPassword, seatsUsed } from "./p
 import { licenceState, proratedSeats, quote, termEnd, todayIST, dayNumber, isoFromDay } from "./licence.mjs";
 import { currentTenant } from "./context.mjs";
 import { seatCheck } from "./licence.mjs";
-import { platformSupport } from "./support.mjs";
+import { platformSupport, sendAccessEmail } from "./support.mjs";
 
 /**
  * The owner's console API — /api/platform/<action>.
@@ -209,7 +209,12 @@ const actions = {
       throw new Fail(500, `The customer was saved but their CRM couldn't be built: ${err?.message ?? err}. Press Retry on their page.`);
     }
     forgetTenant(slug);
-    return { id: tenantId, slug };
+    const mail = await sendAccessEmail({
+      companyName, slug, adminName: str(b.adminName, 120), adminEmail, password: b.adminPassword,
+      seats, endsOn: plan.code === "trial" ? "" : termEnd(startsOn, termMonths),
+    });
+    await audit(tenantId, admin, mail.ok ? "welcome_sent" : "welcome_not_sent", { to: adminEmail });
+    return { id: tenantId, slug, welcomeSent: !!mail.ok, adminEmail };
   },
 
   /** Finish a provisioning that failed half-way. */
@@ -229,7 +234,12 @@ const actions = {
     await cq("update tenants set status = 'ready', provision_error = null where id = $1", [t.id]);
     await audit(t.id, admin, "provisioned", { retry: true });
     forgetTenant(t.slug);
-    return { ok: true };
+    const mail = await sendAccessEmail({
+      companyName: t.company_name, slug: t.slug, adminName: str(b.adminName, 120),
+      adminEmail: t.admin_email, password: b.adminPassword,
+    });
+    await audit(t.id, admin, mail.ok ? "welcome_sent" : "welcome_not_sent", { to: t.admin_email });
+    return { ok: true, welcomeSent: !!mail.ok, adminEmail: t.admin_email };
   },
 
   async update(b, admin) {
@@ -350,7 +360,12 @@ const actions = {
     const email = str(b.email, 320).toLowerCase() || t.admin_email;
     await resetUserPassword(t.db_name, email, b.password);
     await audit(t.id, admin, "password_reset", { email });
-    return { ok: true };
+    let emailed = false;
+    if (b.notify !== false) {
+      const mail = await sendAccessEmail({ kind: "reset", companyName: t.company_name, slug: t.slug, adminEmail: email, password: b.password });
+      emailed = !!mail.ok;
+    }
+    return { ok: true, emailed, email };
   },
 
   /** Their own integration keys (WhatsApp, IndiaMART…). Secrets are sealed. */

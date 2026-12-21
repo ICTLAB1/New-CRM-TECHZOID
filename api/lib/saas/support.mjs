@@ -305,3 +305,48 @@ export const platformSupport = {
     return { ok: true, ticket: { ...u, ref: ticketRef(u.number) } };
   },
 };
+
+/* ── welcome / access emails to a customer's Admin ───────────────────── */
+
+function signInLink(slug) {
+  const base = String(process.env.SAAS_APP_URL ?? "").replace(/\/+$/, "");
+  return base ? `${base}/?w=${encodeURIComponent(slug)}` : "";
+}
+
+/**
+ * Tell a customer's Admin their CRM is ready — or that their password was
+ * reset. Sent from the platform's no-reply sender; replies go to support.
+ * Never throws: a mail that did not go is reported, not fatal.
+ */
+export async function sendAccessEmail({ kind = "welcome", companyName, slug, adminName, adminEmail, password, seats, endsOn }) {
+  const product = process.env.SAAS_PRODUCT_NAME || "ZoidFlow";
+  const link = signInLink(slug);
+  const hello = adminName ? `Hello ${adminName},` : "Hello,";
+  const lines = kind === "reset"
+    ? [
+      hello, "",
+      `Your ${product} password for ${companyName} has been reset.`, "",
+      `Sign in: ${link || "(your sign-in page)"}`,
+      `Workspace code: ${slug}`,
+      `Email: ${adminEmail}`,
+      `New temporary password: ${password}`, "",
+      "Please change it after you sign in.",
+    ]
+    : [
+      hello, "",
+      `${companyName}'s ${product} workspace is ready, and you are its Admin.`, "",
+      `Sign in: ${link || "(your sign-in page)"}`,
+      `Workspace code: ${slug}`,
+      `Email: ${adminEmail}`,
+      `Temporary password: ${password}`, "",
+      "Please change the password after your first sign-in.",
+      seats ? `Your subscription includes ${seats} user${seats === 1 ? "" : "s"}${endsOn ? ` and runs until ${endsOn}` : ""}.` : "",
+      "As Admin you can add your team from Team, and set up email and WhatsApp from Settings → Integrations.", "",
+      "Need help? Use the Help button inside the CRM to raise a ticket, or reply to this email.",
+    ];
+  const text = [...lines, "", `— ${product} Support`].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+  const subject = kind === "reset"
+    ? `Your ${product} password was reset — ${companyName}`
+    : `Welcome to ${product} — ${companyName}'s workspace is ready`;
+  return sendPlatformMail({ to: adminEmail, subject, text, replyTo: process.env.SAAS_SUPPORT_EMAIL });
+}

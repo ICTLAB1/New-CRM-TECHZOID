@@ -412,7 +412,7 @@ function newCustomer() {
         onboardingFee: +$("#of").value || 0, invoiceRef: $("#iv").value, adminName: $("#an").value, adminEmail: $("#ae").value,
         adminPassword: $("#ap").value, notes: $("#nt").value,
       });
-      toast("Customer created — their CRM is ready.");
+      toast(r.welcomeSent ? `Customer created — welcome email sent to ${r.adminEmail}.` : `Customer created — their CRM is ready. The welcome email could not be sent; share the sign-in details yourself.`);
       state.data = await api("overview"); renderShell(); openCustomer(r.id);
     } finally { e.target.textContent = "Create & build their CRM"; }
   });
@@ -480,7 +480,7 @@ async function openCustomer(id) {
       $("#ctl").outerHTML = ticketTable(r.tickets, false);
       document.querySelectorAll("tr[data-ticket]").forEach((tr) => (tr.onclick = () => openTicket(tr.dataset.ticket)));
     }).catch((e) => toast(e.message, true));
-    if ($("#retry")) $("#retry").onclick = (e) => busy(e.target, async () => { await api("retry", { id, adminEmail: $("#re").value, adminPassword: $("#rp").value }); toast("Built."); await refresh(id); });
+    if ($("#retry")) $("#retry").onclick = (e) => busy(e.target, async () => { const r = await api("retry", { id, adminEmail: $("#re").value, adminPassword: $("#rp").value }); toast(r.welcomeSent ? `Built — welcome email sent to ${r.adminEmail}.` : "Built. The welcome email could not be sent; share the sign-in details yourself."); await refresh(id); });
   };
   const refresh = async (keepOpen) => { state.data = await api("overview"); renderShell(); if (keepOpen) openCustomer(keepOpen); };
   const form = (title, fields, submit, label = "Save") => {
@@ -510,7 +510,7 @@ async function openCustomer(id) {
         async () => { const r = await api("extend", { id, days: +$("#f1").value, reason: $("#f2").value }); return `Now ends ${date(r.endsOn)}.`; });
     } else if (a === "reset") {
       form("Reset a user's password", `<label>User email<input id="f1" value="${esc(t.adminEmail)}" /></label><label>New password<input id="f2" /><span class="hint">8+ characters. Signs them out everywhere.</span></label>`,
-        async () => { await api("resetAdmin", { id, email: $("#f1").value, password: $("#f2").value }); return "Password changed. Pass it on to them."; });
+        async () => { const r = await api("resetAdmin", { id, email: $("#f1").value, password: $("#f2").value }); return r.emailed ? `Password changed and emailed to ${r.email}.` : "Password changed. The email could not be sent — pass it on to them."; });
     } else if (a === "suspend") {
       if (t.suspended) return busy(document.body, async () => { await api("suspend", { id, suspended: false }); toast("Workspace resumed."); await refresh(id); });
       form("Pause this workspace", `<label style="grid-column:span 3">Reason (shown in your log, not to them)<input id="f1" placeholder="Unpaid invoice INV-…" /></label>`,
