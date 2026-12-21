@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ZoidFlow — All-in-One Business CRM | Where Business Flows Better</title>
+<meta name="description" content="ZoidFlow is an all-in-one business CRM with sales automation, GST quotations & invoices, WhatsApp, orders, renewals, payments, reporting and team management. Built for Indian businesses. Start a 14-day free trial." />
+<meta property="og:title" content="ZoidFlow — All-in-One Business CRM" />
+<meta property="og:description" content="Manage customers, sales, quotations, invoices and more — in one platform. GST-ready. 14-day free trial." />
+<meta property="og:type" content="website" />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.1.0/400.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.1.0/500.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.1.0/600.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.1.0/700.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.1.0/800.css" />
+<style>
+  :root{
+    --navy:#061a30; --navy-2:#0a2a4c; --navy-3:#0e3a63;
+    --ink:#0e1726; --muted:#5a6b80; --line:#e5e9f0;
+    --orange:#f58220; --orange-2:#ff9a44; --orange-soft:#fff2e6;
+    --paper:#f6f8fb; --card:#ffffff;
+    --good:#1f9d61; --good-soft:#e6f6ee; --purple:#7a5af5; --purple-soft:#efeafe;
+    --glass:rgba(255,255,255,.045); --glass-line:rgba(255,255,255,.1);
+    --sans:"Poppins","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    --shadow:0 18px 50px -24px rgba(5,20,40,.5);
+    --shadow-sm:0 8px 24px -14px rgba(7,43,78,.28);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--paper);line-height:1.5;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  img{max-width:100%}
+  .wrap{width:min(1180px,92vw);margin:0 auto}
+  section{position:relative}
+  h1,h2,h3{letter-spacing:-.02em;margin:0}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ===== the dark top: nav + hero + feature strip share one glowing bg ===== */
+  .dark{position:relative;background:
+      radial-gradient(1100px 520px at 82% -8%, rgba(245,130,32,.34), transparent 60%),
+      radial-gradient(900px 500px at 8% 18%, rgba(97,78,230,.30), transparent 62%),
+      radial-gradient(700px 420px at 60% 100%, rgba(40,110,200,.22), transparent 70%),
+      linear-gradient(180deg,#061a30,#07213c 55%,#061a30);
+    color:#eaf1fb;overflow:hidden}
+  .dark::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:46px 46px;opacity:.5;pointer-events:none}
+  .dark>*{position:relative;z-index:1}
+
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:15px;border-radius:12px;padding:13px 22px;cursor:pointer;border:1.5px solid transparent;transition:transform .12s ease,box-shadow .2s ease,background .2s;white-space:nowrap}
+  .btn:active{transform:translateY(1px)}
+  .btn-o{background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;box-shadow:0 10px 26px -8px rgba(245,130,32,.75)}
+  .btn-o:hover{box-shadow:0 16px 34px -10px rgba(245,130,32,.9);transform:translateY(-1px)}
+  .btn-ghost{background:#fff;color:var(--navy);border-color:var(--line)}
+  .btn-ghost:hover{border-color:#c9d3e0;box-shadow:var(--shadow-sm)}
+  .btn-ghost-d{background:rgba(255,255,255,.06);color:#fff;border-color:rgba(255,255,255,.28)}
+  .btn-ghost-d:hover{background:rgba(255,255,255,.12)}
+  .btn-nav{background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;padding:11px 20px;border-radius:11px;box-shadow:0 10px 24px -10px rgba(245,130,32,.8)}
+  .btn-login{background:rgba(255,255,255,.06);color:#fff;border:1.5px solid rgba(255,255,255,.22);padding:11px 20px;border-radius:11px;font-weight:700;font-size:14.5px}
+  .btn-login:hover{background:rgba(255,255,255,.12)}
+
+  /* nav */
+  header.nav{position:sticky;top:0;z-index:50;background:rgba(6,20,36,.72);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.08)}
+  .nav-in{display:flex;align-items:center;gap:22px;padding:13px 0}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mono{width:46px;height:46px;border-radius:12px;flex:none;box-shadow:0 8px 20px -8px rgba(0,0,0,.6)}
+  .brand .word{font-weight:800;font-size:22px;color:#fff;line-height:1;letter-spacing:-.03em}
+  .brand .word sup{font-size:10px;color:#9fb3cc;font-weight:600}
+  .brand .tag{font-size:10.5px;color:#9fb3cc;font-weight:500;font-style:italic;margin-top:1px}
+  .brand .pb{font-size:8.5px;letter-spacing:1.2px;color:#8097b2;font-weight:600;margin-top:2px}
+  .brand .pb b{color:var(--orange)}
+  .divider{width:1px;height:38px;background:rgba(255,255,255,.14)}
+  .co-name{font-size:12.5px;font-weight:600;color:#cfddee;line-height:1.25;max-width:150px}
+  .nav-links{margin-left:auto;display:flex;align-items:center;gap:24px}
+  .nav-links a.lk{font-weight:600;font-size:14.5px;color:#cfddee;display:flex;align-items:center;gap:5px}
+  .nav-links a.lk:hover{color:#fff}
+  .burger{display:none;margin-left:auto;background:none;border:0;cursor:pointer}
+
+  /* hero */
+  .hero{padding:52px 0 38px}
+  .hero-grid{display:grid;grid-template-columns:1fr 1.05fr;gap:40px;align-items:center}
+  .pill{display:inline-flex;align-items:center;gap:8px;background:rgba(245,130,32,.14);color:#ffcb93;font-weight:600;font-size:13px;padding:7px 15px;border-radius:99px;border:1px solid rgba(245,130,32,.3)}
+  .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 10px var(--orange)}
+  h1.title{font-size:clamp(32px,4.5vw,53px);font-weight:800;line-height:1.08;margin:18px 0 0;color:#fff}
+  .title .hl{color:var(--orange);position:relative;white-space:nowrap;text-shadow:0 0 30px rgba(245,130,32,.45)}
+  .title .hl svg{position:absolute;left:0;right:0;bottom:-10px;width:100%;height:14px}
+  p.lede{font-size:17.5px;color:#b9c9dd;margin:20px 0 28px;max-width:30em}
+  .hero-cta{display:flex;gap:14px;flex-wrap:wrap}
+  .checks{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px}
+  .checks span{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:#cfddee}
+  .checks svg{flex:none}
+
+  /* laptop mock with glow */
+  .shot{position:relative}
+  .shot::before{content:"";position:absolute;inset:-6% -4% -10% -4%;background:
+     radial-gradient(60% 55% at 70% 30%,rgba(245,130,32,.5),transparent 70%),
+     radial-gradient(55% 55% at 20% 70%,rgba(122,90,245,.45),transparent 72%);
+     filter:blur(28px);z-index:0}
+  .laptop{position:relative;z-index:2}
+  .screen{background:#fff;border:3px solid #10243d;border-radius:16px 16px 4px 4px;box-shadow:0 30px 70px -28px rgba(0,0,0,.75);overflow:hidden;aspect-ratio:16/10.3}
+  .base{height:14px;background:linear-gradient(#c6cfdb,#9aa6b6);border-radius:0 0 14px 14px;width:112%;margin:-2px -6% 0;position:relative;z-index:3}
+  .base::after{content:"";position:absolute;left:50%;top:0;transform:translateX(-50%);width:90px;height:6px;background:#78859a;border-radius:0 0 7px 7px}
+  .dash{display:grid;grid-template-columns:118px 1fr;height:100%;font-size:10px}
+  .dside{background:#071f38;color:#cdd8e6;padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+  .dside .dlogo{display:flex;align-items:center;gap:6px;color:#fff;font-weight:800;font-size:12px;margin-bottom:10px}
+  .dside .dlogo i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#0e3a63,#0a2f54);display:grid;place-items:center;font-style:normal;font-size:9px}
+  .dside .dlogo i b{color:#fff}.dside .dlogo i em{color:var(--orange);font-style:normal}
+  .dnav{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:6px;color:#aebcce}
+  .dnav.on{background:linear-gradient(90deg,rgba(245,130,32,.9),rgba(245,130,32,.55));color:#fff}
+  .dnav i{width:11px;height:11px;border-radius:3px;background:currentColor;opacity:.55;flex:none}
+  .dmain{padding:12px 13px;overflow:hidden;background:#f7f8fb}
+  .dmain .hi{font-weight:700;font-size:12px;color:var(--ink)}
+  .dmain .hs{color:var(--muted);font-size:9px;margin-bottom:9px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 8px;position:relative}
+  .kpi .ki{width:15px;height:15px;border-radius:5px;display:inline-block;margin-bottom:4px}
+  .kpi b{display:block;font-size:12px;color:var(--ink);letter-spacing:-.02em}
+  .kpi span{color:var(--muted);font-size:8px}
+  .kpi em{font-style:normal;color:var(--good);font-size:8px;font-weight:600}
+  .drow{display:grid;grid-template-columns:1fr 1.15fr;gap:8px}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 10px}
+  .panel h4{font-size:9.5px;margin:0 0 7px;color:var(--ink)}
+  .pline{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+  .pline .lab{width:46px;font-size:8px;color:#45566b}
+  .pline .track{flex:1;height:9px;border-radius:5px;background:#eef1f6;overflow:hidden}
+  .pline .track i{display:block;height:100%;border-radius:5px}
+  .pline .v{font-size:8px;font-weight:700;color:var(--ink);width:14px;text-align:right}
+  .bars{display:flex;align-items:flex-end;gap:5px;height:66px;padding-top:6px}
+  .bars .bar{flex:1;border-radius:3px 3px 0 0;background:linear-gradient(var(--orange),#ffb36b)}
+  .bars .bar.alt{background:linear-gradient(var(--purple),#a68cff)}
+  .bars-x{display:flex;gap:5px;margin-top:3px}.bars-x span{flex:1;text-align:center;font-size:7px;color:var(--muted)}
+
+  /* feature strip — glass tiles on the dark bg */
+  .strip{padding:6px 0 70px}
+  .fstrip{display:grid;grid-template-columns:repeat(9,1fr);gap:12px}
+  .ficon{background:var(--glass);border:1px solid var(--glass-line);border-radius:14px;padding:16px 8px 14px;text-align:center;backdrop-filter:blur(6px);transition:transform .15s ease,box-shadow .2s,border-color .2s}
+  .ficon:hover{transform:translateY(-4px);border-color:rgba(245,130,32,.55);box-shadow:0 18px 40px -20px rgba(245,130,32,.6)}
+  .ficon .ic{color:var(--orange);display:grid;place-items:center;margin-bottom:9px;filter:drop-shadow(0 0 10px rgba(245,130,32,.55))}
+  .ficon .ic svg{width:30px;height:30px}
+  .ficon b{font-size:12.5px;color:#fff;display:block;line-height:1.2}
+  .ficon small{font-size:10.5px;color:#9fb3cc}
+
+  /* wave divider dark -> light */
+  .wave{display:block;width:100%;height:60px;margin-bottom:-1px}
+  .wave path{fill:var(--paper)}
+
+  /* generic section heading */
+  .shead{text-align:center;max-width:740px;margin:0 auto 38px}
+  .shead h2{font-size:clamp(26px,3.4vw,38px);font-weight:800;color:var(--ink)}
+  .shead h2 .zf{color:var(--ink)}.shead h2 .zf em{color:var(--orange);font-style:normal}
+  .shead .flow{font-style:italic;color:var(--orange);font-weight:700;font-size:clamp(17px,2.2vw,22px);margin-top:4px}
+  .shead p{color:var(--muted);font-size:15px;margin-top:12px}
+  .shead .rule{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}
+  .shead .rule::before,.shead .rule::after{content:"";height:2px;width:54px;background:linear-gradient(90deg,transparent,var(--orange))}
+  .shead .rule::after{background:linear-gradient(90deg,var(--orange),transparent)}
+  .pad{padding:16px 0 72px}
+  .pad-sm{padding:56px 0}
+
+  /* pricing */
+  .toggle{display:flex;justify-content:center;margin:6px 0 36px}
+  .toggle .seg{display:inline-flex;background:#eef1f6;border-radius:12px;padding:5px;gap:4px}
+  .toggle button{all:unset;cursor:pointer;padding:9px 18px;border-radius:9px;font-weight:600;font-size:13.5px;color:#4a5b70}
+  .toggle button.on{background:#fff;color:var(--navy);box-shadow:var(--shadow-sm)}
+  .toggle .save{color:var(--good);font-weight:700;font-size:11px}
+  .plans{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;align-items:start}
+  .plan{background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px 24px;box-shadow:var(--shadow-sm);position:relative;display:flex;flex-direction:column}
+  .plan.feat{border:0;background:
+      radial-gradient(120% 90% at 50% 0%, rgba(245,130,32,.22), transparent 55%),
+      linear-gradient(180deg,#0a2745,#071d35);
+    color:#eaf1fb;box-shadow:0 34px 70px -28px rgba(10,39,69,.8), 0 0 0 1px rgba(245,130,32,.35);transform:translateY(-8px)}
+  .badge{position:absolute;top:-13px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;font-weight:700;font-size:12px;padding:6px 16px;border-radius:99px;display:flex;align-items:center;gap:6px;box-shadow:0 10px 22px -8px rgba(245,130,32,.9)}
+  .plan .ptop{display:flex;align-items:center;gap:11px}
+  .plan .pic{width:40px;height:40px;border-radius:11px;background:var(--orange-soft);color:var(--orange);display:grid;place-items:center;flex:none}
+  .plan.feat .pic{background:rgba(245,130,32,.2);color:#ffb673}
+  .plan h3{font-size:21px;font-weight:800;color:var(--ink)}
+  .plan.feat h3{color:#fff}
+  .plan .for{color:var(--muted);font-size:13px;margin:2px 0 0}
+  .plan.feat .for{color:#a9bdd6}
+  .price{margin:18px 0 4px;display:flex;align-items:baseline;gap:6px}
+  .price .cur{font-size:22px;font-weight:700;color:var(--ink)}
+  .price .amt{font-size:42px;font-weight:800;color:var(--ink);letter-spacing:-.03em}
+  .price .per{color:var(--muted);font-size:13px;font-weight:500}
+  .plan.feat .price .cur,.plan.feat .price .amt{color:#fff}.plan.feat .price .per{color:#a9bdd6}
+  .was{color:#9aa6b6;font-size:13px;text-decoration:line-through;height:18px}
+  .prows{border-top:1px solid var(--line);margin-top:16px;padding-top:6px}
+  .plan.feat .prows{border-color:rgba(255,255,255,.14)}
+  .prow{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid #f0f3f8;align-items:flex-start}
+  .plan.feat .prow{border-bottom-color:rgba(255,255,255,.08)}
+  .prow:last-child{border-bottom:0}
+  .prow .pk{display:flex;align-items:center;gap:8px;width:118px;flex:none;color:#45566b;font-size:12.5px;font-weight:600}
+  .plan.feat .prow .pk{color:#a9bdd6}
+  .prow .pk svg{color:var(--orange);flex:none}
+  .prow .pv{font-size:13px;color:var(--ink);font-weight:500}
+  .plan.feat .prow .pv{color:#eaf1fb}
+  .prow .pv.tag{background:var(--good-soft);color:var(--good);font-weight:700;padding:1px 9px;border-radius:7px;font-size:12px}
+  .plan.feat .prow .pv.tag{background:rgba(31,157,97,.25);color:#7fe3b1}
+  .plan .btn{width:100%;justify-content:center;margin-top:20px}
+
+  /* features in detail */
+  .detail{background:#fff;border-top:1px solid var(--line)}
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+  .dcard{border:1px solid var(--line);border-radius:18px;padding:24px 22px;background:var(--paper)}
+  .dcard .dh{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  .dcard .dh .dch{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff}
+  .dcard.c1 .dch{background:var(--navy-3)} .dcard.c2 .dch{background:var(--orange)} .dcard.c3 .dch{background:var(--purple)}
+  .dcard .dh h3{font-size:16px;font-weight:700;color:var(--ink)}
+  .dcard ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:13px}
+  .dcard li{display:flex;gap:10px;font-size:13.5px;color:#36475d;line-height:1.45}
+  .dcard li svg{flex:none;margin-top:3px;color:var(--orange)}
+  .dcard li b{color:var(--ink);font-weight:700}
+
+  /* ZoidFlow in action — role cards with photos */
+  .actions{background:#fff}
+  .acards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+  .acard{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow-sm);transition:transform .15s ease,box-shadow .2s}
+  .acard:hover{transform:translateY(-5px);box-shadow:0 26px 54px -28px rgba(7,43,78,.5)}
+  .acard .ph{position:relative;aspect-ratio:16/10.3;overflow:hidden}
+  .acard .ph img{width:100%;height:100%;object-fit:cover;display:block}
+  .acard .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,20,36,.05),rgba(6,20,36,.28))}
+  .chip{position:absolute;z-index:2;background:#fff;border-radius:11px;box-shadow:0 12px 26px -12px rgba(7,43,78,.6);padding:9px 11px;font-size:10.5px;color:var(--ink)}
+  .chip.tr{top:12px;right:12px;left:auto}.chip.bl{bottom:12px;left:12px}
+  .chip .ct{font-weight:700;font-size:10px;color:var(--navy);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .chip .crow{display:flex;align-items:center;gap:6px;margin:3px 0}
+  .chip .crow .cl{width:50px;color:#5a6b80}.chip .crow .cb{height:6px;border-radius:4px;flex:1}
+  .chip .crow .cv{font-weight:700}
+  .chip .ok{display:flex;align-items:center;gap:5px;margin:3px 0;color:#2a3a4e;font-weight:500}
+  .chip .ok svg{color:var(--good)}
+  .chip .paid{background:var(--good-soft);color:var(--good);font-weight:700;border-radius:6px;padding:1px 7px;font-size:9.5px}
+  .chip .big{font-size:16px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+  .chip .up{color:var(--good);font-weight:700;font-size:9.5px}
+  .chip .mbars{display:flex;align-items:flex-end;gap:3px;height:26px;margin-top:5px}
+  .chip .mbars i{flex:1;background:linear-gradient(var(--purple),#a68cff);border-radius:2px}
+  .acard .meta{padding:15px 16px 18px}
+  .acard .meta h3{display:flex;align-items:center;gap:9px;font-size:15.5px;font-weight:700;color:var(--ink)}
+  .acard .meta h3 .ri{width:30px;height:30px;border-radius:9px;background:var(--orange-soft);color:var(--orange);display:grid;place-items:center;flex:none}
+  .acard .meta p{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+
+  /* benefits strip (dark) */
+  .benefits{background:
+      radial-gradient(600px 240px at 90% 0%, rgba(245,130,32,.28), transparent 60%),
+      radial-gradient(500px 240px at 0% 100%, rgba(122,90,245,.26), transparent 65%),
+      linear-gradient(120deg,#071d35,#0a2a4c);color:#fff}
+  .ben-in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;padding:26px 0}
+  .ben{display:flex;align-items:center;gap:11px;font-weight:600;font-size:14px;color:#eaf1fb}
+  .ben .bi{width:34px;height:34px;border-radius:10px;background:rgba(245,130,32,.18);color:#ffb673;display:grid;place-items:center;flex:none}
+  .ben small{display:block;color:#a9bdd6;font-weight:400;font-size:11.5px}
+
+  /* cta band */
+  .ctaband{position:relative;border-radius:26px;overflow:hidden;background:
+      radial-gradient(700px 300px at 85% 0%, rgba(245,130,32,.4), transparent 60%),
+      radial-gradient(600px 320px at 5% 100%, rgba(122,90,245,.4), transparent 65%),
+      linear-gradient(120deg,#071d35,#0a2a4c);
+    color:#fff;box-shadow:var(--shadow)}
+  .cta-in{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:30px;flex-wrap:wrap;padding:40px 46px}
+  .cta-in .lead-row{display:flex;align-items:center;gap:16px}
+  .cta-in .rocket{font-size:34px;filter:drop-shadow(0 6px 14px rgba(245,130,32,.6))}
+  .cta-in h2{font-size:clamp(24px,3vw,34px);font-weight:800}
+  .cta-in h2 em{color:var(--orange);font-style:normal}
+  .cta-in p{color:#bcc9db;font-size:15px;margin:8px 0 0;max-width:46ch}
+  .cta-btns{display:flex;gap:14px;flex-wrap:wrap}
+
+  /* footer */
+  footer{background:var(--navy);color:#b9c6d8;padding:56px 0 26px;margin-top:72px}
+  .foot-grid{display:grid;grid-template-columns:1.7fr .8fr .9fr .9fr 1.2fr;gap:30px}
+  footer .word{color:#fff;font-weight:800;font-size:20px;letter-spacing:-.03em}
+  footer .ft-tag{font-style:italic;color:#8fa1ba;font-size:12.5px;margin-top:4px}
+  footer p{font-size:13px;line-height:1.7;margin:14px 0 0;color:#9fb0c6}
+  footer h5{color:#fff;font-size:13px;font-weight:700;letter-spacing:.3px;margin:0 0 14px;text-transform:uppercase}
+  footer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:11px}
+  footer ul a{font-size:13.5px;color:#aebcce}
+  footer ul a:hover{color:#fff}
+  .foot-bot{border-top:1px solid rgba(255,255,255,.12);margin-top:38px;padding-top:20px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:12.5px;color:#8798ad}
+  .foot-bot b{color:var(--orange)}
+
+  @media(max-width:960px){
+    .hero-grid{grid-template-columns:1fr;gap:30px}
+    .fstrip{grid-template-columns:repeat(3,1fr)}
+    .plans,.cols,.foot-grid{grid-template-columns:1fr}
+    .acards{grid-template-columns:repeat(2,1fr)}
+    .ben-in{justify-content:flex-start;gap:16px 26px}
+    .plan.feat{transform:none}
+    .co-name,.divider{display:none}
+    .nav-links{display:none}
+    .burger{display:block}
+    .nav-links.open{display:flex;position:absolute;top:70px;left:0;right:0;flex-direction:column;background:#07213c;padding:18px 24px;gap:16px;border-bottom:1px solid rgba(255,255,255,.1);box-shadow:var(--shadow);margin-left:0}
+  }
+  @media(max-width:560px){.fstrip{grid-template-columns:repeat(2,1fr)}.checks{gap:10px 18px}.cta-in{padding:30px 26px}}
+</style>
+</head>
+<body>
+
+<!-- ===== DARK TOP (nav + hero + feature strip) ===== -->
+<div class="dark" id="top">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="#top" aria-label="ZoidFlow home">
+        <svg class="mono" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0a2745"/><rect x="1.5" y="1.5" width="45" height="45" rx="10.5" fill="none" stroke="#f58220" stroke-opacity=".5"/><path d="M13 14h18l-13 14h13v6H12l13-14H13z" fill="#fff"/><path d="M27 14h9l-2.6 5h-6.4zM25 22h8.5l-2.4 5h-5.3zM23 30h4l-2 6-3-3z" fill="#f58220"/></svg>
+        <span>
+          <span class="word">ZoidFlow<sup>™</sup></span>
+          <span class="tag">Where Business Flows Better.</span>
+          <span class="pb">POWERED BY <b>TECHZOID</b></span>
+        </span>
+      </a>
+      <div class="divider"></div>
+      <div class="co-name">TechZoid Technologies Private Limited</div>
+      <button class="burger" aria-label="Menu" onclick="document.getElementById('nl').classList.toggle('open')">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <nav class="nav-links" id="nl">
+        <a class="lk" href="#features">Features</a>
+        <a class="lk" href="#pricing">Pricing</a>
+        <a class="lk" href="#detail">What's included</a>
+        <a class="btn btn-login" href="https://app.zoidflow.com">Login</a>
+        <a class="btn btn-nav" href="https://app.zoidflow.com/?start=trial">Start Free Trial
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="pill">All-in-One Business CRM</span>
+        <h1 class="title">Manage Customers, Sales, Quotations, Invoices and More — in
+          <span class="hl">One Platform
+            <svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C50 2 150 2 198 7" fill="none" stroke="#f58220" stroke-width="4" stroke-linecap="round"/></svg>
+          </span>
+        </h1>
+        <p class="lede">A complete CRM with sales automation, renewals, orders, payments, reporting and team management — GST-ready and built to grow your business faster.</p>
+        <div class="hero-cta">
+          <a class="btn btn-o" href="https://app.zoidflow.com/?start=trial">Start 14-Day Free Trial
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn btn-ghost-d" href="#contact">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+            Book a Demo</a>
+        </div>
+        <div class="checks">
+          <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f58220" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.6L16 9.5" stroke-linecap="round" stroke-linejoin="round"/></svg> All features enabled</span>
+          <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f58220" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.6L16 9.5" stroke-linecap="round" stroke-linejoin="round"/></svg> Up to 3 users</span>
+          <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f58220" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.6 2.6L16 9.5" stroke-linecap="round" stroke-linejoin="round"/></svg> No credit card required</span>
+        </div>
+      </div>
+
+      <div class="shot">
+        <div class="laptop">
+          <div class="screen">
+            <div class="dash">
+              <aside class="dside">
+                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+                <div class="dnav on"><i></i> Dashboard</div>
+                <div class="dnav"><i></i> Customers</div>
+                <div class="dnav"><i></i> Leads</div>
+                <div class="dnav"><i></i> Pipeline</div>
+                <div class="dnav"><i></i> Quotations</div>
+                <div class="dnav"><i></i> Invoices</div>
+                <div class="dnav"><i></i> Orders</div>
+                <div class="dnav"><i></i> Renewals</div>
+                <div class="dnav"><i></i> Reports</div>
+                <div class="dnav"><i></i> Team</div>
+              </aside>
+              <main class="dmain">
+                <div class="hi">Good morning, Rajesh 👋</div>
+                <div class="hs">Here's your business summary for today.</div>
+                <div class="kpis">
+                  <div class="kpi"><span class="ki" style="background:#3f6fd8"></span><span>Leads</span><b>248</b><em>▲ 18%</em></div>
+                  <div class="kpi"><span class="ki" style="background:#7a5af5"></span><span>Deals</span><b>96</b><em>▲ 24%</em></div>
+                  <div class="kpi"><span class="ki" style="background:#f58220"></span><span>Revenue</span><b>₹18.4L</b><em>▲ 32%</em></div>
+                  <div class="kpi"><span class="ki" style="background:#e0a030"></span><span>Outstanding</span><b>₹3.2L</b></div>
+                </div>
+                <div class="drow">
+                  <div class="panel">
+                    <h4>Sales pipeline</h4>
+                    <div class="pline"><span class="lab">New lead</span><span class="track"><i style="width:84%;background:#3f6fd8"></i></span><span class="v">64</span></div>
+                    <div class="pline"><span class="lab">Qualified</span><span class="track"><i style="width:58%;background:#6b4ff0"></i></span><span class="v">42</span></div>
+                    <div class="pline"><span class="lab">Quotation</span><span class="track"><i style="width:40%;background:#f58220"></i></span><span class="v">28</span></div>
+                    <div class="pline"><span class="lab">Negotiate</span><span class="track"><i style="width:24%;background:#e0a030"></i></span><span class="v">16</span></div>
+                    <div class="pline"><span class="lab">Won</span><span class="track"><i style="width:100%;background:#1f9d61"></i></span><span class="v">96</span></div>
+                  </div>
+                  <div class="panel">
+                    <h4>Sales trend</h4>
+                    <div class="bars">
+                      <div class="bar" style="height:38%"></div><div class="bar alt" style="height:52%"></div>
+                      <div class="bar" style="height:46%"></div><div class="bar alt" style="height:66%"></div>
+                      <div class="bar" style="height:72%"></div><div class="bar alt" style="height:92%"></div>
+                    </div>
+                    <div class="bars-x"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+                  </div>
+                </div>
+              </main>
+            </div>
+          </div>
+          <div class="base"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURE STRIP -->
+  <section class="strip" id="features">
+    <div class="wrap fstrip">
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><circle cx="17.5" cy="9" r="2.4"/><path d="M15.5 14.4c3 .2 5.5 1.7 5.5 4.6"/></svg></div><b>CRM</b><small>Customers &amp; contacts</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg></div><b>Sales</b><small>Automation</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2.2"/><path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"/></svg></div><b>Quotations</b><small>&amp; Invoices</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></div><b>Orders</b><small>&amp; Dispatch</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2.2"/><path d="M3 9h18M8 3v4M16 3v4" stroke-linecap="round"/><path d="M15 14l-4 4-2-2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><b>Subscriptions</b><small>&amp; Renewals</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M15 9.5C14.3 8.6 13.2 8 12 8c-1.8 0-3 1-3 2.3 0 3 6 1.5 6 4.4 0 1.3-1.3 2.3-3 2.3-1.3 0-2.4-.6-3-1.5M12 6.5v11" stroke-linecap="round"/></svg></div><b>Payment</b><small>Tracker</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21h18"/><rect x="4" y="12" width="3.4" height="6" rx="1"/><rect x="10.3" y="8" width="3.4" height="10" rx="1"/><rect x="16.6" y="4" width="3.4" height="14" rx="1"/></svg></div><b>Reports</b><small>&amp; Insights</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="9" r="2.6"/><circle cx="16" cy="9" r="2.6"/><path d="M3 19c0-2.8 2.2-4.2 5-4.2s5 1.4 5 4.2M13.5 15.1c2.4-.3 4.5 1 4.5 3.9"/></svg></div><b>Team</b><small>&amp; Roles</small></div>
+      <div class="ficon"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9 12 4l8 5-8 5z"/><path d="M4 13l8 5 8-5M4 17l8 5 8-5"/></svg></div><b>Multi</b><small>Company</small></div>
+    </div>
+  </section>
+
+  <svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 C 360 10 1080 10 1440 60 L1440 60 L0 60 Z"/></svg>
+</div>
+
+<!-- ===== PRICING ===== -->
+<section class="pad" id="pricing">
+  <div class="wrap">
+    <div class="shead">
+      <div class="rule"></div>
+      <h2><span class="zf">Zoid<em>Flow</em></span> — Plans, Pricing &amp; Features</h2>
+      <div class="flow">Where Business Flows Better.</div>
+      <p>Prices are per user / per month, excluding GST. Choose an annual (1-year) or 3-year term — the 3-year term carries the discount shown.</p>
+    </div>
+
+    <div class="toggle">
+      <div class="seg">
+        <button id="t1" class="on" onclick="setTerm(1)">Billed yearly</button>
+        <button id="t3" onclick="setTerm(3)">Billed 3-yearly <span class="save">save up to 25%</span></button>
+      </div>
+    </div>
+
+    <div class="plans">
+      <!-- Starter -->
+      <div class="plan">
+        <div class="ptop">
+          <span class="pic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c0-5 .5-8 4-11M12 21c0-4-.4-6-3-8.5"/><path d="M16 10c2.5-.3 4-2 4-5-3 0-4.6.8-5.4 2.4M8 12.5C5.6 12 4 10.3 4 7.5c2.8 0 4.3.8 5 2.3"/></svg></span>
+          <div><h3>Starter</h3><p class="for">A small team getting organised</p></div>
+        </div>
+        <div class="was" data-was1="" data-was3="&#8377;499">&nbsp;</div>
+        <div class="price"><span class="cur">₹</span><span class="amt" data-p1="499" data-p3="424">499</span><span class="per">/user / month</span></div>
+        <div class="prows">
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.5-4.5 6-4.5"/></svg>Minimum users</span><span class="pv">1</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3h6l5 5-9 13L4 8z"/></svg>3-year discount</span><span class="pv tag">15%</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Support</span><span class="pv">Email support</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>Best for</span><span class="pv">A small team</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.5 5 5.5.8-4 4 1 5.5L12 15.9 7 18.3l1-5.5-4-4 5.5-.8z"/></svg>One-line pitch</span><span class="pv">The essentials: customers, pipeline, quotations, invoices and tasks.</span></div>
+        </div>
+        <a class="btn btn-ghost" href="https://app.zoidflow.com/?start=trial">Start Free Trial</a>
+      </div>
+
+      <!-- Growth -->
+      <div class="plan feat">
+        <div class="badge"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 8l4 3 5-6 5 6 4-3-2 11H5z"/></svg> Most Popular</div>
+        <div class="ptop">
+          <span class="pic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 21h18"/><rect x="4" y="12" width="3.4" height="6" rx="1"/><rect x="10.3" y="8" width="3.4" height="10" rx="1"/><rect x="16.6" y="4" width="3.4" height="14" rx="1"/></svg></span>
+          <div><h3>Growth</h3><p class="for">Growing sales teams that need automation</p></div>
+        </div>
+        <div class="was" data-was1="" data-was3="&#8377;999">&nbsp;</div>
+        <div class="price"><span class="cur">₹</span><span class="amt" data-p1="999" data-p3="799">999</span><span class="per">/user / month</span></div>
+        <div class="prows">
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.5-4.5 6-4.5"/></svg>Minimum users</span><span class="pv">3</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3h6l5 5-9 13L4 8z"/></svg>3-year discount</span><span class="pv tag">20%</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Support</span><span class="pv">Priority email support</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>Best for</span><span class="pv">Growing sales teams</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.5 5 5.5.8-4 4 1 5.5L12 15.9 7 18.3l1-5.5-4-4 5.5-.8z"/></svg>One-line pitch</span><span class="pv">WhatsApp, auto follow-ups, renewals, orders, payment collection and reports.</span></div>
+        </div>
+        <a class="btn btn-o" href="https://app.zoidflow.com/?start=trial">Start Free Trial
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+
+      <!-- Enterprise -->
+      <div class="plan">
+        <div class="ptop">
+          <span class="pic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="10" height="18" rx="1.5"/><path d="M14 8h6v13H4"/><path d="M7 7h2M7 11h2M7 15h2M17 12h0M17 16h0"/></svg></span>
+          <div><h3>Enterprise</h3><p class="for">Full sales &amp; ops engine, any size</p></div>
+        </div>
+        <div class="was" data-was1="" data-was3="&#8377;1,499">&nbsp;</div>
+        <div class="price"><span class="cur">₹</span><span class="amt" data-p1="1,499" data-p3="1,124">1,499</span><span class="per">/user / month</span></div>
+        <div class="prows">
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.5-4.5 6-4.5"/></svg>Minimum users</span><span class="pv">5</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3h6l5 5-9 13L4 8z"/></svg>3-year discount</span><span class="pv tag">25%</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Support</span><span class="pv">Priority support with a named contact + onboarding &amp; data-import help</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>Best for</span><span class="pv">Full sales &amp; ops engine, any size</span></div>
+          <div class="prow"><span class="pk"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l2.5 5 5.5.8-4 4 1 5.5L12 15.9 7 18.3l1-5.5-4-4 5.5-.8z"/></svg>One-line pitch</span><span class="pv">Everything in ZoidFlow — campaigns, lead capture, price book, AI assistant, incentives and multi-company.</span></div>
+        </div>
+        <a class="btn btn-ghost" href="#contact">Contact Sales</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FEATURES IN DETAIL ===== -->
+<section class="detail pad" id="detail" style="padding-top:56px">
+  <div class="wrap">
+    <div class="shead"><div class="rule"></div><h2>Features in Detail</h2><p>Everything ZoidFlow does, and exactly what each plan unlocks.</p></div>
+    <div class="cols">
+      <div class="dcard c1">
+        <div class="dh"><span class="dch"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h3>In Every Plan (Starter &amp; up)</h3></div>
+        <ul>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Customers &amp; contacts</b> — one record per company with contacts, GSTIN, addresses, notes and full history</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Sales pipeline</b> — deals by stage with value, owner and expected close date</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Quotations &amp; proformas</b> — branded GST PDFs, emailed from the CRM</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Tax invoices &amp; receivables</b> — GST invoices, payments received and what's outstanding</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Tasks &amp; activity</b> — follow-up tasks with due dates and a full timeline</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Product catalog</b> — products/services with prices, HSN/SAC and GST rates</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Team &amp; roles</b> — add users as Admin, Manager or Sales</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Email from your own mailbox</b> — Microsoft 365, Gmail, Zoho or any email</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Document scan</b> — scan a printed quotation/invoice to open its record</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Help &amp; support tickets</b> — raise and track a ticket inside the CRM</span></li>
+        </ul>
+      </div>
+
+      <div class="dcard c2">
+        <div class="dh"><span class="dch"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><h3>Growth adds</h3></div>
+        <ul>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Mail inbox</b> — read and answer customer emails inside the CRM</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>WhatsApp Business</b> — WhatsApp inbox, send quotations/invoices, delivery ticks and reminders</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Automatic follow-ups</b> — chaser emails on unanswered quotations, on your schedule</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Subscriptions &amp; renewals</b> — track AMCs and licences with renewal reminders</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Sales orders &amp; dispatch</b> — turn quotations into orders and track delivery</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Purchase orders</b> — raise POs to vendors, with approval before they go out</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Payment Tracker</b> — track credit bills with reminders and thank-you messages</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Customer portal</b> — secure link to view, accept or query a quotation</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Reports</b> — sales, pipeline, collections and team-performance reports</span></li>
+        </ul>
+      </div>
+
+      <div class="dcard c3">
+        <div class="dh"><span class="dch"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M3 8l4 3 5-6 5 6 4-3-2 11H5z"/></svg></span><h3>Enterprise adds <span style="font-weight:500;color:var(--muted);font-size:13px">(everything)</span></h3></div>
+        <ul>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Price book &amp; approvals</b> — cost and minimum selling price, margin rules, discount approvals</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Prospecting &amp; campaigns</b> — import lists and run paced outbound email with sequences and replies</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Lead capture &amp; integrations</b> — website enquiry forms, IndiaMART leads and webhooks</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>AI assistant</b> — ask questions about your data and get quotation drafts written for you</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Sales incentives</b> — targets and incentive calculations for each salesperson</span></li>
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Multiple companies</b> — run more than one business or GSTIN from one CRM</span></li>
+        </ul>
+        <div style="margin-top:18px"><a class="btn btn-ghost" style="width:100%;justify-content:center" href="https://app.zoidflow.com/?start=trial">See everything free for 14 days</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ZOIDFLOW IN ACTION — FOR EVERY TEAM ===== -->
+<section class="actions pad" style="padding-top:60px">
+  <div class="wrap">
+    <div class="shead" style="margin-bottom:34px"><div class="rule"></div><h2><span class="zf">Zoid<em>Flow</em></span> in Action — For Every Team</h2><p>One platform your whole business works from — sales, accounts, operations and management.</p></div>
+    <div class="acards">
+
+      <div class="acard">
+        <div class="ph"><img src="img/team-sales.jpg" alt="ZoidFlow CRM sales pipeline being used by a sales executive" loading="lazy" />
+          <div class="chip tr" style="min-width:132px">
+            <div class="ct">Deals Pipeline</div>
+            <div class="crow"><span class="cl">New Lead</span><span class="cb" style="background:#3f6fd8;max-width:38px"></span><span class="cv">42</span></div>
+            <div class="crow"><span class="cl">Qualified</span><span class="cb" style="background:#7a5af5;max-width:26px"></span><span class="cv">28</span></div>
+            <div class="crow"><span class="cl">Proposal</span><span class="cb" style="background:#f58220;max-width:18px"></span><span class="cv">18</span></div>
+            <div class="crow"><span class="cl">Won</span><span class="cb" style="background:#1f9d61;max-width:48px"></span><span class="cv">96</span></div>
+          </div>
+        </div>
+        <div class="meta"><h3><span class="ri"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="9" r="2.6"/><circle cx="16" cy="9" r="2.6"/><path d="M3 19c0-2.8 2.2-4.2 5-4.2s5 1.4 5 4.2M13.5 15.1c2.4-.3 4.5 1 4.5 3.9"/></svg></span>Sales Team</h3><p>Track leads, manage the pipeline and close deals faster.</p></div>
+      </div>
+
+      <div class="acard">
+        <div class="ph"><img src="img/team-accounts.jpg" alt="ZoidFlow GST tax invoice created by an accounts team member" loading="lazy" />
+          <div class="chip tr">
+            <div class="ct">Tax Invoice <span class="paid">Paid</span></div>
+            <div class="crow" style="justify-content:space-between"><span class="cl" style="width:auto">INV-1047</span></div>
+            <div class="big">₹1,24,000</div>
+            <div class="ok" style="margin-top:4px;color:#5a6b80;font-size:9.5px">GST 18% included</div>
+          </div>
+        </div>
+        <div class="meta"><h3><span class="ri"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="3" width="16" height="18" rx="2.2"/><path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"/></svg></span>Accounts Team</h3><p>Create quotations, GST invoices and track payments.</p></div>
+      </div>
+
+      <div class="acard">
+        <div class="ph"><img src="img/team-ops.jpg" alt="ZoidFlow sales order and dispatch tracking used by operations" loading="lazy" />
+          <div class="chip tr">
+            <div class="ct">Order #SO-328</div>
+            <div class="ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg> Confirmed</div>
+            <div class="ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg> Dispatched</div>
+            <div class="ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg> Delivered</div>
+          </div>
+        </div>
+        <div class="meta"><h3><span class="ri"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span>Operations Team</h3><p>Manage orders, dispatch and renewals in one place.</p></div>
+      </div>
+
+      <div class="acard">
+        <div class="ph"><img src="img/team-manager.jpg" alt="ZoidFlow sales reports and revenue insights reviewed by a business owner" loading="lazy" />
+          <div class="chip tr">
+            <div class="ct">Sales Report</div>
+            <div class="crow" style="justify-content:space-between"><span class="cl" style="width:auto">Revenue</span><span class="up">▲ 32%</span></div>
+            <div class="big">₹18.4 L</div>
+            <div class="mbars"><i style="height:40%"></i><i style="height:58%"></i><i style="height:50%"></i><i style="height:72%"></i><i style="height:64%"></i><i style="height:92%"></i></div>
+          </div>
+        </div>
+        <div class="meta"><h3><span class="ri"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21h18"/><rect x="4" y="12" width="3.4" height="6" rx="1"/><rect x="10.3" y="8" width="3.4" height="10" rx="1"/><rect x="16.6" y="4" width="3.4" height="14" rx="1"/></svg></span>Manager / Owner</h3><p>Get real-time reports, team performance and revenue insights.</p></div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- benefits strip -->
+<div class="benefits">
+  <div class="wrap ben-in">
+    <div class="ben"><span class="bi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15c-2 2-2 5-2 5s3 0 5-2M9 11a9 9 0 019-9 9 9 0 01-9 9l-3 3-3-3z"/><path d="M12 8a2 2 0 100 4 2 2 0 000-4z"/></svg></span><span>Faster Sales<small>&amp; Follow-ups</small></span></div>
+    <div class="ben"><span class="bi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 7-7"/><path d="M17 5h4v4"/></svg></span><span>Better<small>Collections</small></span></div>
+    <div class="ben"><span class="bi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M7 21V9m5 12V4m5 17v-8"/></svg></span><span>Higher<small>Productivity</small></span></div>
+    <div class="ben"><span class="bi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="9" r="2.6"/><circle cx="16" cy="9" r="2.6"/><path d="M3 19c0-2.8 2.2-4.2 5-4.2s5 1.4 5 4.2M13.5 15.1c2.4-.3 4.5 1 4.5 3.9"/></svg></span><span>Team<small>Collaboration</small></span></div>
+    <div class="ben"><span class="bi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Secure<small>&amp; Reliable</small></span></div>
+  </div>
+</div>
+
+<!-- ===== CTA ===== -->
+<section class="pad-sm" id="contact">
+  <div class="wrap">
+    <div class="ctaband">
+      <div class="cta-in">
+        <div class="lead-row">
+          <span class="rocket">🚀</span>
+          <div>
+            <h2>Try ZoidFlow Free for <em>14 Days</em></h2>
+            <p>Everything unlocked, up to 3 users, no credit card. See how ZoidFlow streamlines your sales and business operations.</p>
+          </div>
+        </div>
+        <div class="cta-btns">
+          <a class="btn btn-o" href="https://app.zoidflow.com/?start=trial">Start Free Trial
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn btn-ghost-d" href="mailto:info@zoidflow.com?subject=ZoidFlow%20Demo%20Request">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2v4M16 2v4"/></svg> Book a Demo</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <div class="brand" style="gap:10px">
+          <svg class="mono" style="width:40px;height:40px" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#0e3a63"/><path d="M13 14h18l-13 14h13v6H12l13-14H13z" fill="#fff"/><path d="M27 14h9l-2.6 5h-6.4zM25 22h8.5l-2.4 5h-5.3zM23 30h4l-2 6-3-3z" fill="#f58220"/></svg>
+          <div><div class="word">ZoidFlow</div><div class="ft-tag">Where Business Flows Better.</div></div>
+        </div>
+        <p>An all-in-one business CRM with sales automation, quotations, invoices, orders, renewals, payments and reporting — built for Indian businesses.</p>
+      </div>
+      <div>
+        <h5>Product</h5>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#pricing">Pricing</a></li>
+          <li><a href="#detail">What's included</a></li>
+          <li><a href="https://app.zoidflow.com/?start=trial">Start free trial</a></li>
+          <li><a href="https://app.zoidflow.com">Login</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Company</h5>
+        <ul>
+          <li><a href="https://www.techzoidtechnologies.com" target="_blank" rel="noopener">About TechZoid</a></li>
+          <li><a href="mailto:info@zoidflow.com">Contact</a></li>
+          <li><a href="#contact">Book a demo</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Legal</h5>
+        <ul>
+          <li><a href="terms.html">Terms &amp; Conditions</a></li>
+          <li><a href="privacy.html">Privacy Policy</a></li>
+          <li><a href="refund.html">Refund &amp; Cancellation</a></li>
+          <li><a href="acceptable-use.html">Acceptable Use</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Get in touch</h5>
+        <p style="margin-top:0">
+          TechZoid Technologies Private Limited<br/>
+          407, 4th Floor, Pearl Business Park,<br/>
+          Netaji Subhash Place, Pitampura,<br/>
+          New Delhi 110034<br/>
+          <span style="color:#cfe;display:inline-block;margin-top:8px">Mon–Sat · 10 AM – 7 PM IST</span><br/>
+          <a href="mailto:info@zoidflow.com" style="color:#aebcce">info@zoidflow.com</a>
+        </p>
+      </div>
+    </div>
+    <div class="foot-bot">
+      <span>© 2026 TechZoid Technologies Private Limited. All rights reserved.</span>
+      <span>ZoidFlow — a <b>TechZoid</b> product.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  function setTerm(t){
+    document.getElementById('t1').classList.toggle('on', t===1);
+    document.getElementById('t3').classList.toggle('on', t===3);
+    document.querySelectorAll('.plan').forEach(function(p){
+      var amt=p.querySelector('.amt'), was=p.querySelector('.was');
+      amt.textContent = t===3 ? amt.dataset.p3 : amt.dataset.p1;
+      was.innerHTML = (t===3 ? was.dataset.was3 : was.dataset.was1) || '&nbsp;';
+    });
+  }
+  document.querySelectorAll('#nl a').forEach(function(a){a.addEventListener('click',function(){document.getElementById('nl').classList.remove('open');});});
+</script>
+</body>
+</html>

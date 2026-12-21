@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://zoidflow.com/sitemap.xml

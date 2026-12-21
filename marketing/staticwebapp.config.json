@@ -1,0 +1,5 @@
+{
+  "navigationFallback": { "rewrite": "/index.html", "exclude": ["/img/*", "*.html", "*.css", "*.js", "*.jpg", "*.png", "*.svg"] },
+  "mimeTypes": { ".html": "text/html", ".jpg": "image/jpeg" },
+  "globalHeaders": { "cache-control": "public, max-age=600" }
+}

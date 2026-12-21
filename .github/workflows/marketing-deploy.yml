@@ -1,0 +1,92 @@
+# Publishes the ZoidFlow marketing site (the files in marketing/) to its own
+# free Azure Static Web App, zoidflow-web, in resource group techzoid-saas.
+# It signs in to Azure with the same federated identity as the CRM deploy —
+# no keys in GitHub. The CRM and its database are untouched.
+name: deploy the marketing site
+
+on:
+  push:
+    branches: [ claude/saas-edition ]
+    paths: [ "marketing/**", ".github/workflows/marketing-deploy.yml" ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-marketing
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AZURE_CLIENT_ID: "e11daa33-1f77-49db-b9c7-8f468d55f705"
+  AZURE_TENANT_ID: "1d063589-6565-42de-8055-92aca1128f35"
+  AZURE_SUBSCRIPTION_ID: "488bfe98-ea81-424c-8bc8-d97369a44759"
+  RG: techzoid-saas
+  SWA: zoidflow-web
+  SWA_REGION: eastasia
+  APEX: zoidflow.com
+  WWW: www.zoidflow.com
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: ensure the static web app exists
+        run: |
+          set -e
+          if ! az group show -n "$RG" -o none 2>/dev/null; then
+            echo "::error::Resource group $RG not found. The CRM infra must be created first."; exit 1
+          fi
+          az extension add -n staticwebapp -y 2>/dev/null || true
+          if ! az staticwebapp show -n "$SWA" -g "$RG" -o none 2>/dev/null; then
+            echo "Creating Static Web App $SWA ..."
+            az staticwebapp create -n "$SWA" -g "$RG" -l "$SWA_REGION" --sku Free -o none
+          else
+            echo "$SWA already exists."
+          fi
+
+      - name: get the deploy token
+        id: tok
+        run: |
+          TOKEN=$(az staticwebapp secrets list -n "$SWA" -g "$RG" --query "properties.apiKey" -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
+      - name: publish the site
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.tok.outputs.token }}
+          action: upload
+          app_location: "marketing"
+          skip_app_build: true
+          skip_api_build: true
+
+      - name: attach the custom domains and print the DNS records to add
+        run: |
+          set +e
+          HOST=$(az staticwebapp show -n "$SWA" -g "$RG" --query "defaultHostname" -o tsv)
+          echo "================= DNS SETUP ================="
+          echo "Static Web App default hostname: $HOST"
+          echo ""
+          # www: CNAME validation
+          az staticwebapp hostname set -n "$SWA" -g "$RG" --hostname "$WWW" -o none 2>/dev/null
+          echo "[www.zoidflow.com]  add CNAME:  www  ->  $HOST"
+          echo ""
+          # apex: TXT-token validation, then an A record to the SWA
+          az staticwebapp hostname set -n "$SWA" -g "$RG" --hostname "$APEX" --validation-method "dns-txt-token" -o none 2>/dev/null
+          echo "[zoidflow.com apex] validation details:"
+          az staticwebapp hostname show -n "$SWA" -g "$RG" --hostname "$APEX" \
+            --query "{status:status, validationToken:validationToken}" -o json 2>/dev/null
+          echo ""
+          echo "After adding the records, Azure validates within minutes and issues HTTPS."
+          echo "============================================"
+          exit 0
