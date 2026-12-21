@@ -172,6 +172,8 @@ export interface CustomerSheetProps {
    *  where the sheet is shown somewhere that cannot navigate, and then
    *  the rows are not dressed as buttons. */
   onOpenDocument?: (source: DocSource, id: string) => void;
+  /** Copy one of this customer's documents, as a fresh draft. */
+  onCopyDocument?: (source: DocSource, id: string) => void;
   /** Raise a quotation for this customer, with them already on it. Absent
    *  where the sheet is shown somewhere that cannot navigate — and then
    *  the button is simply not offered, rather than offered and dead. */
@@ -181,7 +183,7 @@ export interface CustomerSheetProps {
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, canCorrectAccount = false, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, canCorrectAccount = false, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onCopyDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
 }: CustomerSheetProps) {
   /* The accountant's upload, in two steps: read and file it, then send it.
      Separate state, because the first can succeed and the second be put
@@ -1026,6 +1028,7 @@ export function CustomerSheet({
             unavailable={unavailable}
             section={isNew ? "all" : SECTION_FOR[tab]}
             onOpenDocument={onOpenDocument}
+            onCopyDocument={onCopyDocument}
             onRefundAdvance={currentUser ? (id) => void openRefund(id) : undefined}
             onApplyAdvance={currentUser ? (id) => void openApply(id) : undefined}
             onDownloadAdvance={(id) => void downloadAdvance(id)}

@@ -34,7 +34,7 @@ const TONE: Record<string, string> = {
  * statement, to be matched up by eye.
  */
 export function DocumentsPanel({
-  documents, paid, billedBy, onOpen, title = "Quotations, proformas and invoices",
+  documents, paid, billedBy, onOpen, onCopy, title = "Quotations, proformas and invoices",
 }: {
   documents: Row[];
   /** What has been paid against each invoice number — see paidAgainst. */
@@ -49,6 +49,21 @@ export function DocumentsPanel({
    */
   billedBy?: Map<string, { id: string; invoiceNo: string }[]>;
   onOpen?: (source: DocSource, id: string) => void;
+  /**
+   * Copy one, for the same customer.
+   *
+   * ASKED FOR: several quotations for one customer — option A, option B,
+   * option C — without retyping the lines each time. Duplicating already
+   * existed on the Quotations screen; what it was missing was a way in
+   * from the customer, which is where somebody is standing when they
+   * decide to quote the same company a second way.
+   *
+   * IT DOES NOT COPY ANYTHING ITSELF. The copy is made by the screen
+   * that owns that document type, because that is where the number comes
+   * out of the series on the server — a second implementation here would
+   * be a second place for two documents to be given the same number.
+   */
+  onCopy?: (source: DocSource, id: string) => void;
   title?: string;
 }) {
   if (documents.length === 0) {
@@ -75,6 +90,7 @@ export function DocumentsPanel({
               <th>Date</th>
               <th>Status</th>
               <th className="num">Value</th>
+              {onCopy ? <th aria-label="Actions" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -133,6 +149,19 @@ export function DocumentsPanel({
                   {/* Never summed. A customer quoted in rupees and dollars has
                       two totals, and one number across both is meaningless. */}
                   <td data-label="Value" className="num strong">{moneyList(d.amount, d.currency)}</td>
+                  {onCopy ? (
+                    <td data-label="Copy">
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-sm"
+                        /* The row's own click opens the document; this one
+                           must not do both. */
+                        onClick={(e) => { e.stopPropagation(); onCopy(d.source, d.id); }}
+                      >
+                        Copy
+                      </button>
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}

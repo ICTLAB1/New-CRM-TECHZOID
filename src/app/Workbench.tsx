@@ -420,6 +420,16 @@ export function Workbench({
             "open",
             id,
           )}
+          /* ASKED FOR: several quotations for one customer, option A and
+             option B, without retyping the lines. The copy is made by
+             the screen that owns the document, which is where the number
+             is drawn from the series on the server — so there is still
+             exactly one place that can hand out a document number. */
+          onCopyDocument={(source, id) => request(
+            source === "quotation" ? "quotations" : source === "proforma" ? "proformas" : "invoices",
+            "copy",
+            id,
+          )}
         />
       ) : view === "pipeline" ? (
         <main className="page">

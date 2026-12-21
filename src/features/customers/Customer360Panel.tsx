@@ -30,7 +30,7 @@ export type AccountSection =
   | "people" | "activity" | "notes";
 
 export function Customer360Panel({
-  profile, unavailable = [], section = "all", onOpenDocument, onRefundAdvance, onApplyAdvance,
+  profile, unavailable = [], section = "all", onOpenDocument, onCopyDocument, onRefundAdvance, onApplyAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
   onSendInvoice, sendingInvoiceId, onWhatsAppInvoice,
 }: {
@@ -38,6 +38,8 @@ export function Customer360Panel({
   unavailable?: string[];
   section?: AccountSection;
   onOpenDocument?: (source: DocSource, id: string) => void;
+  /** Copy one of this customer's documents, as a fresh draft. */
+  onCopyDocument?: (source: DocSource, id: string) => void;
   onRefundAdvance?: (advanceId: string) => void;
   /** Set an advance against one of this customer's invoices. */
   onApplyAdvance?: (advanceId: string) => void;
@@ -144,6 +146,7 @@ export function Customer360Panel({
                the invoice that billed it. */
             billedBy={billedBy}
             onOpen={onOpenDocument}
+            onCopy={onCopyDocument}
           />
         )
         : null}

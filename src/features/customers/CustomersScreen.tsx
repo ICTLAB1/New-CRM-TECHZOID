@@ -115,6 +115,8 @@ export interface CustomersScreenProps {
   api?: IntegrationsApi;
   /** Open one of a customer's documents on its own screen. */
   onOpenDocument?: (source: "quotation" | "proforma" | "invoice", id: string) => void;
+  /** Copy one of this customer's documents, as a fresh draft on its own screen. */
+  onCopyDocument?: (source: "quotation" | "proforma" | "invoice", id: string) => void;
   /** Read for `confirmBeforeSave` and passed to the sheet. */
   settings?: Record<string, unknown>;
   onChange: (customers: Customer[], workspace: Workspace) => void;
@@ -151,7 +153,7 @@ type Pending = { customer: Customer; duplicate: ReturnType<typeof findDuplicate<
 
 export function CustomersScreen({
   documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, intent,
-  companyId, onSendProfile, onConnectMailbox, onOpenDocument, onNewQuotation }: CustomersScreenProps) {
+  companyId, onSendProfile, onConnectMailbox, onOpenDocument, onCopyDocument, onNewQuotation }: CustomersScreenProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
@@ -1124,6 +1126,13 @@ export function CustomersScreen({
           api={api}
           onBillAdded={reload360}
           onOpenDocument={onOpenDocument}
+          /* The sheet closes on the way out, for the same reason as a
+             new quotation: the copy opens in its own editor, and two
+             records on the page at once is how somebody edits the wrong
+             one. */
+          onCopyDocument={onCopyDocument
+            ? (source, id) => { setEditing(null); setFocusFiles(false); onCopyDocument(source, id); }
+            : undefined}
           /* The sheet is closed on the way out. It is a modal over this
              screen, and leaving it open behind the quotation editor
              would put two records on the page at once — and ask about

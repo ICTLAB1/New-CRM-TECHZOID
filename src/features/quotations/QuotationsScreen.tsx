@@ -347,7 +347,17 @@ export function QuotationsScreen({
       return;
     }
     const d = documents.find((x) => x.id === intent.id);
-    if (d) setEditing(d);
+    if (!d) return;
+    if (intent.kind === "copy") {
+      /* OPENED, not just filed. Somebody who asked for a copy from the
+         customer's own list is about to change something on it — a
+         quantity, a price, which option this one is. Leaving it in the
+         list for them to find would be the retyping they were trying to
+         avoid, one step removed. */
+      void duplicate(d).then((copy) => { if (copy) setEditing(copy); });
+      return;
+    }
+    setEditing(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent?.n]);
 
@@ -491,15 +501,16 @@ export function QuotationsScreen({
     return doc;
   };
 
-  const duplicate = async (doc: SalesDocument) => {
+  const duplicate = async (doc: SalesDocument): Promise<SalesDocument | null> => {
     const allocated = await allocateNumber(
       duplicateQuotation(doc, settings as DocSettings, TODAY(), docType),
     );
-    if (!allocated) return;
+    if (!allocated) return null;
     const { doc: copy, seq } = allocated;
     onChange([copy, ...documents], settings);
     noteSequence(seq);
     toast(`Duplicated as ${copy.number}, back to Draft.`, "good");
+    return copy;
   };
 
   /**
