@@ -65,12 +65,27 @@ export function fail(event, statusCode, message, internal, methods) {
   return json(event, statusCode, { error: message }, methods);
 }
 
-/** Standard preflight / method guard. Returns a response, or null to continue. */
+/**
+ * Standard preflight / method guard. Returns a response, or null to continue.
+ *
+ * `method` is ONE method or SEVERAL, written the way the Allow header
+ * writes them: "POST", "GET, POST", or ["GET", "POST"].
+ *
+ * IT USED TO BE ONE METHOD, COMPARED WITH `!==`, and "GET, POST" read as a
+ * method by that name — so a handler that answered both refused every
+ * request with 405 and no test caught it, because the handlers' own tests
+ * call them past this point. The supplier quoting page went to production
+ * that way and could not load at all. Spelling a list is the natural
+ * thing to write here, so it is now the thing that works.
+ */
 export function guard(event, method = "POST", methods) {
   if (event.httpMethod === "OPTIONS") {
     return { statusCode: 204, headers: corsHeaders(event, methods), body: "" };
   }
-  if (event.httpMethod !== method) {
+  const allowed = (Array.isArray(method) ? method : String(method).split(","))
+    .map((m) => String(m).trim().toUpperCase())
+    .filter(Boolean);
+  if (!allowed.includes(String(event.httpMethod || "").toUpperCase())) {
     return fail(event, 405, "Method not allowed", null, methods);
   }
   return null;
