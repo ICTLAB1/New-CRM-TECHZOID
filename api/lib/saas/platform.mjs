@@ -319,6 +319,47 @@ const actions = {
     return { ok: true, charge };
   },
 
+  /**
+   * Move a customer to another plan for the rest of their current term —
+   * an upgrade or a downgrade. Their features change at once. An upgrade is
+   * charged the price difference for the days left in the term; a downgrade
+   * is not refunded (the next renewal is at the lower price).
+   * `preview: true` works out the charge without changing anything.
+   */
+  async changePlan(b, admin) {
+    const t = await tenantRow(str(b.id, 64));
+    const sub = currentSub(await subsOf(t.id));
+    if (!sub) throw new Fail(400, "This customer has no subscription to change.");
+    if (!(sub.term_months > 0)) throw new Fail(400, "They're on a free trial — use Renew to put them on a paid plan.");
+    const plan = (await cq("select * from plans where code = $1", [str(b.plan, 40)])).rows[0];
+    if (!plan || plan.code === "trial") throw new Fail(400, "Choose a paid plan.");
+    if (plan.code === sub.plan_code) throw new Fail(400, `They're already on ${plan.name}.`);
+    if (sub.seats < plan.min_users) {
+      throw new Fail(400, `${plan.name} starts at ${plan.min_users} users and they have ${sub.seats}. Use Change users first.`);
+    }
+    const q = quote({ pricePerUserMonth: b.price ?? plan.price_per_user_month, seats: sub.seats, termMonths: sub.term_months,
+      threeYearDiscountPct: b.price != null ? 0 : plan.three_year_discount });
+    const diff = Math.round((q.unitPrice - Number(sub.price_per_user_month)) * 100) / 100;
+    const upgrade = diff > 0;
+    const pr = upgrade
+      ? proratedSeats({ addSeats: sub.seats, unitPrice: diff, startsOn: sub.starts_on, endsOn: sub.ends_on, today: todayIST(), termMonths: sub.term_months })
+      : { amount: 0, daysLeft: 0, daysInTerm: 0 };
+    const out = { from: sub.plan_code, to: plan.code, toName: plan.name, unitPrice: q.unitPrice, oldUnitPrice: Number(sub.price_per_user_month),
+      upgrade, charge: pr.amount, daysLeft: pr.daysLeft, daysInTerm: pr.daysInTerm };
+    if (b.preview) return out;
+
+    await cq("update subscriptions set plan_code = $2, price_per_user_month = $3, amount = $4 where id = $1",
+      [sub.id, plan.code, q.unitPrice, q.amount]);
+    if (upgrade && pr.amount > 0 && b.charge !== false) {
+      await cq(`insert into charges (tenant_id, subscription_id, kind, description, amount, created_by)
+                values ($1,$2,'other',$3,$4,$5)`,
+        [t.id, sub.id, `Upgrade to ${plan.name}: ${sub.seats} users for ${pr.daysLeft} of ${pr.daysInTerm} days`, pr.amount, admin.id]);
+    }
+    await audit(t.id, admin, "plan_changed", { from: sub.plan_code, to: plan.code, charge: upgrade && b.charge !== false ? pr.amount : 0 });
+    forgetTenant(t.slug);
+    return { ok: true, ...out, charged: upgrade && b.charge !== false ? pr.amount : 0 };
+  },
+
   /** Push the end date out — goodwill days, or a late payment agreed. */
   async extend(b, admin) {
     const t = await tenantRow(str(b.id, 64));

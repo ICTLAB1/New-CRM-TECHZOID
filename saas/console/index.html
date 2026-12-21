@@ -283,7 +283,7 @@ function rowFor(t) {
   return `<tr class="click" data-id="${t.id}">
     <td class="co"><b>${esc(t.companyName)}</b><small>${esc(t.slug)}</small></td>
     <td><span class="pill ${st}">${label}</span>${l.expiringSoon && l.status === "active" ? ` <span class="pill grace">${l.daysLeft}d left</span>` : ""}</td>
-    <td>${esc(l.plan || "—")}</td>
+    <td>${esc(planName(l.plan))}</td>
     <td class="seats"><span class="num">${used} / ${lim}</span><div class="bar ${used >= lim ? "full" : ""}"><i style="width:${lim ? Math.min(100, used / lim * 100) : 0}%"></i></div></td>
     <td class="num">${date(l.endsOn)}</td>
     <td class="num" style="text-align:right">${t.money.due > 0 ? `<b style="color:var(--bad)">${inr(t.money.due)}</b>` : "—"}</td>
@@ -331,6 +331,8 @@ async function busy(btn, fn) {
 }
 
 const slugify = (s) => String(s).toLowerCase().replace(/private limited|pvt\.? ?ltd\.?|limited|llp|inc\.?/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "";
+
+const planName = (code) => state.data.plans.find((p) => p.code === code)?.name ?? code ?? "—";
 
 function planOptions(sel) {
   return state.data.plans.filter((p) => p.active).map((p) => `<option value="${p.code}" ${p.code === sel ? "selected" : ""}>${esc(p.name)} — ₹${Number(p.price_per_user_month)}/user/mo</option>`).join("");
@@ -430,7 +432,7 @@ async function openCustomer(id) {
   let tab = "subs";
   const tabs = {
     subs: () => `<table><thead><tr><th>Plan</th><th>Term</th><th>Users</th><th>From</th><th>To</th><th style="text-align:right">Amount</th></tr></thead><tbody>
-      ${d.subscriptions.map((s) => `<tr><td>${esc(s.plan_code)}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}${s.coupon_code ? `<div class="hint">coupon ${esc(s.coupon_code)} −${inr(s.coupon_discount)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`,
+      ${d.subscriptions.map((s) => `<tr><td>${esc(planName(s.plan_code))}${s.cancelled ? " (cancelled)" : ""}</td><td>${s.term_months ? s.term_months / 12 + " yr" : "trial"}</td><td class="num">${s.seats}</td><td class="num">${date(s.starts_on)}</td><td class="num">${date(s.ends_on)}</td><td class="num" style="text-align:right">${inr(s.amount)}${s.coupon_code ? `<div class="hint">coupon ${esc(s.coupon_code)} −${inr(s.coupon_discount)}</div>` : ""}</td></tr>`).join("")}</tbody></table>`,
     money: () => `<div class="facts" style="margin-bottom:12px">
         <div class="fact"><span>Billed</span><b>${inr(t.money.billed)}</b></div><div class="fact"><span>GST</span><b>${inr(t.money.gst)}</b></div>
         <div class="fact"><span>Paid</span><b>${inr(t.money.paid)}</b></div><div class="fact"><span>Due</span><b style="color:${t.money.due > 0 ? "var(--bad)" : "inherit"}">${inr(t.money.due)}</b></div></div>
@@ -452,7 +454,7 @@ async function openCustomer(id) {
       <div class="body">
         ${t.status === "failed" ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--bad)"><b>Their CRM didn't finish building.</b><div class="hint">${esc(t.provisionError)}</div><div class="row" style="margin-top:8px"><input id="re" type="email" placeholder="admin email" value="${esc(t.adminEmail || t.contactEmail || "")}" class="search" style="min-width:220px" /><input id="rp" placeholder="admin password (8+)" class="search" style="min-width:200px" /><button class="btn sm primary" id="retry">Retry</button></div></div>` : ""}
         <div class="facts">
-          <div class="fact"><span>Plan</span><b>${esc(l.plan || "—")}</b></div>
+          <div class="fact"><span>Plan</span><b>${esc(planName(l.plan))}</b></div>
           <div class="fact"><span>Users</span><b>${t.seatsUsed ?? "?"} / ${l.seats}</b></div>
           <div class="fact"><span>Ends</span><b>${date(l.endsOn)}</b></div>
           <div class="fact"><span>Due</span><b>${inr(t.money.due)}</b></div>
@@ -462,6 +464,7 @@ async function openCustomer(id) {
         <p class="hint">Admin: ${esc(t.adminEmail)} · Contact: ${esc(t.contactName)} ${esc(t.contactEmail)} ${esc(t.contactPhone)} ${t.gstin ? "· GSTIN " + esc(t.gstin) : ""}</p>
         <div class="actions">
           <button class="btn primary" data-a="renew">Renew</button>
+          <button class="btn" data-a="plan">Change plan</button>
           <button class="btn" data-a="seats">Change users</button>
           <button class="btn" data-a="payment">Record payment</button>
           <button class="btn" data-a="charge">Add charge</button>
@@ -512,6 +515,27 @@ async function openCustomer(id) {
         } catch (e) { $("#aq").style.display = ""; $("#aq").textContent = e.message; }
       };
       ["f1", "f2", "f3", "f4", "f6"].forEach((k) => ($("#" + k).oninput = rq)); rq();
+    } else if (a === "plan") {
+      const choices = state.data.plans.filter((p) => p.active && p.code !== "trial" && p.code !== l.plan);
+      form("Change plan — features switch over immediately", `<label>New plan<select id="f1">${choices.map((p) => `<option value="${p.code}">${esc(p.name)} — ₹${Number(p.price_per_user_month)}/user/mo</option>`).join("")}</select></label>
+        <label>Agreed price/user/mo<input id="f2" type="number" placeholder="list" /></label>
+        <label>Charge the difference now<select id="f3"><option value="yes">Yes — pro rata for the days left</option><option value="no">No — free upgrade</option></select></label>`,
+        async () => {
+          const r = await api("changePlan", { id, plan: $("#f1").value, price: $("#f2").value === "" ? undefined : +$("#f2").value, charge: $("#f3").value === "yes" });
+          return `Moved to ${r.toName}.${r.charged ? ` Charged ${inr(r.charged)} + GST for the rest of the term.` : ""} Their CRM shows the new features within a minute.`;
+        }, "Change plan");
+      const pv = async () => {
+        if (!$("#aq")) return;
+        try {
+          const r = await api("changePlan", { id, plan: $("#f1").value, price: $("#f2").value === "" ? undefined : +$("#f2").value, preview: true });
+          $("#aq").style.display = "";
+          $("#aq").innerHTML = `<div><span>Price per user per month</span><span>₹${r.oldUnitPrice} → ₹${r.unitPrice}</span></div>
+            ${r.upgrade ? `<div><span>Difference for ${l.seats} users, ${r.daysLeft} of ${r.daysInTerm} days left</span><span>${inr(r.charge)}</span></div>
+            <div><span>GST 18%</span><span>${inr(r.charge * 0.18)}</span></div><div class="tot"><span>To charge now</span><span>${inr(r.charge * 1.18)}</span></div>`
+            : `<div class="tot"><span>Downgrade — nothing to charge (no refund); renewal at the new price</span><span>₹0</span></div>`}`;
+        } catch (e) { $("#aq").style.display = ""; $("#aq").textContent = e.message; }
+      };
+      ["f1", "f2"].forEach((k) => ($("#" + k).oninput = pv)); pv();
     } else if (a === "seats") {
       form("Change users", `<label>Users<input id="f1" type="number" value="${l.seats}" /><span class="hint">In use now: ${t.seatsUsed ?? "?"}. Extra users are charged for the rest of the term.</span></label>`,
         async () => { const r = await api("seats", { id, seats: +$("#f1").value }); return r.charge ? `Users updated · pro-rata charge ${inr(r.charge.amount)} + GST` : "Users updated."; });

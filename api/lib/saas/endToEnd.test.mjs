@@ -217,6 +217,25 @@ d("the subscription edition, end to end", () => {
     expect(list.body.coupons.find((c) => c.code === "RENEW10").uses).toBe(1);
   });
 
+  it("change plan: upgrade charges the difference and unlocks features at once", async () => {
+    const pv = await P("changePlan", { id: ids.a, plan: "enterprise", preview: true });
+    expect(pv.status, JSON.stringify(pv.body)).toBe(400);   // Acme has 3 users; Enterprise starts at 5
+    expect(pv.body.error).toMatch(/starts at 5 users/);
+    const down = await P("changePlan", { id: ids.a, plan: "starter" });
+    expect(down.status, JSON.stringify(down.body)).toBe(200);
+    expect(down.body.upgrade).toBe(false);
+    const { forgetTenant } = await import("./control.mjs"); forgetTenant();
+    let w = await call("workspace", { method: "GET", headers: ws(A, tokenA) });
+    expect(w.body.planName).toBe("Starter");
+    expect(w.body.modules).toEqual([]);
+    const up = await P("changePlan", { id: ids.a, plan: "growth" });
+    expect(up.body.upgrade).toBe(true);
+    expect(up.body.charged).toBeGreaterThan(0);
+    forgetTenant();
+    w = await call("workspace", { method: "GET", headers: ws(A, tokenA) });
+    expect(w.body.planName).toBe("Growth");
+  });
+
   it("suspension locks everything except signing in", async () => {
     expect((await P("suspend", { id: ids.a, reason: "unpaid" })).status).toBe(200);
     const { forgetTenant } = await import("./control.mjs"); forgetTenant();
