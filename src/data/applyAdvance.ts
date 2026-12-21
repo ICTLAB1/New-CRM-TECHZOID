@@ -1,7 +1,7 @@
 import { applyAdvance as planApplication, refundable } from "../domain/receipts/refund";
 import { statusAfterPayments } from "../domain/paymentTracker/schedule";
 import { getBill, saveBill, type PaymentBill } from "./paymentTracker";
-import { saveVoucher } from "./receiptVouchers";
+import { markAdjusted } from "./receiptVouchers";
 import type { ReceiptVoucher } from "../domain/receipts/voucher";
 
 /**
@@ -111,8 +111,8 @@ export async function applyAdvanceToBill(
 
   const marked: ReceiptVoucher = { ...advance, adjusted: plan.adjusted, state: plan.state };
   try {
-    const voucher = await saveVoucher(marked);
-    return { bill: saved, voucher, used: plan.payment.amount };
+    await markAdjusted(advance.id, plan.adjusted, plan.state);
+    return { bill: saved, voucher: marked, used: plan.payment.amount };
   } catch {
     return {
       bill: saved,

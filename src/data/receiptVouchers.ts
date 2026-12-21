@@ -163,6 +163,47 @@ export async function saveVoucher(v: ReceiptVoucher): Promise<ReceiptVoucher> {
 }
 
 /**
+ * Mark how much of an advance has been set against invoices.
+ *
+ * ── TWO COLUMNS, NOT THE WHOLE ROW ───────────────────────────────────
+ *
+ * This went through saveVoucher, which upserts every column from a copy
+ * of the voucher read minutes earlier. That is the wrong tool twice
+ * over: it rewrites fields nobody meant to touch, so a change somebody
+ * else made meanwhile is silently reverted, and it depends on that copy
+ * carrying every column the table wants — a quietly missing one is a
+ * write that does nothing and reports nothing.
+ *
+ * REPORTED: an invoice credited by an advance while the advance still
+ * read "₹2,21,250 still held", which is what a write that did not land
+ * looks like. This touches `adjusted` and `state` and nothing else.
+ *
+ * It also REPORTS WHETHER IT LANDED. A policy that refuses the update
+ * returns no error and no rows, and an allocation nobody was told
+ * failed is worse than one that was refused loudly.
+ */
+export async function markAdjusted(
+  id: string,
+  adjusted: number,
+  state: ReceiptVoucher["state"],
+): Promise<void> {
+  if (!id) throw new Error("No receipt voucher to mark.");
+  if (!hasBackend()) {
+    demo = (demo ?? []).map((v) => (v.id === id ? { ...v, adjusted, state } : v));
+    return;
+  }
+  const { data, error } = await getDb()
+    .from("receipt_vouchers")
+    .update({ adjusted, state, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!((data as unknown[] | null) ?? []).length) {
+    throw new Error("The receipt voucher could not be updated — you may not have permission.");
+  }
+}
+
+/**
  * Cancel a receipt voucher.
  *
  * A VOUCHER IS NEVER DELETED. It is a tax document with a serial on it,

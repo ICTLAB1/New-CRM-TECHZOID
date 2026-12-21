@@ -278,12 +278,44 @@ describe("an advance, received before anything was billed", () => {
     expect(s.received).toBe(0);
   });
 
-  it("holds only what is left of one already part-adjusted", () => {
+  it("holds only what is left of one already part-adjusted, AND CREDITS ONLY THAT", () => {
+    /* CHANGED DELIBERATELY, and this is the reasoning that was wrong
+       before: "the receipt itself is still the full credit on the
+       statement, because the set-off shows as its own entry against the
+       invoice it went to". Both of those being true is the bug — the
+       set-off entry IS the applied part, so crediting the full receipt
+       here counts the same money a second time.
+
+       Reported with a screenshot: a ₹2,21,250 invoice settled by a
+       ₹2,21,250 advance, and a running balance of MINUS ₹2,21,250. */
     const s = buildStatement([], [advance({ adjusted: 20000 })]);
     expect(s.advanceHeld).toBe(30000);
-    /* The receipt itself is still the full credit on the statement: the
-       set-off shows as its own entry against the invoice it went to. */
-    expect(s.rows[0]!.change).toBe(-50000);
+    expect(s.rows[0]!.change).toBe(-30000);
+  });
+
+  it("CREDITS AN APPLIED ADVANCE EXACTLY ONCE, end to end", () => {
+    /* The screenshot, as a test. Invoice, the payment that applying it
+       puts on the invoice, and the receipt — and the account comes to
+       nothing, not to minus the whole invoice. */
+    const s = buildStatement(
+      [{
+        id: "b1", invoiceNo: "TTPL/2026-27/399", invoiceDate: "2026-12-17",
+        dueDate: "2027-01-16", amount: 221250, currency: "INR", status: "open",
+        payments: [{ id: "p1", amount: 221250, date: "2026-12-17", method: "Advance adjusted", reference: "RV/26-27/0001" }],
+      }] as never,
+      [{
+        id: "a1", number: "RV/26-27/0001", receivedOn: "2026-12-17",
+        amount: 221250, currency: "INR", state: "adjusted", adjusted: 221250, refunded: 0,
+      }] as never,
+    );
+    expect(s.invoiced).toBe(221250);
+    expect(s.received).toBe(221250);
+    expect(s.outstanding).toBe(0);
+    expect(s.advanceHeld).toBe(0);
+    expect(s.dueNow).toBe(0);
+    /* The account nets to nothing — the figure that read −₹2,21,250. */
+    const net = s.rows.reduce((n, r) => n + r.change, 0);
+    expect(net).toBe(0);
   });
 
   it("leaves a cancelled receipt out of the account entirely", () => {
@@ -406,5 +438,69 @@ describe("what the customer must actually send us today", () => {
     const s = buildStatement([invoice(221250)] as never, [advance(221250, { refunded: 221250 })] as never);
     expect(s.advanceHeld).toBe(0);
     expect(s.dueNow).toBe(221250);
+  });
+});
+
+describe("an allocation that only half landed", () => {
+  /**
+   * REPORTED TWICE, the second time with a screenshot showing the
+   * invoice settled and the receipt still reading "₹2,21,250 still
+   * held". Applying an advance writes a payment onto the invoice and
+   * `adjusted` onto the receipt; when the second write does not land,
+   * the same money is in two states and nothing said so.
+   */
+  const invoiceWithAdvancePayment = (amount: number) => ({
+    id: "b1", invoiceNo: "TTPL/2026-27/399", invoiceDate: "2026-12-17",
+    dueDate: "2027-01-16", amount, currency: "INR", status: "open",
+    payments: [{ id: "p1", amount, date: "2026-12-17", method: "Advance adjusted", reference: "RV/26-27/0001" }],
+  });
+  const receipt = (over: Record<string, unknown> = {}) => ({
+    id: "a1", number: "RV/26-27/0001", receivedOn: "2026-12-17",
+    amount: 221250, currency: "INR", state: "issued", adjusted: 0, refunded: 0, ...over,
+  });
+
+  it("SPOTS THE GAP when the receipt was never marked", () => {
+    const s = buildStatement([invoiceWithAdvancePayment(221250)] as never, [receipt()] as never);
+    expect(s.unmarkedAdvance).toBe(221250);
+    /* The symptoms the screenshot showed, all still true… */
+    expect(s.outstanding).toBe(0);
+    expect(s.advanceHeld).toBe(221250);
+  });
+
+  it("is nothing once both halves have landed", () => {
+    const s = buildStatement(
+      [invoiceWithAdvancePayment(221250)] as never,
+      [receipt({ adjusted: 221250, state: "adjusted" })] as never,
+    );
+    expect(s.unmarkedAdvance).toBe(0);
+    expect(s.advanceHeld).toBe(0);
+  });
+
+  it("is nothing on an account with no advances at all", () => {
+    const s = buildStatement(
+      [{
+        id: "b1", invoiceNo: "X", invoiceDate: "2026-12-17", dueDate: "2027-01-16",
+        amount: 50000, currency: "INR", status: "open",
+        payments: [{ id: "p1", amount: 50000, date: "2026-12-18", method: "NEFT", reference: "UTR1" }],
+      }] as never,
+      [] as never,
+    );
+    expect(s.unmarkedAdvance).toBe(0);
+  });
+
+  it("NEVER GOES NEGATIVE when more is marked than was credited", () => {
+    /* An advance adjusted against a bill that was since deleted. The
+       account is odd, but "minus ₹50,000 does not add up" is not a
+       sentence anybody can act on. */
+    const s = buildStatement([] as never, [receipt({ adjusted: 50000 })] as never);
+    expect(s.unmarkedAdvance).toBe(0);
+  });
+
+  it("reports only the part that is missing", () => {
+    const s = buildStatement(
+      [invoiceWithAdvancePayment(221250)] as never,
+      [receipt({ adjusted: 100000 })] as never,
+    );
+    expect(s.unmarkedAdvance).toBe(121250);
   });
 });

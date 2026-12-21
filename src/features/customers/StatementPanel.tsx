@@ -65,7 +65,7 @@ export function StatementPanel({
    *  shown somewhere that cannot navigate, and then the number is text. */
   onOpenDocument?: (source: DocSource, id: string) => void;
 }) {
-  const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld, dueNow } = statement;
+  const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld, dueNow, unmarkedAdvance } = statement;
 
   if (rows.length === 0) {
     return (
@@ -122,6 +122,21 @@ export function StatementPanel({
           ) : null}
         </p>
       )}
+
+      {/* ── A HALF-LANDED ALLOCATION, SAID OUT LOUD ──────────────────
+          Applying an advance writes in two places. When the second does
+          not land, the invoice reads settled while the receipt still
+          reads "still held" — the same money in two states. It was
+          reported twice before this line existed, both times from a
+          screenshot rather than from the screen saying anything. */}
+      {unmarkedAdvance > 0 ? (
+        <p className="field-msg">
+          <strong>{moneyList(unmarkedAdvance, currency)} does not add up.</strong>{" "}
+          That much has been credited to invoices out of advances, but the receipt vouchers
+          still show it as held. The allocation was only half written — apply it again, or
+          ask an admin to correct the account.
+        </p>
+      ) : null}
 
       <div className="table-wrap">
         <table className="table">

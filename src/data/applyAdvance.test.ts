@@ -102,3 +102,48 @@ describe("whether this advance may go against this bill", () => {
     expect(whyNot(advance({ adjusted: 100000 }), bill({ payments: [{ amount: 50000 }] }))).toBe("");
   });
 });
+
+describe("marking how much of an advance has been used", () => {
+  /**
+   * The demo store stands in for the database here, so what this proves
+   * is the SHAPE of the write: two fields, and nothing else touched.
+   *
+   * WHAT IT CANNOT PROVE is the branch that matters most — that a write
+   * the database refuses is reported rather than passing silently. That
+   * needs row-level security and a signed-in user, so it is only
+   * exercised against a real server. It is written as a thrown error for
+   * exactly that reason: an allocation nobody was told had failed is
+   * what was reported twice, and the statement now also carries
+   * `unmarkedAdvance` so a half-landed one shows on screen even if the
+   * error is missed.
+   */
+  it("TOUCHES THE TWO FIELDS AND NOTHING ELSE", async () => {
+    const { markAdjusted, saveVoucher, listVouchers } = await import("./receiptVouchers");
+    const original = advance({ id: "rv-mark", customerId: "cust-mark", reference: "UTR-9", notes: "keep me" });
+    await saveVoucher(original);
+
+    await markAdjusted("rv-mark", 100000, "issued");
+
+    const back = (await listVouchers("cust-mark")).find((v) => v.id === "rv-mark")!;
+    expect(back.adjusted).toBe(100000);
+    expect(back.state).toBe("issued");
+    /* The fields a full-row upsert would have rewritten from a stale
+       copy — which is why this is an update and not an upsert. */
+    expect(back.reference).toBe("UTR-9");
+    expect(back.notes).toBe("keep me");
+    expect(back.amount).toBe(221250);
+  });
+
+  it("marks it used up once nothing is left", async () => {
+    const { markAdjusted, saveVoucher, listVouchers } = await import("./receiptVouchers");
+    await saveVoucher(advance({ id: "rv-full", customerId: "cust-full" }));
+    await markAdjusted("rv-full", 221250, "adjusted");
+    const back = (await listVouchers("cust-full")).find((v) => v.id === "rv-full")!;
+    expect(back.state).toBe("adjusted");
+  });
+
+  it("refuses to mark nothing at all", async () => {
+    const { markAdjusted } = await import("./receiptVouchers");
+    await expect(markAdjusted("", 1, "issued")).rejects.toThrow(/No receipt voucher/);
+  });
+});

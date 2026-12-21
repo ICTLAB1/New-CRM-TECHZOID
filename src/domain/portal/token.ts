@@ -119,6 +119,36 @@ export function readOnboardingToken(url: { pathname?: string; search: string }):
   return looksLikeToken(path) ? path : "";
 }
 
+/**
+ * The vendor's quoting page: /rfq/<token>.
+ *
+ * ITS OWN PATH, like the onboarding form's, so the page knows which
+ * endpoint to ask before it asks anything — and so "what can a stranger
+ * reach" stays a list of paths somebody can read.
+ *
+ * NOT A SECURITY BOUNDARY. The server resolves the token against
+ * requisition_vendors whichever door it arrives at; this only decides
+ * which page to draw. A vendor's link reaches that vendor's form and
+ * nothing else because of the row it resolves to, not because of this.
+ */
+const RFQ_RE = /^\/rfq\/([^/?#]*)\/?$/;
+
+export const isQuotingUrl = (url: { pathname?: string; search: string }): boolean =>
+  new URLSearchParams(url.search).has("rfq") || RFQ_RE.test(url.pathname ?? "");
+
+export function readQuotingToken(url: { pathname?: string; search: string }): string {
+  const query = (new URLSearchParams(url.search).get("rfq") ?? "").trim();
+  if (looksLikeToken(query)) return query;
+  const path = decodeURIComponent(RFQ_RE.exec(url.pathname ?? "")?.[1] ?? "").trim();
+  return looksLikeToken(path) ? path : "";
+}
+
+export function quotingLink(base: string, token: string): string {
+  const root = String(base ?? "").trim().replace(/\/+$/, "");
+  const origin = root && !/^https?:\/\//i.test(root) ? `https://${root}` : root;
+  return `${origin}/rfq/${token}`;
+}
+
 export function onboardingLink(base: string, token: string): string {
   const root = String(base ?? "").trim().replace(/\/+$/, "");
   const origin = root && !/^https?:\/\//i.test(root) ? `https://${root}` : root;

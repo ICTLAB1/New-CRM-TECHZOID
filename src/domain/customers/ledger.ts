@@ -206,6 +206,22 @@ export interface Statement {
    * This only stops the screen asking for money we already have.
    */
   dueNow: number;
+  /**
+   * Advance money credited to an invoice that the receipt does not know
+   * about.
+   *
+   * REPORTED TWICE. Applying an advance writes in two places: a payment
+   * onto the invoice, and `adjusted` onto the receipt. When the second
+   * does not land, the invoice reads settled while the receipt still
+   * reads "still held" — the same money in two states, and nothing on
+   * screen saying so. The toast that reported it had scrolled away.
+   *
+   * This is the gap, in money: what the invoices say was paid out of
+   * advances, less what the receipts admit to having given up. Zero on a
+   * healthy account. Anything else is a write that did not land, and the
+   * panel says so rather than leaving somebody to spot it.
+   */
+  unmarkedAdvance: number;
 }
 
 const money = (v: unknown): number => {
@@ -325,9 +341,25 @@ export function buildStatement(
     if (writtenOff) writtenOffTotal = round(writtenOffTotal + Math.max(0, amount - paidOnThisBill));
   }
 
+  /* What the INVOICES say came out of advances. The marker is the method
+     applyAdvance stamps on the payment it creates — see
+     domain/receipts/refund. */
+  let creditedFromAdvances = 0;
+  for (const bill of bills) {
+    for (const p of bill.payments ?? []) {
+      if (String(p.method ?? "").toLowerCase().includes("advance")) {
+        creditedFromAdvances = round(creditedFromAdvances + money(p.amount));
+      }
+    }
+  }
+  /* …and what the RECEIPTS admit to. */
+  let markedAdjusted = 0;
+
   for (const advance of live) {
     const amount = money(advance.amount);
     const backOut = money(advance.refunded);
+    const applied = money(advance.adjusted);
+    markedAdjusted = round(markedAdjusted + applied);
     /* HELD IS WHAT IS LEFT OF IT. An advance partly set against an invoice
        is no longer money we are sitting on, and one that has gone back is
        not money at all — counting either would show a credit the customer
@@ -344,7 +376,22 @@ export function buildStatement(
          receipt's serial here would attach an advance to an invoice that
          happened to share it. */
       invoiceNo: "",
-      change: -amount,
+      /* ── THE SAME MONEY, COUNTED ONCE ──────────────────────────────
+         REPORTED, with a screenshot: an invoice of ₹2,21,250 settled by
+         an advance of ₹2,21,250, and a running balance of MINUS
+         ₹2,21,250. The advance was credited twice — once here for its
+         full value, and once as the "Advance adjusted" payment that
+         applying it puts on the invoice.
+
+         So this row credits only the part that has NOT been applied.
+         The applied part is on the statement already, against the
+         invoice it paid, which is where a reader expects to find it.
+         The two together still come to the whole advance.
+
+         `advanceHeld` above has always subtracted `adjusted`. It was
+         only the running balance that double-counted, which is why the
+         summary line read correctly while the column did not. */
+      change: -Math.max(0, round(amount - applied)),
       currency: String(advance.currency || "INR"),
       balance: null,
       writtenOff: false,
@@ -401,6 +448,7 @@ export function buildStatement(
     /* …but the screen must not ASK for money we are already holding.
        See the note on Statement.dueNow. */
     dueNow: Math.max(0, round(invoiced - received - writtenOffTotal - advanceHeld)),
+    unmarkedAdvance: Math.max(0, round(creditedFromAdvances - markedAdjusted)),
     currency,
   };
 }
