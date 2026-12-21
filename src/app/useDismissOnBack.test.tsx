@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { useDismissOnBack } from "./useDismissOnBack";
+import { forgetPendingSelfPops, useDismissOnBack } from "./useDismissOnBack";
 
 /**
  * Back has to close ONE thing — the innermost — and leave what is under it
@@ -16,13 +16,16 @@ import { useDismissOnBack } from "./useDismissOnBack";
  * the previous test's tidy-up swallowed the next test's Back and the
  * failure landed two tests away from its cause.
  *
- * 250ms is the hook's 200ms safety timer plus room to spare.
+ * The safety timer is now measured in seconds — deliberately, see the hook
+ * — so waiting it out would put seconds on every case. The pending swallow
+ * is dropped outright instead, which is the thing that leaks.
  */
-const settle = () => new Promise((r) => setTimeout(r, 250));
+const settle = () => new Promise((r) => setTimeout(r, 20));
 
 afterEach(async () => {
   cleanup();
   await settle();
+  forgetPendingSelfPops();
 });
 
 function Overlay({ open, onDismiss }: { open: boolean; onDismiss: () => boolean | void }) {
@@ -152,6 +155,41 @@ describe("Back, with things open", () => {
     expect(editor).toHaveBeenCalledTimes(1);
     went.mockRestore();
     await settle();
+  });
+
+  it("still swallows the tidy-up when the browser answers it slowly", async () => {
+    /* THE BUG THIS PINS, and it reached CI. history.back() does not answer
+       on the spot: the navigation is queued and the popstate lands on a
+       later task. The swallow used to expire after 200ms, which a loaded
+       machine beat — so the overlay that had opened in the meantime read
+       the PREVIOUS overlay's tidy-up as somebody pressing Back, and closed
+       itself with what had been typed into it.
+
+       Here the picker closes itself, a second overlay opens in its place,
+       and the pop arrives most of a second later. It must still be
+       swallowed. */
+    vi.useFakeTimers();
+    try {
+      const picker = vi.fn();
+      const view = render(<Overlay open onDismiss={picker} />);
+      view.rerender(<Overlay open={false} onDismiss={picker} />);
+
+      const went = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      vi.advanceTimersByTime(1);
+      expect(went).toHaveBeenCalledTimes(1);
+      went.mockRestore();
+
+      /* The dialog that opened next, now the innermost. */
+      const next = vi.fn();
+      render(<Overlay open onDismiss={next} />);
+
+      vi.advanceTimersByTime(900);
+      back();
+
+      expect(next).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does nothing at all while nothing is open", () => {

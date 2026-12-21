@@ -28,14 +28,40 @@ const stack: symbol[] = [];
  * overlays can close in the same tick, and cleared on a timer in case a
  * back() produces no popstate at all — a flag left standing would eat the
  * next real Back.
+ *
+ * THE TIMER IS DELIBERATELY LONG, and it used to be 200ms. history.back()
+ * does not answer synchronously: the browser queues the navigation and the
+ * popstate lands on a later task. On a loaded machine that took longer than
+ * 200ms, so the swallow had already expired when the pop arrived — and the
+ * overlay that had opened in the meantime read somebody else's tidy-up as a
+ * Back and closed itself. Caught in CI by the invoice send dialog, which
+ * shut on its own with the accountant's typed message still in it.
+ *
+ * The two ways to be wrong are not equal. Expiring too early closes a
+ * dialog nobody asked to close and loses what was typed into it. Expiring
+ * too late can only swallow one Back press, in the rare case where a back()
+ * produced no popstate at all, and the second press works. So this waits
+ * far longer than any queued navigation plausibly takes.
  */
+const SELF_POP_WINDOW_MS = 4000;
+
 let selfPops = 0;
 const swallowOne = (): void => {
   selfPops += 1;
   window.setTimeout(() => {
     selfPops = Math.max(0, selfPops - 1);
-  }, 200);
+  }, SELF_POP_WINDOW_MS);
 };
+
+/**
+ * Forget any swallow still waiting. FOR TESTS ONLY.
+ *
+ * The count is module state and outlives a test, so one test's tidy-up
+ * could eat the next test's Back — the failure then lands in a test that
+ * has nothing to do with the cause, which is how the bug above stayed
+ * hidden. Tests call this between cases instead of waiting out the window.
+ */
+export const forgetPendingSelfPops = (): void => { selfPops = 0; };
 
 /**
  * Back closes what is open, instead of leaving the screen behind it.
