@@ -199,7 +199,7 @@ PY
 if [ "$VERIFIED" != "yes" ]; then
   # Ask Azure to look at the DNS again; harmless if records are missing.
   for k in Domain SPF DKIM DKIM2; do
-    az communication email domain initiate-verification -g "$RG" --email-service-name "$ECS" -n "$CUSTOM_DOMAIN" --verification-type "$k" -o none 2>/dev/null || true
+    az communication email domain initiate-verification -g "$RG" --email-service-name "$ECS" --domain-name "$CUSTOM_DOMAIN" --verification-type "$k" --no-wait -o none || echo "could not start the $k check"
   done
 fi
 
