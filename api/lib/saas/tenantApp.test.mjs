@@ -112,3 +112,34 @@ describe("per-customer environment", () => {
       .toBe("https://app.example.com/api/portal?t=1&w=a");
   });
 });
+
+describe("plans include different parts of the CRM", () => {
+  const starter = { ...tenant("small"), modules: [], planName: "Starter" };
+  const growth = { ...tenant("mid"), modules: ["whatsapp", "followups"], planName: "Growth" };
+  const all = { ...tenant("big"), modules: null, planName: "Enterprise" };
+  const load = async (c) => ({ small: starter, mid: growth, big: all })[c] ?? null;
+  const ok = async () => ({ status: 200, jsonBody: { ok: true } });
+  const hit = (route, ws) => tenantHttpHandler(route, ok, { load })(req(`https://x/api/${route}`, { headers: { "x-workspace": ws } }));
+
+  it("refuses a module's endpoint, naming the feature and the plan", async () => {
+    const r = await hit("outreach-launch", "small");
+    expect(r.status).toBe(403);
+    expect(r.jsonBody.error).toMatch(/Prospecting & campaigns isn't included in your Starter plan/);
+    expect(r.jsonBody.upgrade).toBe("campaigns");
+  });
+  it("lets the core through on every plan", async () => {
+    expect((await hit("email-send", "small")).status).toBe(200);
+    expect((await hit("q", "small")).status).toBe(200);
+  });
+  it("a plan with the module gets it; 'everything' gets all", async () => {
+    expect((await hit("whatsapp-send", "mid")).status).toBe(200);
+    expect((await hit("outreach-launch", "mid")).status).toBe(403);
+    expect((await hit("outreach-launch", "big")).status).toBe(200);
+  });
+  it("scheduled jobs skip customers whose plan lacks the module", async () => {
+    const ran = [];
+    const h = tenantTimerHandler("followups-run", async () => { ran.push(currentTenant().slug); }, { list: async () => [starter, growth, all] });
+    await h({}, {});
+    expect(ran).toEqual(["mid", "big"]);
+  });
+});

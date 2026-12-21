@@ -109,9 +109,18 @@ export async function loadTenant(slug, { fresh = false } = {}) {
     for (const [k, v] of Object.entries(t.env ?? {})) {
       try { env[k] = unseal(v); } catch { /* a value sealed under an old key is skipped, not fatal */ }
     }
+    /* What the current plan includes (null = everything). A plan that has
+       gone missing falls back to everything rather than locking people out. */
+    let modules = null; let planName = licence.plan ?? null;
+    if (licence.plan) {
+      try {
+        const p = (await cq("select name, modules from plans where code = $1", [licence.plan])).rows[0];
+        if (p) { modules = p.modules ?? null; planName = p.name; }
+      } catch { /* before the modules column exists */ }
+    }
     value = {
       id: t.id, slug: t.slug, dbName: t.db_name, companyName: t.company_name,
-      branding: t.branding ?? {}, env, licence,
+      branding: t.branding ?? {}, env, licence, modules, planName,
     };
   }
   cache.set(code, { at: Date.now(), value });

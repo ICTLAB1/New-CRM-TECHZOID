@@ -617,22 +617,45 @@ async function openTicket(id) {
 
 function viewPlans() {
   const ps = state.data.plans;
-  $("#main").innerHTML = `<h1>Plans & pricing</h1><p class="sub">List prices per user per month, before GST. A 3-year term takes the plan's discount unless you type an agreed price on the sale.</p>
-    <div class="card"><table><thead><tr><th>Code</th><th>Name</th><th>₹/user/mo</th><th>Min users</th><th>3-yr discount %</th><th>Features (one per line)</th><th>Active</th><th></th></tr></thead><tbody>
-    ${[...ps, { code: "", name: "", price_per_user_month: "", min_users: 1, three_year_discount: 20, features: [], active: true, sort: ps.length }].map((p, i) => `
-      <tr data-i="${i}"><td><input class="search" style="min-width:90px" value="${esc(p.code)}" data-k="code" ${p.code ? "readonly" : ""} placeholder="new-plan" /></td>
-      <td><input class="search" style="min-width:120px" value="${esc(p.name)}" data-k="name" /></td>
-      <td><input class="search num" style="min-width:80px;width:90px" type="number" value="${esc(p.price_per_user_month)}" data-k="price" /></td>
-      <td><input class="search num" style="min-width:60px;width:70px" type="number" value="${esc(p.min_users)}" data-k="minUsers" /></td>
-      <td><input class="search num" style="min-width:60px;width:70px" type="number" value="${esc(p.three_year_discount)}" data-k="threeYearDiscount" /></td>
-      <td><textarea class="search" rows="3" data-k="features" style="min-width:200px">${esc((p.features || []).join("\n"))}</textarea></td>
-      <td><input type="checkbox" data-k="active" ${p.active ? "checked" : ""} /></td>
-      <td><button class="btn sm primary" data-save="${i}">${p.code ? "Save" : "Add"}</button></td></tr>`).join("")}
-    </tbody></table></div>`;
+  const mods = state.data.catalog?.modules ?? [];
+  const core = state.data.catalog?.core ?? [];
+  const blank = { code: "", name: "", price_per_user_month: "", min_users: 1, three_year_discount: 20, features: [], active: true, sort: ps.length + 1, modules: [], description: "" };
+  const card = (p, i) => {
+    const all = p.modules == null;
+    return `<div class="card plan-edit" data-i="${i}" style="padding:16px;margin-bottom:14px">
+      <div class="grid3">
+        <label>Code<input value="${esc(p.code)}" data-k="code" ${p.code ? "readonly" : ""} placeholder="new-plan" /></label>
+        <label>Name<input value="${esc(p.name)}" data-k="name" /></label>
+        <label>₹ / user / month<input type="number" value="${esc(p.price_per_user_month)}" data-k="price" /></label>
+        <label>Minimum users<input type="number" value="${esc(p.min_users)}" data-k="minUsers" /></label>
+        <label>3-year discount %<input type="number" value="${esc(p.three_year_discount)}" data-k="threeYearDiscount" /></label>
+        <label>Order<input type="number" value="${esc(p.sort)}" data-k="sort" /></label>
+      </div>
+      <label style="margin-top:10px">Short description (customers see it)<input value="${esc(p.description || "")}" data-k="description" /></label>
+      <label style="margin-top:10px">Extras / support (one per line)<textarea rows="2" data-k="features">${esc((p.features || []).join("\n"))}</textarea></label>
+      <div class="section">Includes</div>
+      <p class="hint" style="margin:0 0 8px">Always included: ${core.map((c) => esc(c.label)).join(" · ")}.</p>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" data-k="all" ${all ? "checked" : ""} style="width:auto" /> Everything (including features added later)</label>
+      <div class="modgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;margin-top:8px">
+        ${mods.map((m) => `<label title="${esc(m.description)}" style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" data-mod="${esc(m.key)}" ${all || (p.modules || []).includes(m.key) ? "checked" : ""} ${all ? "disabled" : ""} style="width:auto;margin-top:3px" /><span>${esc(m.label)}<span class="hint" style="display:block">${esc(m.description)}</span></span></label>`).join("")}
+      </div>
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-k="active" ${p.active ? "checked" : ""} style="width:auto" /> On sale</label>
+        <button class="btn primary" data-save="${i}">${p.code ? "Save plan" : "Add plan"}</button>
+      </div>
+    </div>`;
+  };
+  $("#main").innerHTML = `<h1>Plans & pricing</h1><p class="sub">List prices per user per month, before GST, and what each plan includes. Customers see this on their "Your plan" page; a change applies to everyone on the plan within a minute.</p>
+    ${ps.map(card).join("")}<h2 style="font-size:15px;margin:22px 0 10px">Add a plan</h2>${card(blank, ps.length)}`;
+  document.querySelectorAll('.plan-edit [data-k="all"]').forEach((cb) => (cb.onchange = () => {
+    cb.closest(".plan-edit").querySelectorAll("[data-mod]").forEach((m) => { m.disabled = cb.checked; if (cb.checked) m.checked = true; });
+  }));
   document.querySelectorAll("[data-save]").forEach((b) => (b.onclick = () => busy(b, async () => {
-    const tr = b.closest("tr"); const v = (k) => tr.querySelector(`[data-k="${k}"]`);
+    const box = b.closest(".plan-edit"); const v = (k) => box.querySelector(`[data-k="${k}"]`);
+    const modules = v("all").checked ? null : [...box.querySelectorAll("[data-mod]")].filter((m) => m.checked).map((m) => m.dataset.mod);
     await api("savePlan", { code: v("code").value, name: v("name").value, price: +v("price").value, minUsers: +v("minUsers").value,
-      threeYearDiscount: +v("threeYearDiscount").value, features: v("features").value.split("\n"), active: v("active").checked, sort: +tr.dataset.i });
+      threeYearDiscount: +v("threeYearDiscount").value, features: v("features").value.split("\n"), active: v("active").checked,
+      sort: +v("sort").value, description: v("description").value, modules });
     toast("Plan saved."); state.data = await api("overview"); renderShell();
   })));
 }

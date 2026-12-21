@@ -90,10 +90,10 @@ d("the subscription edition, end to end", () => {
   const P = (action, body) => call("platform/{action}", { params: { action }, body, headers: { authorization: `Bearer ${platformToken}` } });
 
   it("builds two customers' empty CRMs", async () => {
-    const a = await P("create", { slug: A, companyName: "Acme Industries", plan: "standard", termMonths: 12, seats: 3,
+    const a = await P("create", { slug: A, companyName: "Acme Industries", plan: "growth", termMonths: 12, seats: 3,
       adminEmail: "admin@acme.test", adminName: "Asha", adminPassword: "acme-pass-1" });
     expect(a.status, JSON.stringify(a.body)).toBe(200);
-    const b = await P("create", { slug: B, companyName: "Beta Traders", plan: "professional", termMonths: 36, seats: 5,
+    const b = await P("create", { slug: B, companyName: "Beta Traders", plan: "enterprise", termMonths: 36, seats: 5,
       adminEmail: "admin@beta.test", adminPassword: "beta-pass-1" });
     expect(b.status, JSON.stringify(b.body)).toBe(200);
     ids = { a: a.body.id, b: b.body.id };
@@ -165,6 +165,13 @@ d("the subscription edition, end to end", () => {
     expect(r.body.status).toBe("active");
     expect(r.body.companyName).toBe("Acme Industries");
     expect(r.body.seats).toMatchObject({ limit: 4, used: 4 });
+    expect(r.body.planName).toBe("Growth");
+    expect(r.body.modules).toContain("whatsapp");
+    expect(r.body.modules).not.toContain("campaigns");
+    expect(r.body.plans.map((p) => p.code)).toEqual(["starter", "growth", "enterprise"]);
+    expect(r.body.catalog.modules.length).toBeGreaterThan(10);
+    const blocked = await call("q", { headers: ws(A, tokenA), body: { table: "customers", op: "select", select: "id" } });
+    expect(blocked.status).toBe(200);
   });
 
   it("expired → read-only: reads work, saving is refused", async () => {
@@ -193,10 +200,10 @@ d("the subscription edition, end to end", () => {
     const save = await P("saveCoupon", { code: "renew10", kind: "percent", value: 10, appliesTo: "renewal", maxUses: 1 });
     expect(save.status, JSON.stringify(save.body)).toBe(200);
     expect(save.body.code).toBe("RENEW10");
-    const q = await P("quote", { plan: "standard", seats: 3, termMonths: 12, coupon: "renew10", renewal: true });
+    const q = await P("quote", { plan: "growth", seats: 3, termMonths: 12, coupon: "renew10", renewal: true });
     expect(q.body.couponDiscount).toBe(3596.4);
     expect(q.body.amount).toBe(32367.6);
-    const wrongKind = await P("quote", { plan: "standard", seats: 3, termMonths: 12, coupon: "renew10" });
+    const wrongKind = await P("quote", { plan: "growth", seats: 3, termMonths: 12, coupon: "renew10" });
     expect(wrongKind.body.couponError).toMatch(/renewals only/);
     const unknown = await P("renew", { id: ids.a, termMonths: 12, seats: 3, coupon: "NOPE" });
     expect(unknown.status).toBe(400);

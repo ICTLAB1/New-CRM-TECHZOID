@@ -9,7 +9,9 @@ import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { NAV } from "./nav";
 import { NavIcon } from "./NavIcon";
 import { COMPANY_LOCKUP_PATH } from "./brand";
-import { PRODUCT_NAME } from "../domain/edition";
+import { IS_SAAS, PRODUCT_NAME } from "../domain/edition";
+import { useWorkspaceInfo } from "../saas/workspace";
+import { lockedViews, upgradesFrom } from "../saas/plan";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { Button } from "../components/primitives";
 import { fyLabel } from "../domain/numbering/docNumber";
@@ -95,12 +97,29 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
   ]);
   const current = section?.items.find((i) => i.id === view);
 
+  /* Subscription edition: screens the plan doesn't include stay in the menu
+     with a lock, and open "Your plan" on that feature instead. */
+  const workspace = useWorkspaceInfo();
+  const locked = useMemo(() => lockedViews(workspace), [workspace]);
+  const nextPlan = workspace ? upgradesFrom(workspace).at(-1) : undefined;
+  const lockedCount = workspace?.catalog?.modules.filter((m) => workspace.modules != null && !workspace.modules.includes(m.key)).length ?? 0;
+
   const go = (id: string) => {
-    onNavigate(id);
+    if (locked.has(id)) {
+      try { sessionStorage.setItem("plan.focus", id); } catch { /* private mode */ }
+      onNavigate("plan");
+    } else {
+      onNavigate(id);
+    }
     setMenuOpen(false);
   };
 
-  const nav = NAV.map((sec) => ({ ...sec, items: sec.items.map((i) => ({ ...i, badge: badges[i.id] || undefined })) }));
+  const nav = NAV.map((sec) => ({
+    ...sec,
+    items: sec.items
+      .filter((i) => IS_SAAS || i.id !== "plan")
+      .map((i) => ({ ...i, badge: badges[i.id] || undefined })),
+  }));
 
   return (
     <div className="shell">
@@ -132,6 +151,12 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
           />
         </div>
 
+        {IS_SAAS && nextPlan ? (
+          <button type="button" className="rail-upgrade" onClick={() => onNavigate("plan")}>
+            <span aria-hidden>✨</span>
+            <span>Unlock {lockedCount ? `${lockedCount} more feature${lockedCount === 1 ? "" : "s"}` : "more"} with <b>{nextPlan.name}</b></span>
+          </button>
+        ) : null}
         <nav className="rail-nav scroll" aria-label="Main">
           {nav.map((sec) => (
             <div key={sec.label} className="rail-group">
@@ -140,12 +165,14 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
                 <button
                   key={item.id}
                   type="button"
-                  className="rail-item"
+                  className={"rail-item" + (locked.has(item.id) ? " is-locked" : "")}
                   aria-current={item.id === view ? "page" : undefined}
                   onClick={() => go(item.id)}
+                  title={locked.has(item.id) ? `${locked.get(item.id)?.label} — upgrade to unlock` : undefined}
                 >
                   <NavIcon id={item.id} />
                   <span className="rail-label">{item.label}</span>
+                  {locked.has(item.id) ? <span className="rail-lock" aria-label="Not in your plan">🔒</span> : null}
                   {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
                   {item.id === view ? (
                     <motion.span

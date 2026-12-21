@@ -1,6 +1,7 @@
 import { runInTenant } from "./context.mjs";
 import { loadTenant, tenantsForJobs } from "./control.mjs";
 import { allows, refusal } from "./licence.mjs";
+import { moduleForRoute, moduleLabel, planIncludes } from "./modules.mjs";
 
 /**
  * Wrap the Functions `app` so that every route and every timer the CRM
@@ -56,6 +57,14 @@ export function tenantHttpHandler(route, handler, { load = loadTenant } = {}) {
     if (!allows(status, kindOf(route, method))) {
       return json(402, { error: refusal(status), licence: status });
     }
+    /* A part of the CRM their plan does not include. */
+    const mod = moduleForRoute(route);
+    if (mod && !planIncludes(tenant.modules, mod)) {
+      return json(403, {
+        error: `${moduleLabel(mod)} isn't included in your ${tenant.planName ?? "current"} plan. Ask us to upgrade to use it.`,
+        upgrade: mod,
+      });
+    }
     const ctx = { ...tenant, readOnly: status === "readonly" };
     return runInTenant(ctx, () => handler(request, context));
   };
@@ -66,6 +75,7 @@ export function tenantTimerHandler(name, handler, { list = tenantsForJobs } = {}
     const tenants = await list();
     for (const t of tenants) {
       if (!allows(t.licence?.status, "job")) continue;
+      if (!planIncludes(t.modules, moduleForRoute(name))) continue;
       try {
         await runInTenant({ ...t, readOnly: false }, () => handler(timer, context));
       } catch (err) {

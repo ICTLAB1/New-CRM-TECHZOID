@@ -7,6 +7,7 @@ import { applyCoupon, couponProblem, licenceState, proratedSeats, quote, termEnd
 import { currentTenant } from "./context.mjs";
 import { seatCheck } from "./licence.mjs";
 import { platformSupport, sendAccessEmail } from "./support.mjs";
+import { CORE, MODULES } from "./modules.mjs";
 
 /**
  * The owner's console API — /api/platform/<action>.
@@ -127,7 +128,7 @@ const actions = {
       `select count(*) filter (where status in ('open','in_progress','waiting_customer'))::int active,
               count(*) filter (where support_unread and status not in ('resolved','closed'))::int unread
          from support_tickets`)).rows[0];
-    return { tenants, plans, support, today: todayIST() };
+    return { tenants, plans, support, today: todayIST(), catalog: { core: CORE, modules: MODULES.map(({ key, label, description }) => ({ key, label, description })) } };
   },
 
   async get(b) {
@@ -437,14 +438,18 @@ const actions = {
     const code = str(b.code, 40).toLowerCase();
     if (!/^[a-z][a-z0-9_-]{1,39}$/.test(code)) throw new Fail(400, "Plan code: lowercase letters and digits.");
     await cq(
-      `insert into plans (code, name, price_per_user_month, min_users, three_year_discount, features, active, sort)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+      `insert into plans (code, name, price_per_user_month, min_users, three_year_discount, features, active, sort, modules, description)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        on conflict (code) do update set name = excluded.name, price_per_user_month = excluded.price_per_user_month,
          min_users = excluded.min_users, three_year_discount = excluded.three_year_discount,
-         features = excluded.features, active = excluded.active, sort = excluded.sort`,
+         features = excluded.features, active = excluded.active, sort = excluded.sort,
+         modules = excluded.modules, description = excluded.description`,
       [code, str(b.name, 80) || code, Number(b.price) || 0, int(b.minUsers) || 1, Number(b.threeYearDiscount) || 0,
-       JSON.stringify((b.features ?? []).map((f) => str(f, 120)).filter(Boolean)), b.active !== false, int(b.sort) || 0]);
+       JSON.stringify((b.features ?? []).map((f) => str(f, 120)).filter(Boolean)), b.active !== false, int(b.sort) || 0,
+       b.modules === null ? null : (Array.isArray(b.modules) ? b.modules : []).filter((k) => MODULES.some((m) => m.key === k)),
+       str(b.description, 300)]);
     await audit(null, admin, "plan_saved", { code });
+    forgetTenant();
     return { ok: true };
   },
 };
@@ -555,8 +560,22 @@ export async function handleWorkspace(request) {
     accent: t.branding?.accent || null,
     status: l.status, endsOn: l.endsOn, daysLeft: l.daysLeft ?? 0, expiringSoon: !!l.expiringSoon,
     graceDaysLeft: l.graceDaysLeft ?? null, lockInDays: l.lockInDays ?? null, plan: l.plan,
+    planName: t.planName ?? l.plan ?? null, modules: t.modules ?? null,
     support: process.env.SAAS_SUPPORT_EMAIL || "",
   };
+  /* What every plan includes, for the "Your plan" screen and the locks in
+     the menu. Prices are the public list prices. */
+  try {
+    const { rows } = await cq(
+      `select code, name, price_per_user_month, min_users, three_year_discount, features, modules, description, sort
+         from plans where active and code <> 'trial' order by sort, price_per_user_month`);
+    out.plans = rows.map((p) => ({
+      code: p.code, name: p.name, price: Number(p.price_per_user_month), minUsers: p.min_users,
+      threeYearDiscount: Number(p.three_year_discount), features: p.features ?? [], modules: p.modules ?? null,
+      description: p.description ?? "",
+    }));
+  } catch { out.plans = []; }
+  out.catalog = { core: CORE, modules: MODULES.map(({ key, label, description, nav }) => ({ key, label, description, nav })) };
   /* Seat numbers only for someone signed in to this workspace. */
   const auth = String(request.headers?.get?.("authorization") ?? "");
   if (/^Bearer\s+\S+/.test(auth)) {

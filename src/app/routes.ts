@@ -24,7 +24,7 @@ export const VIEWS: readonly string[] = [
   "invoices", "mail", "orders", "payment-tracker", "pipeline", "price-book",
   "whatsapp",
   "proformas", "prospects", "purchase-orders", "quotations", "receivables",
-  "renewals", "reports", "scan", "settings", "subscriptions", "tasks", "team",
+  "renewals", "reports", "scan", "settings", "subscriptions", "tasks", "team", "plan",
 ];
 
 const KNOWN = new Set(VIEWS);

@@ -17,6 +17,10 @@ const sellerStateOf = (settings: Record<string, unknown>): string =>
 import { useToast } from "../components/Toast";
 import { applyStage, type LostDetail, type StageId } from "../domain/pipeline/stages";
 import { AppShell, PageHead } from "./AppShell";
+import { IS_SAAS } from "../domain/edition";
+import { PlanView } from "../saas/PlanView";
+import { useWorkspaceInfo } from "../saas/workspace";
+import { lockedViews } from "../saas/plan";
 import { BroadcastPopup } from "../features/broadcasts/BroadcastPopup";
 import { Card } from "../components/primitives";
 import { CustomersScreen } from "../features/customers/CustomersScreen";
@@ -146,6 +150,10 @@ export function Workbench({
 
   const { customers, quotations, proformas, purchaseOrders, invoices, orders, challans, subscriptions } = data;
   const isAdmin = user.role === "Admin";
+  /* Subscription edition: a screen the plan doesn't include (reached by a
+     link or a bookmark) shows "Your plan" on that feature instead. */
+  const planInfo = useWorkspaceInfo();
+  const planLocked = lockedViews(planInfo);
   const canEditSettings = isAdmin || user.role === "Manager";
 
   /**
@@ -355,7 +363,9 @@ export function Workbench({
           somebody wherever they happen to be looking. */}
       <BroadcastPopup names={new Map(team.map((m) => [m.id, m.name]))} />
 
-      {view === "dashboard" ? (
+      {IS_SAAS && (view === "plan" || planLocked.has(view)) ? (
+        <PlanView key={view} isAdmin={isAdmin} focus={view === "plan" ? undefined : view} />
+      ) : view === "dashboard" ? (
         <DashboardScreen
           workspace={analytics}
           users={team}

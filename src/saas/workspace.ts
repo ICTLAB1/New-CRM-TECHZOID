@@ -91,6 +91,12 @@ export function installWorkspaceFetch(): void {
 
 /* ── what the server says about this workspace ───────────────────────── */
 
+export interface ModuleInfo { key: string; label: string; description: string; nav: string[] }
+export interface PlanOffer {
+  code: string; name: string; price: number; minUsers: number; threeYearDiscount: number;
+  features: string[]; modules: string[] | null; description: string;
+}
+
 export interface WorkspaceInfo {
   slug: string;
   companyName: string;
@@ -102,6 +108,11 @@ export interface WorkspaceInfo {
   graceDaysLeft: number | null;
   lockInDays: number | null;
   plan: string | null;
+  planName?: string | null;
+  /** Module keys the plan includes; null = everything. */
+  modules?: string[] | null;
+  plans?: PlanOffer[];
+  catalog?: { core: { label: string; description: string }[]; modules: ModuleInfo[] };
   support: string;
   seats?: { allowed: boolean; limit: number; used: number; free: number };
 }

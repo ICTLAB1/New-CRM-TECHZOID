@@ -110,6 +110,9 @@ export const NAV: NavSection[] = [
          waiting is somebody's quotation that cannot be sent. */
       { id: "discount-approvals", label: "Approvals" },
       { id: "team", label: "Team" },
+      /* Subscription edition only (AppShell hides it otherwise): the plan,
+         what it includes, and the way to more. */
+      { id: "plan", label: "Your plan" },
       /* Team is who can sign in; Companies is which business each of them
          works in, and with what authority there. Neighbours because that is
          the order somebody does them in. */
