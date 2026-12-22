@@ -1,5 +1,8 @@
 {
   "navigationFallback": { "rewrite": "/index.html", "exclude": ["/img/*", "*.html", "*.css", "*.js", "*.jpg", "*.png", "*.svg"] },
   "mimeTypes": { ".html": "text/html", ".jpg": "image/jpeg" },
-  "globalHeaders": { "cache-control": "public, max-age=600" }
+  "routes": [
+    { "route": "/img/*", "headers": { "cache-control": "public, max-age=604800" } }
+  ],
+  "globalHeaders": { "cache-control": "no-cache, must-revalidate" }
 }
