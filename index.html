@@ -11,6 +11,32 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="TechZoid" />
     <title>TechZoid CRM</title>
+
+    <!-- WHAT A SHARED LINK LOOKS LIKE.
+         Every link this CRM hands out — a customer's registration form, a
+         portal link, a supplier's quoting page — is pasted into WhatsApp or
+         an email. Without these it arrives as bare text, which reads like
+         something nobody should click. WhatsApp and Outlook do not run
+         JavaScript, so this has to be in the HTML they are served, not set
+         by the app once it has loaded.
+
+         DELIBERATELY SAYS NOTHING SPECIFIC. One file serves every route,
+         including the signed-in CRM, so the card names the company and
+         nothing else: a description mentioning a customer, a quotation or
+         an invoice would be wrong on most links and would leak on some. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TechZoid Technologies" />
+    <meta property="og:title" content="TechZoid Technologies" />
+    <meta property="og:description" content="Connect, Communicate &amp; Collaborate" />
+    <meta property="og:image" content="https://crm.ttpldelhi.com/brand/link-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="TechZoid Technologies" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="TechZoid Technologies" />
+    <meta name="twitter:description" content="Connect, Communicate &amp; Collaborate" />
+    <meta name="twitter:image" content="https://crm.ttpldelhi.com/brand/link-card.png" />
+    <meta name="description" content="TechZoid Technologies — Connect, Communicate &amp; Collaborate" />
   </head>
   <body>
     <div id="root"></div>
