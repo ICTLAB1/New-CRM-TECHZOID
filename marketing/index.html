@@ -222,6 +222,11 @@
   .pad{padding:16px 0 72px}
   .pad-sm{padding:56px 0}
 
+  /* video section */
+  .vsec{padding:58px 0 24px}
+  .vframe{max-width:900px;margin:22px auto 0;border-radius:18px;overflow:hidden;background:#0b1f36;box-shadow:0 34px 80px -34px rgba(5,20,40,.6),0 0 0 1px rgba(255,255,255,.04)}
+  .vframe video{display:block;width:100%;height:auto}
+
   /* pricing */
   .toggle{display:flex;justify-content:center;margin:6px 0 36px}
   .toggle .seg{display:inline-flex;background:#eef1f6;border-radius:12px;padding:5px;gap:4px}
@@ -374,6 +379,7 @@
       </button>
       <nav class="nav-links" id="nl">
         <a class="lk" href="#features">Features</a>
+        <a class="lk" href="#watch">Watch Demo</a>
         <a class="lk" href="#pricing">Pricing</a>
         <a class="lk" href="#detail">What's included</a>
         <a class="btn btn-login" href="https://app.zoidflow.com">Login</a>
@@ -418,18 +424,18 @@
 <main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Good morning, Rajesh 👋</div><div class="hs">Here's your business summary for today.</div>
 <div class="kpis"><div class="kpi"><span class="ki" style="background:#3f6fd8"></span><span>Leads</span><b class="ctr" data-to="248">0</b><em>▲ 18%</em></div><div class="kpi"><span class="ki" style="background:#7a5af5"></span><span>Deals</span><b class="ctr" data-to="96">0</b><em>▲ 24%</em></div><div class="kpi"><span class="ki" style="background:#f58220"></span><span>Revenue</span><b class="ctr" data-to="18.4" data-pre="₹" data-suf="L" data-dec="1">₹0L</b><em>▲ 32%</em></div><div class="kpi"><span class="ki" style="background:#e0a030"></span><span>Outstanding</span><b class="ctr" data-to="3.2" data-pre="₹" data-suf="L" data-dec="1">₹0L</b></div></div>
 <div class="drow"><div class="panel"><h4>Sales pipeline</h4>
-<div class="pline"><span class="lab">New lead</span><span class="track"><i class="gw" data-w="84" style="background:#3f6fd8"></i></span><span class="v">64</span></div>
-<div class="pline"><span class="lab">Qualified</span><span class="track"><i class="gw" data-w="58" style="background:#6b4ff0"></i></span><span class="v">42</span></div>
-<div class="pline"><span class="lab">Quotation</span><span class="track"><i class="gw" data-w="40" style="background:#f58220"></i></span><span class="v">28</span></div>
-<div class="pline"><span class="lab">Negotiate</span><span class="track"><i class="gw" data-w="24" style="background:#e0a030"></i></span><span class="v">16</span></div>
-<div class="pline"><span class="lab">Won</span><span class="track"><i class="gw" data-w="100" style="background:#1f9d61"></i></span><span class="v">96</span></div></div>
+<div class="pline"><span class="lab">New lead</span><span class="track"><i class="gw" data-w="84" style="background:#3f6fd8"></i></span><span class="v ctr" data-to="64">0</span></div>
+<div class="pline"><span class="lab">Qualified</span><span class="track"><i class="gw" data-w="58" style="background:#6b4ff0"></i></span><span class="v ctr" data-to="42">0</span></div>
+<div class="pline"><span class="lab">Quotation</span><span class="track"><i class="gw" data-w="40" style="background:#f58220"></i></span><span class="v ctr" data-to="28">0</span></div>
+<div class="pline"><span class="lab">Negotiate</span><span class="track"><i class="gw" data-w="24" style="background:#e0a030"></i></span><span class="v ctr" data-to="16">0</span></div>
+<div class="pline"><span class="lab">Won</span><span class="track"><i class="gw" data-w="100" style="background:#1f9d61"></i></span><span class="v ctr" data-to="96">0</span></div></div>
 <div class="panel"><h4>Sales trend</h4><div class="bars"><i class="bar gh" data-h="38"></i><i class="bar alt gh" data-h="52"></i><i class="bar gh" data-h="46"></i><i class="bar alt gh" data-h="66"></i><i class="bar gh" data-h="72"></i><i class="bar alt gh" data-h="92"></i></div><div class="bars-x"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div></div></div>
 </main></div></div>
 <div class="scr" data-scene="pipe"><div class="dash">
 <aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div><div class="dnav"><i></i> Dashboard</div><div class="dnav"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav on"><i></i> Pipeline</div><div class="dnav"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
 <main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Sales Pipeline</div><div class="hs">Drag deals from stage to stage.</div>
-<div class="kb"><div class="kcol"><h5>New Lead <i>64</i></h5><div class="kcard b rv"><b>Acme Industries</b><span>₹2.4L · Delhi</span></div><div class="kcard b rv"><b>Zenith Infotech</b><span>₹1.1L · Pune</span></div><div class="kcard b rv"><b>Orbit Traders</b><span>₹85K · Noida</span></div></div>
-<div class="kcol"><h5>Proposal <i>28</i></h5><div class="kcard rv"><b>Nova Systems</b><span>₹3.2L · Mumbai</span></div><div class="kcard rv"><b>Peak Solutions</b><span>₹1.8L · Jaipur</span></div></div>
+<div class="kb"><div class="kcol"><h5>New Lead <i class="ctr" data-to="64">0</i></h5><div class="kcard b rv"><b>Acme Industries</b><span>₹2.4L · Delhi</span></div><div class="kcard b rv"><b>Zenith Infotech</b><span>₹1.1L · Pune</span></div><div class="kcard b rv"><b>Orbit Traders</b><span>₹85K · Noida</span></div></div>
+<div class="kcol"><h5>Proposal <i class="ctr" data-to="28">0</i></h5><div class="kcard rv"><b>Nova Systems</b><span>₹3.2L · Mumbai</span></div><div class="kcard rv"><b>Peak Solutions</b><span>₹1.8L · Jaipur</span></div></div>
 <div class="kcol"><h5>Won <i class="wonc ctr" data-to="96">95</i></h5><div class="kcard g rv"><b>Summit Corp</b><span>₹4.5L · ✓ Closed</span></div><div class="kcard g wonnew"><b>Delta Retail</b><span>₹2.9L · ✓ Closed</span></div></div></div>
 </main></div></div>
 <div class="scr" data-scene="quote"><div class="dash">
@@ -465,7 +471,7 @@
 <div class="rlbl"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div></div>
 </main></div></div>
 <div class="ddots"><i></i><i></i><i></i><i></i><i></i></div>
-</div></div>
+</div></div></div>
           </div>
           <div class="base"></div>
         </div>
@@ -490,6 +496,20 @@
 
   <svg class="wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60 C 360 10 1080 10 1440 60 L1440 60 L0 60 Z"/></svg>
 </div>
+
+<!-- ===== SEE IT IN ACTION (video) ===== -->
+<section class="vsec" id="watch">
+  <div class="wrap">
+    <div class="shead">
+      <div class="rule"></div>
+      <h2>See <span class="zf">Zoid<em>Flow</em></span> in Action</h2>
+      <p>Watch the complete CRM at work — dashboard, pipeline, GST quotations, WhatsApp, orders and reports.</p>
+    </div>
+    <div class="vframe">
+      <video src="video/zoidflow-demo.mp4" poster="video/poster.jpg" controls autoplay muted loop playsinline preload="metadata"></video>
+    </div>
+  </div>
+</section>
 
 <!-- ===== PRICING ===== -->
 <section class="pad" id="pricing">
