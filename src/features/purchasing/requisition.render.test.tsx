@@ -174,9 +174,12 @@ describe("sending", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("will not send with nobody chosen", () => {
+  it("will not send with nobody chosen, AND SAYS WHAT IS MISSING", () => {
+    /* The button is disabled, so its words are the only thing telling
+       somebody why. It used to read "Send to … suppliers", which reads
+       as a loading state rather than as an instruction. */
     const { onSend } = show({ chosen: [] });
-    const button = screen.getByRole("button", { name: /^Send to/ });
+    const button = screen.getByRole("button", { name: "Choose who to ask" });
     expect(button.hasAttribute("disabled")).toBe(true);
     fireEvent.click(button);
     expect(onSend).not.toHaveBeenCalled();

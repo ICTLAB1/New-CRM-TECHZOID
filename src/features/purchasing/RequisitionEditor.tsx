@@ -264,7 +264,13 @@ export function RequisitionEditor({
             title={ready ? undefined : "Add at least one line and choose a supplier."}
             onClick={onSend}
           >
-            Send to {chosen.size || "…"} supplier{chosen.size === 1 ? "" : "s"}
+            {/* AN ELLIPSIS READ AS A LOADING STATE. With nobody chosen
+                the button is disabled anyway, so its words are the only
+                thing saying what is missing — and "Send to … suppliers"
+                said nothing. */}
+            {chosen.size === 0
+              ? "Choose who to ask"
+              : `Send to ${chosen.size} supplier${chosen.size === 1 ? "" : "s"}`}
           </Button>
           {lines.length > 0 ? (
             <span className="field-hint">
