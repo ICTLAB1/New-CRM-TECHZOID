@@ -127,6 +127,45 @@ describe("a quotation to a UAE customer", () => {
   });
 });
 
+describe("when the branch mailbox is refused", () => {
+  it("SAYS WHAT TO DO, rather than leaving a red box nobody can act on", async () => {
+    /* The From was chosen by the rule, not by the person. A refusal
+       naming a mailbox they never picked is a dead end unless it says
+       how to get past it — and switching it for them would change which
+       address the customer sees, behind their back. */
+    const { IntegrationError } = await import("../../integrations/api");
+    accounts.mockResolvedValue([VIKAS_IN, VIKAS_AE]);
+    const doc = docFor("United Arab Emirates") as never;
+    const totals = computeDocument(doc, "Delhi");
+    render(
+      <ToastProvider>
+        <DocumentActions
+          api={{ sendEmail: vi.fn(async () => { throw new IntegrationError("Could not check that you may send from that mailbox. Try again.", 500); }) } as never}
+          doc={doc}
+          docType="quotation"
+          model={buildDocumentModel({ doc, docType: "quotation", settings, totals, template: DEFAULT_DOC_TEMPLATE } as never)}
+          rows={totals.rows}
+          totals={totals}
+          settings={settings}
+          currentUser={{ id: "u1", name: "Vikas G", email: "hr.vikas@techzoidtechnologies.com" }}
+        />
+      </ToastProvider>,
+    );
+    await openEmail();
+    await waitFor(() => expect(from()).toBe(VIKAS_AE.id));
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+
+    await waitFor(() => expect(screen.getByText(/Could not check that you may send/)).toBeTruthy());
+    /* Scoped to the refusal itself: the address is also in the picker,
+       and finding it there would prove nothing. */
+    const said = screen.getByText(/Could not check that you may send/).textContent ?? "";
+    expect(said).toContain("Change “Send from” to your own mailbox");
+    expect(said).toContain("vikas.g@techzoid.ae");
+    expect(said).toContain("United Arab Emirates");
+  });
+
+});
+
 describe("a quotation to an Indian customer", () => {
   it("IS LEFT EXACTLY AS IT WAS", async () => {
     /* No UAE address on it anywhere, and the From untouched. */

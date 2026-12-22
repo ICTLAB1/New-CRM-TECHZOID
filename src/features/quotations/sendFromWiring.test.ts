@@ -92,6 +92,13 @@ describe("what the picker shows", () => {
     expect(SOURCE).toMatch(/\.catch\(\(\) => \{ if \(live\) \{ setMailboxes\(\[\]\);/);
   });
 
+  it("FORGETS THE BRANCH ONCE SOMEBODY PICKS A MAILBOX THEMSELVES", () => {
+    /* A refused send explains a From the RULE chose, because the person
+       never picked it. Once they have picked one, repeating that
+       explanation reads as the CRM second-guessing a choice they made. */
+    expect(SOURCE).toMatch(/setFromAccountId\(e\.target\.value\); setBranchChose\(false\);/);
+  });
+
   it("AND SAYS THE ANSWER CAME BACK EVEN WHEN IT FAILED", () => {
     /* The branch rule waits for the mailbox list before deciding which
        arm of the company a document leaves from. A failure that never

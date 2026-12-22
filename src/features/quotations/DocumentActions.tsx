@@ -818,6 +818,10 @@ function EmailDialog({
    * never do.
    */
   const branchApplied = useRef(false);
+  /* Whether the From in the box was chosen by the branch rule rather
+     than by the person. It changes what a refusal means: a mailbox they
+     never picked cannot be left to them to puzzle out. */
+  const [branchChose, setBranchChose] = useState(false);
   useEffect(() => { if (!open) branchApplied.current = false; }, [open]);
   useEffect(() => {
     if (!open || branchApplied.current || !branch.branch) return;
@@ -827,7 +831,7 @@ function EmailDialog({
        mailbox arrived — then never looked again. */
     if (!mailboxesLoaded) return;
     branchApplied.current = true;
-    if (branch.from) setFromAccountId(branch.from.id);
+    if (branch.from) { setFromAccountId(branch.from.id); setBranchChose(true); }
     if (branch.cc.length) {
       setCc((cur) => {
         const have = new Set(cur.split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
@@ -952,7 +956,18 @@ function EmailDialog({
       onSent?.();
       onClose();
     } catch (err) {
-      setError(err instanceof IntegrationError ? err.message : "Couldn't send that email.");
+      const said = err instanceof IntegrationError ? err.message : "Couldn't send that email.";
+      /* A MAILBOX NOBODY CHOSE MUST NOT BE A DEAD END. The branch rule
+         picked this From because the customer is abroad; if the server
+         will not let it be used, the person reading the refusal never
+         asked for it and has no reason to connect the two. Say what to
+         do, rather than leaving a red box they can only press again.
+         Never switched automatically: which address a customer sees a
+         quotation come from is not something to change behind
+         somebody's back. */
+      setError(branchChose && fromAccountId
+        ? `${said} This was set to go from ${chosenMailbox?.email ?? "the branch mailbox"} because the customer is in ${branch.branch?.country ?? "another country"}. Change “Send from” to your own mailbox to send it now, or ask an admin to grant you that mailbox.`
+        : said);
     }
     setBusy(false);
   };
@@ -1038,7 +1053,10 @@ function EmailDialog({
                   ? `The customer sees ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
                   : "The customer sees your own address, and the copy lands in your Sent Items."}
             >
-              <Select value={fromAccountId} onChange={(e) => setFromAccountId(e.target.value)}>
+              <Select
+                value={fromAccountId}
+                onChange={(e) => { setFromAccountId(e.target.value); setBranchChose(false); }}
+              >
                 <option value="">My own mailbox</option>
                 {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}
               </Select>
