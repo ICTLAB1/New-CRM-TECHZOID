@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mySendingAccounts, type SendingAccount } from "../../data/outreach";
 import { Button } from "../../components/primitives";
 import { senderNumber } from "../../domain/outreach/profileMail";
 import { useToast } from "../../components/Toast";
+import { branchSend } from "../../domain/customers/branchSender";
 import { Confirm, Modal } from "../../components/Modal";
 import { Field, Input, Select, Textarea } from "../../components/primitives";
 import { WhatsAppDialog } from "../integrations/WhatsAppDialog";
@@ -561,6 +562,11 @@ export function DocumentActions({
         armable={armable}
         cannotArm={cannotArm}
         onSent={onSent}
+        /* WHICH ARM OF THE COMPANY SELLS TO THEM. Never on a purchase
+           order: that goes to a supplier, and which of our companies is
+           buying is not decided by where the customer is. */
+        branchCountry={isPo ? "" : (doc.billCountry || customer?.country || "")}
+        settings={settings}
         getAttachment={async () => pdfAttachment(renderOpts)}
       />
 
@@ -589,6 +595,8 @@ export function DocumentActions({
           followUp={followUpFacts}
           title="Follow up"
           description="Pick how this should read, then edit it. It goes out now, from your mailbox."
+          branchCountry={isPo ? "" : (doc.billCountry || customer?.country || "")}
+          settings={settings}
           getAttachment={async () => pdfAttachment(renderOpts)}
         />
       ) : null}
@@ -682,6 +690,14 @@ interface EmailDialogProps {
   followUp?: FollowUpFacts;
   /** False where the customer already has the file. */
   attachByDefault?: boolean;
+  /**
+   * Where this customer is, and the workspace's settings — so a
+   * document to a country the company has its own arm in opens on that
+   * arm's mailbox, with that arm's people copied. See
+   * domain/customers/branchSender.
+   */
+  branchCountry?: string;
+  settings?: Record<string, unknown>;
   /** Which company is sending, so the server can attach its profile PDF
    *  beside the document. Checked there against the sender's memberships. */
   companyId?: string | null;
@@ -705,6 +721,7 @@ function EmailDialog({
   open, api, defaultTo = "", defaultCc = "", defaultSubject, defaultMessage,
   sender, company, quotation, greeting = null, followUp, attachByDefault = true, armable = null,
   cannotArm = null, onSent, title, description, getAttachment, onClose, companyId = null,
+  branchCountry = "", settings: workspaceSettings,
 }: EmailDialogProps) {
   const toast = useToast();
   const [to, setTo] = useState(defaultTo);
@@ -728,6 +745,11 @@ function EmailDialog({
      the same rule the server checks (may_send_from, supabase/073), so a
      mailbox offered here is one the send will accept. */
   const [mailboxes, setMailboxes] = useState<SendingAccount[]>([]);
+  /* WHETHER THE ANSWER HAS COME BACK, which an empty list cannot say:
+     "none yet" and "none at all" look identical in it, and acting on the
+     first as though it were the second is how the branch below decided
+     there was no .ae mailbox a moment before one arrived. */
+  const [mailboxesLoaded, setMailboxesLoaded] = useState(false);
   const [fromAccountId, setFromAccountId] = useState("");
   /* Where a reply lands, as a CHOICE and not an address: "me" is the
      salesperson, "mailbox" is whatever is selected above. Sending an
@@ -763,14 +785,57 @@ function EmailDialog({
   useEffect(() => {
     if (!open) return;
     let live = true;
+    setMailboxesLoaded(false);
     mySendingAccounts()
-      .then((rows) => { if (live) setMailboxes(rows); })
+      .then((rows) => { if (live) { setMailboxes(rows); setMailboxesLoaded(true); } })
       /* A picker that cannot be filled is not an error on a quotation
          somebody is trying to send: it simply does not appear, and the
          mail goes from their own mailbox as it always did. */
-      .catch(() => { if (live) setMailboxes([]); });
+      .catch(() => { if (live) { setMailboxes([]); setMailboxesLoaded(true); } });
     return () => { live = false; };
   }, [open]);
+
+  /**
+   * The arm of the company this customer belongs to.
+   *
+   * Computed here rather than by the caller because it needs the list of
+   * mailboxes THIS person may send from, which only this dialog loads.
+   */
+  const branch = useMemo(() => branchSend({
+    country: branchCountry,
+    settings: workspaceSettings,
+    mailboxes,
+    meEmail: sender.email,
+  }), [branchCountry, workspaceSettings, mailboxes, sender.email]);
+
+  /**
+   * Open on the branch's mailbox, with the branch's people copied.
+   *
+   * ONCE PER OPENING, AND NEVER OVER A CHOICE. The mailboxes arrive a
+   * moment after the dialog opens, so this cannot run with the other
+   * seeding above; and re-running it would undo a From somebody had
+   * deliberately changed back, which is the one thing a pre-fill must
+   * never do.
+   */
+  const branchApplied = useRef(false);
+  useEffect(() => { if (!open) branchApplied.current = false; }, [open]);
+  useEffect(() => {
+    if (!open || branchApplied.current || !branch.branch) return;
+    /* NOT BEFORE THE ANSWER IS IN. An empty list means "not yet" as
+       often as it means "none", and acting on it put the Indian address
+       in the From and both colleagues in the Cc a moment before the .ae
+       mailbox arrived — then never looked again. */
+    if (!mailboxesLoaded) return;
+    branchApplied.current = true;
+    if (branch.from) setFromAccountId(branch.from.id);
+    if (branch.cc.length) {
+      setCc((cur) => {
+        const have = new Set(cur.split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+        const add = branch.cc.filter((x) => !have.has(x.toLowerCase()));
+        return add.length ? [cur.trim(), ...add].filter(Boolean).join(", ") : cur;
+      });
+    }
+  }, [open, branch, mailboxesLoaded]);
 
   /* The mailbox actually chosen, if it is still on offer. */
   const chosenMailbox = mailboxes.find((m) => m.id === fromAccountId) ?? null;
@@ -950,6 +1015,14 @@ function EmailDialog({
           </Field>
         </div>
 
+        {/* THE WRONG COMPANY, SAID OUT LOUD. The branch applies and no
+            mailbox on its domain is connected, so this is going out from
+            the other arm of the business. It is not blocked — a quotation
+            nobody can send helps nobody — but it is not quiet either. */}
+        {branch.warning ? (
+          <div className="notice notice-warn"><span>{branch.warning}</span></div>
+        ) : null}
+
         {/* ── WHO IT COMES FROM ────────────────────────────────────────
             SHOWN ONLY WHEN THERE IS A CHOICE. Most people have one
             mailbox, and a select with a single option spends the reader's
@@ -959,9 +1032,11 @@ function EmailDialog({
           <div className="grid grid-2">
             <Field
               label="Send from"
-              hint={chosenMailbox
-                ? `The customer sees ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
-                : "The customer sees your own address, and the copy lands in your Sent Items."}
+              hint={branch.branch && chosenMailbox && chosenMailbox.id === branch.from?.id
+                ? `${branch.branch.country}, so this goes from ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
+                : chosenMailbox
+                  ? `The customer sees ${chosenMailbox.email}. A copy lands in that mailbox's Sent Items, not yours.`
+                  : "The customer sees your own address, and the copy lands in your Sent Items."}
             >
               <Select value={fromAccountId} onChange={(e) => setFromAccountId(e.target.value)}>
                 <option value="">My own mailbox</option>

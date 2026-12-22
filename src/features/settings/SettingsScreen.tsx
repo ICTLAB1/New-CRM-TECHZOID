@@ -6,6 +6,7 @@ import { SignaturePanel } from "./SignaturePanel";
 import { FeedbackTemplatePanel } from "./FeedbackTemplatePanel";
 import { SalariesPanel } from "./SalariesPanel";
 import { AccountantPanel } from "./AccountantPanel";
+import { BranchesPanel } from "./BranchesPanel";
 import { WhatsAppPanel } from "./WhatsAppPanel";
 import { RenewalRemindersPanel } from "./RenewalRemindersPanel";
 import type { IntegrationsApi } from "../../integrations/api";
@@ -57,7 +58,7 @@ export interface SettingsScreenProps {
   users?: { id: string; name: string; role: string }[];
 }
 
-type Tab = "company" | "document" | "numbering" | "terms" | "features" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback" | "accountant";
+type Tab = "company" | "document" | "numbering" | "terms" | "features" | "incentives" | "fields" | "backup" | "brands" | "followups" | "bank" | "signature" | "whatsapp" | "renewals" | "feedback" | "accountant" | "branches";
 
 const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -81,6 +82,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
           { id: "bank", label: "Bank accounts" },
           { id: "terms", label: "Default terms" },
           { id: "accountant", label: "The accountant" },
+          { id: "branches", label: "Other arms" },
           { id: "features", label: "Product features" },
           { id: "followups", label: "Follow-ups" },
           { id: "whatsapp", label: "WhatsApp" },
@@ -103,6 +105,7 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
         {tab === "bank" ? <BankAccountsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "terms" ? <TermsPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "accountant" ? <AccountantPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
+        {tab === "branches" ? <BranchesPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}
         {tab === "followups" ? <FollowUpPanel settings={settings} canEdit={canEdit} api={api} onChange={onChange} /> : null}
         {tab === "whatsapp" ? <WhatsAppPanel settings={settings} canEdit={canEdit} companyId={companyId ?? null} onChange={onChange} /> : null}
         {tab === "renewals" ? <RenewalRemindersPanel settings={settings} canEdit={canEdit} onChange={onChange} /> : null}

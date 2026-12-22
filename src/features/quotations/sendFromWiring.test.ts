@@ -87,7 +87,16 @@ describe("what the picker shows", () => {
 
   it("LETS A QUOTATION STILL BE SENT when the mailbox list cannot be read", () => {
     /* A picker that cannot be filled is not an error on a quotation
-       somebody is trying to send. */
-    expect(SOURCE).toMatch(/\.catch\(\(\) => \{ if \(live\) setMailboxes\(\[\]\); \}\)/);
+       somebody is trying to send: the list goes empty and nothing is
+       thrown. */
+    expect(SOURCE).toMatch(/\.catch\(\(\) => \{ if \(live\) \{ setMailboxes\(\[\]\);/);
+  });
+
+  it("AND SAYS THE ANSWER CAME BACK EVEN WHEN IT FAILED", () => {
+    /* The branch rule waits for the mailbox list before deciding which
+       arm of the company a document leaves from. A failure that never
+       marked itself settled would leave it waiting forever, so the
+       catch has to report it as answered too. */
+    expect(SOURCE).toMatch(/\.catch\(\(\) => \{ if \(live\) \{ setMailboxes\(\[\]\); setMailboxesLoaded\(true\); \} \}\)/);
   });
 });
