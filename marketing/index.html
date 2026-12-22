@@ -131,6 +131,54 @@
   .bars .bar.alt{background:linear-gradient(var(--purple),#a68cff)}
   .bars-x{display:flex;gap:5px;margin-top:3px}.bars-x span{flex:1;text-align:center;font-size:7px;color:var(--muted)}
 
+  /* ===== animated demo running inside the laptop ===== */
+  .demo{position:relative;height:100%;width:100%}
+  .demo .scr{position:absolute;inset:0;opacity:0;animation:scrcycle 20s infinite}
+  .demo .scr:nth-child(1){animation-delay:0s}
+  .demo .scr:nth-child(2){animation-delay:4s}
+  .demo .scr:nth-child(3){animation-delay:8s}
+  .demo .scr:nth-child(4){animation-delay:12s}
+  .demo .scr:nth-child(5){animation-delay:16s}
+  @keyframes scrcycle{0%{opacity:0;transform:scale(1.03)}3%{opacity:1;transform:scale(1)}18%{opacity:1;transform:scale(1)}21%{opacity:0;transform:scale(1.02)}100%{opacity:0;transform:scale(1.02)}}
+  .demo .dash{height:100%}
+  .demo .dmain{display:flex;flex-direction:column}
+  .kb{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+  .kcol{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px}
+  .kcol h5{margin:0 0 6px;font-size:8.5px;display:flex;justify-content:space-between;color:#45566b}
+  .kcol h5 i{font-style:normal;background:#eef1f6;border-radius:5px;padding:0 5px;font-size:7.5px}
+  .kcard{background:#f7f8fb;border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:6px;padding:5px 6px;margin-bottom:5px}
+  .kcard b{display:block;font-size:8px;color:var(--ink)}
+  .kcard span{font-size:7px;color:var(--muted)}
+  .kcard.b{border-left-color:#3f6fd8}.kcard.g{border-left-color:#1f9d61}
+  .doc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;flex:1}
+  .doc .dt{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.5px solid var(--navy);padding-bottom:6px;margin-bottom:6px}
+  .doc .dt b{font-size:11px;color:var(--navy);letter-spacing:.02em}
+  .doc .dt .q{font-size:7px;color:var(--muted);text-align:right;line-height:1.35}
+  .qrow{display:grid;grid-template-columns:1fr 36px 40px;gap:6px;font-size:8px;padding:3.5px 0;border-bottom:1px solid #f0f3f8;color:#36475d}
+  .qrow.h{color:#8696ab;font-weight:600;font-size:6.5px;text-transform:uppercase;letter-spacing:.03em}
+  .qrow .r{text-align:right}
+  .qtot{display:flex;justify-content:flex-end;align-items:baseline;gap:12px;margin-top:6px;font-size:10px;font-weight:800;color:var(--navy)}
+  .qtot .gst{color:var(--good);font-weight:600;font-size:8px}
+  .qbtns{display:flex;gap:5px;margin-top:8px}
+  .qbtn{font-size:8px;font-weight:700;border-radius:6px;padding:4px 9px;background:#eef1f6;color:#45566b}
+  .qbtn.on{background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;box-shadow:0 6px 14px -6px rgba(245,130,32,.8)}
+  .chatw{display:flex;flex-direction:column;gap:5px;padding:4px 2px;flex:1}
+  .bub{max-width:74%;padding:5px 8px;border-radius:10px;font-size:8px;line-height:1.3}
+  .bub.in{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:3px;color:#2a3a4e}
+  .bub.out{background:#dcf8c6;align-self:flex-end;border-bottom-right-radius:3px;color:#0b3d1f}
+  .bub small{display:block;font-size:6.5px;color:#7d8ea3;margin-top:2px;text-align:right}
+  .chatpdf{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 7px;align-self:flex-end;max-width:74%}
+  .chatpdf i{width:17px;height:17px;border-radius:5px;background:var(--orange-soft);color:var(--orange);display:grid;place-items:center;font-style:normal;font-size:7px;font-weight:800;flex:none}
+  .chatpdf b{font-size:8px;color:var(--ink);display:block}.chatpdf span{font-size:6.5px;color:var(--muted)}
+  .rbars{display:flex;align-items:flex-end;gap:7px;height:96px;padding-top:6px}
+  .rbars .rb{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(var(--navy-3),#2f6499)}
+  .rbars .rb.o{background:linear-gradient(var(--orange),#ffb36b)}
+  .rlbl{display:flex;gap:7px;margin-top:3px}.rlbl span{flex:1;text-align:center;font-size:7px;color:var(--muted)}
+  .ddots{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:5}
+  .ddots i{width:5px;height:5px;border-radius:50%;background:rgba(10,30,55,.18);animation:dotcycle 20s infinite}
+  .ddots i:nth-child(1){animation-delay:0s}.ddots i:nth-child(2){animation-delay:4s}.ddots i:nth-child(3){animation-delay:8s}.ddots i:nth-child(4){animation-delay:12s}.ddots i:nth-child(5){animation-delay:16s}
+  @keyframes dotcycle{0%,22%,100%{background:rgba(10,30,55,.18);width:5px}3%,18%{background:var(--orange);width:13px;border-radius:3px}}
+
   /* feature strip — glass tiles on the dark bg */
   .strip{padding:6px 0 70px}
   .fstrip{display:grid;grid-template-columns:repeat(9,1fr);gap:12px}
@@ -346,6 +394,8 @@
       <div class="shot">
         <div class="laptop">
           <div class="screen">
+            <div class="demo">
+            <div class="scr">
             <div class="dash">
               <aside class="dside">
                 <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
@@ -389,6 +439,128 @@
                   </div>
                 </div>
               </main>
+            </div></div>
+
+            <div class="scr"><div class="dash">
+              <aside class="dside">
+                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+                <div class="dnav"><i></i> Dashboard</div>
+                <div class="dnav"><i></i> Customers</div>
+                <div class="dnav"><i></i> Leads</div>
+                <div class="dnav on"><i></i> Pipeline</div>
+                <div class="dnav"><i></i> Quotations</div>
+                <div class="dnav"><i></i> Invoices</div>
+                <div class="dnav"><i></i> Orders</div>
+                <div class="dnav"><i></i> Renewals</div>
+                <div class="dnav"><i></i> Reports</div>
+                <div class="dnav"><i></i> Team</div>
+              </aside>
+              <main class="dmain">
+                <div class="hi">Sales Pipeline</div>
+                <div class="hs">Drag deals from stage to stage.</div>
+                <div class="kb">
+                  <div class="kcol"><h5>New Lead <i>64</i></h5>
+                    <div class="kcard b"><b>Acme Industries</b><span>&#8377;2.4L &middot; Delhi</span></div>
+                    <div class="kcard b"><b>Zenith Infotech</b><span>&#8377;1.1L &middot; Pune</span></div>
+                    <div class="kcard b"><b>Orbit Traders</b><span>&#8377;85K &middot; Noida</span></div>
+                  </div>
+                  <div class="kcol"><h5>Proposal <i>28</i></h5>
+                    <div class="kcard"><b>Nova Systems</b><span>&#8377;3.2L &middot; Mumbai</span></div>
+                    <div class="kcard"><b>Peak Solutions</b><span>&#8377;1.8L &middot; Jaipur</span></div>
+                  </div>
+                  <div class="kcol"><h5>Won <i>96</i></h5>
+                    <div class="kcard g"><b>Summit Corp</b><span>&#8377;4.5L &middot; &#10003; Closed</span></div>
+                    <div class="kcard g"><b>Delta Retail</b><span>&#8377;2.9L &middot; &#10003; Closed</span></div>
+                  </div>
+                </div>
+              </main>
+            </div></div>
+
+            <div class="scr"><div class="dash">
+              <aside class="dside">
+                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+                <div class="dnav"><i></i> Dashboard</div>
+                <div class="dnav"><i></i> Customers</div>
+                <div class="dnav"><i></i> Leads</div>
+                <div class="dnav"><i></i> Pipeline</div>
+                <div class="dnav on"><i></i> Quotations</div>
+                <div class="dnav"><i></i> Invoices</div>
+                <div class="dnav"><i></i> Orders</div>
+                <div class="dnav"><i></i> Renewals</div>
+                <div class="dnav"><i></i> Reports</div>
+                <div class="dnav"><i></i> Team</div>
+              </aside>
+              <main class="dmain">
+                <div class="hi">Quotation &middot; QTN-2041</div>
+                <div class="hs">Branded, GST-ready &mdash; one click to send.</div>
+                <div class="doc">
+                  <div class="dt"><b>QUOTATION</b><div class="q">ZoidFlow &middot; GSTIN 07AABCT&hellip;<br/>22 Dec 2026</div></div>
+                  <div class="qrow h"><span>Item</span><span class="r">HSN/SAC</span><span class="r">Amount</span></div>
+                  <div class="qrow"><span>Annual CRM Subscription</span><span class="r">997331</span><span class="r">&#8377;99,900</span></div>
+                  <div class="qrow"><span>Onboarding &amp; Setup</span><span class="r">998314</span><span class="r">&#8377;15,000</span></div>
+                  <div class="qrow"><span>Data Migration</span><span class="r">998313</span><span class="r">&#8377;9,000</span></div>
+                  <div class="qtot"><span class="gst">GST 18% &#8377;22,302</span><span>Total &#8377;1,46,202</span></div>
+                  <div class="qbtns"><span class="qbtn on">Send on WhatsApp</span><span class="qbtn">Email PDF</span></div>
+                </div>
+              </main>
+            </div></div>
+
+            <div class="scr"><div class="dash">
+              <aside class="dside">
+                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+                <div class="dnav"><i></i> Dashboard</div>
+                <div class="dnav on"><i></i> Customers</div>
+                <div class="dnav"><i></i> Leads</div>
+                <div class="dnav"><i></i> Pipeline</div>
+                <div class="dnav"><i></i> Quotations</div>
+                <div class="dnav"><i></i> Invoices</div>
+                <div class="dnav"><i></i> Orders</div>
+                <div class="dnav"><i></i> Renewals</div>
+                <div class="dnav"><i></i> Reports</div>
+                <div class="dnav"><i></i> Team</div>
+              </aside>
+              <main class="dmain">
+                <div class="hi">WhatsApp &middot; Customer A</div>
+                <div class="hs">Every chat linked to the deal.</div>
+                <div class="chatw">
+                  <div class="bub in">Please send the revised quotation.<small>10:24 AM</small></div>
+                  <div class="chatpdf"><i>PDF</i><div><b>Quotation-2041.pdf</b><span>146 KB &middot; Delivered &#10003;&#10003;</span></div></div>
+                  <div class="bub out">Shared the GST quotation on WhatsApp.<small>10:25 AM &#10003;&#10003;</small></div>
+                  <div class="bub in">Thank you &mdash; approved!<small>10:31 AM</small></div>
+                </div>
+              </main>
+            </div></div>
+
+            <div class="scr"><div class="dash">
+              <aside class="dside">
+                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+                <div class="dnav"><i></i> Dashboard</div>
+                <div class="dnav"><i></i> Customers</div>
+                <div class="dnav"><i></i> Leads</div>
+                <div class="dnav"><i></i> Pipeline</div>
+                <div class="dnav"><i></i> Quotations</div>
+                <div class="dnav"><i></i> Invoices</div>
+                <div class="dnav"><i></i> Orders</div>
+                <div class="dnav"><i></i> Renewals</div>
+                <div class="dnav on"><i></i> Reports</div>
+                <div class="dnav"><i></i> Team</div>
+              </aside>
+              <main class="dmain">
+                <div class="hi">Reports &amp; Insights</div>
+                <div class="hs">Sales, collections and team performance.</div>
+                <div class="panel" style="margin-top:2px;flex:1">
+                  <h4>Monthly revenue (&#8377; Lakh)</h4>
+                  <div class="rbars">
+                    <div class="rb" style="height:44%"></div><div class="rb o" style="height:60%"></div>
+                    <div class="rb" style="height:52%"></div><div class="rb o" style="height:74%"></div>
+                    <div class="rb" style="height:68%"></div><div class="rb o" style="height:96%"></div>
+                  </div>
+                  <div class="rlbl"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+                </div>
+              </main>
+            </div></div>
+
+            <div class="ddots"><i></i><i></i><i></i><i></i><i></i></div>
             </div>
           </div>
           <div class="base"></div>
