@@ -131,7 +131,7 @@
   .bars .bar.alt{background:linear-gradient(var(--purple),#a68cff)}
   .bars-x{display:flex;gap:5px;margin-top:3px}.bars-x span{flex:1;text-align:center;font-size:7px;color:var(--muted)}
 
-  /* ===== animated demo running inside the laptop ===== */
+  /* ===== live animated demo running inside the laptop ===== */
   .demo{position:relative;height:100%;width:100%}
   .demo .scr{position:absolute;inset:0;opacity:0;animation:scrcycle 20s infinite}
   .demo .scr:nth-child(1){animation-delay:0s}
@@ -139,9 +139,14 @@
   .demo .scr:nth-child(3){animation-delay:8s}
   .demo .scr:nth-child(4){animation-delay:12s}
   .demo .scr:nth-child(5){animation-delay:16s}
-  @keyframes scrcycle{0%{opacity:0;transform:scale(1.03)}3%{opacity:1;transform:scale(1)}18%{opacity:1;transform:scale(1)}21%{opacity:0;transform:scale(1.02)}100%{opacity:0;transform:scale(1.02)}}
+  @keyframes scrcycle{0%{opacity:0}2%{opacity:1}19%{opacity:1}21%{opacity:0}100%{opacity:0}}
   .demo .dash{height:100%}
-  .demo .dmain{display:flex;flex-direction:column}
+  .demo .dmain{display:flex;flex-direction:column;position:relative}
+  .demo .pline .track i{width:0}
+  .demo .bars .bar{height:0}
+  .live{position:absolute;top:11px;right:12px;display:flex;align-items:center;gap:4px;font-size:7.5px;font-weight:700;color:var(--good);background:var(--good-soft);padding:2px 7px;border-radius:99px;z-index:4}
+  .live b{width:5px;height:5px;border-radius:50%;background:var(--good);animation:blink 1.4s infinite}
+  @keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
   .kb{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
   .kcol{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px}
   .kcol h5{margin:0 0 6px;font-size:8.5px;display:flex;justify-content:space-between;color:#45566b}
@@ -150,29 +155,41 @@
   .kcard b{display:block;font-size:8px;color:var(--ink)}
   .kcard span{font-size:7px;color:var(--muted)}
   .kcard.b{border-left-color:#3f6fd8}.kcard.g{border-left-color:#1f9d61}
-  .doc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;flex:1}
+  .kcard.rv,.kcard.wonnew{opacity:0}
+  .doc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;flex:1;position:relative}
   .doc .dt{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.5px solid var(--navy);padding-bottom:6px;margin-bottom:6px}
   .doc .dt b{font-size:11px;color:var(--navy);letter-spacing:.02em}
   .doc .dt .q{font-size:7px;color:var(--muted);text-align:right;line-height:1.35}
   .qrow{display:grid;grid-template-columns:1fr 36px 40px;gap:6px;font-size:8px;padding:3.5px 0;border-bottom:1px solid #f0f3f8;color:#36475d}
+  .qrow.rv{opacity:0}
   .qrow.h{color:#8696ab;font-weight:600;font-size:6.5px;text-transform:uppercase;letter-spacing:.03em}
   .qrow .r{text-align:right}
   .qtot{display:flex;justify-content:flex-end;align-items:baseline;gap:12px;margin-top:6px;font-size:10px;font-weight:800;color:var(--navy)}
   .qtot .gst{color:var(--good);font-weight:600;font-size:8px}
   .qbtns{display:flex;gap:5px;margin-top:8px}
   .qbtn{font-size:8px;font-weight:700;border-radius:6px;padding:4px 9px;background:#eef1f6;color:#45566b}
-  .qbtn.on{background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;box-shadow:0 6px 14px -6px rgba(245,130,32,.8)}
+  .qbtn.on{background:linear-gradient(135deg,var(--orange),#ff953a);color:#fff;box-shadow:0 6px 14px -6px rgba(245,130,32,.8);transition:transform .08s}
+  .toast{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:5px;background:#0b2a18;color:#7fe3b1;font-size:8px;font-weight:700;padding:5px 9px;border-radius:8px;opacity:0;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
+  .cur{position:absolute;width:15px;height:15px;z-index:30;opacity:0;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+  .rip{position:absolute;border-radius:50%;border:2px solid rgba(245,130,32,.9);transform:translate(-50%,-50%);opacity:0;z-index:29;pointer-events:none}
   .chatw{display:flex;flex-direction:column;gap:5px;padding:4px 2px;flex:1}
-  .bub{max-width:74%;padding:5px 8px;border-radius:10px;font-size:8px;line-height:1.3}
-  .bub.in{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:3px;color:#2a3a4e}
-  .bub.out{background:#dcf8c6;align-self:flex-end;border-bottom-right-radius:3px;color:#0b3d1f}
+  .cb{max-width:74%;opacity:0}
+  .cb.a{align-self:flex-start}.cb.b{align-self:flex-end}
+  .bub{padding:5px 8px;border-radius:10px;font-size:8px;line-height:1.3}
+  .bub.in{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px;color:#2a3a4e}
+  .bub.out{background:#dcf8c6;border-bottom-right-radius:3px;color:#0b3d1f}
   .bub small{display:block;font-size:6.5px;color:#7d8ea3;margin-top:2px;text-align:right}
-  .chatpdf{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 7px;align-self:flex-end;max-width:74%}
+  .chatpdf{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 7px}
   .chatpdf i{width:17px;height:17px;border-radius:5px;background:var(--orange-soft);color:var(--orange);display:grid;place-items:center;font-style:normal;font-size:7px;font-weight:800;flex:none}
   .chatpdf b{font-size:8px;color:var(--ink);display:block}.chatpdf span{font-size:6.5px;color:var(--muted)}
-  .rbars{display:flex;align-items:flex-end;gap:7px;height:96px;padding-top:6px}
-  .rbars .rb{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(var(--navy-3),#2f6499)}
+  .typing{align-self:flex-start;background:#fff;border:1px solid var(--line);border-radius:10px;border-bottom-left-radius:3px;padding:6px 9px;display:flex;gap:3px;opacity:0}
+  .typing i{width:4px;height:4px;border-radius:50%;background:#9fb0c2;animation:td 1s infinite}
+  .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+  @keyframes td{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-3px);opacity:1}}
+  .rbars{display:flex;align-items:flex-end;gap:7px;height:96px;padding-top:6px;position:relative}
+  .rbars .rb{flex:1;border-radius:4px 4px 0 0;background:linear-gradient(var(--navy-3),#2f6499);height:0}
   .rbars .rb.o{background:linear-gradient(var(--orange),#ffb36b)}
+  .rtip{position:absolute;background:#0b1f36;color:#fff;font-size:7.5px;font-weight:700;padding:3px 7px;border-radius:6px;opacity:0;transform:translate(-50%,0);white-space:nowrap}
   .rlbl{display:flex;gap:7px;margin-top:3px}.rlbl span{flex:1;text-align:center;font-size:7px;color:var(--muted)}
   .ddots{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:5}
   .ddots i{width:5px;height:5px;border-radius:50%;background:rgba(10,30,55,.18);animation:dotcycle 20s infinite}
@@ -395,173 +412,60 @@
         <div class="laptop">
           <div class="screen">
             <div class="demo">
-            <div class="scr">
-            <div class="dash">
-              <aside class="dside">
-                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
-                <div class="dnav on"><i></i> Dashboard</div>
-                <div class="dnav"><i></i> Customers</div>
-                <div class="dnav"><i></i> Leads</div>
-                <div class="dnav"><i></i> Pipeline</div>
-                <div class="dnav"><i></i> Quotations</div>
-                <div class="dnav"><i></i> Invoices</div>
-                <div class="dnav"><i></i> Orders</div>
-                <div class="dnav"><i></i> Renewals</div>
-                <div class="dnav"><i></i> Reports</div>
-                <div class="dnav"><i></i> Team</div>
-              </aside>
-              <main class="dmain">
-                <div class="hi">Good morning, Rajesh 👋</div>
-                <div class="hs">Here's your business summary for today.</div>
-                <div class="kpis">
-                  <div class="kpi"><span class="ki" style="background:#3f6fd8"></span><span>Leads</span><b>248</b><em>▲ 18%</em></div>
-                  <div class="kpi"><span class="ki" style="background:#7a5af5"></span><span>Deals</span><b>96</b><em>▲ 24%</em></div>
-                  <div class="kpi"><span class="ki" style="background:#f58220"></span><span>Revenue</span><b>₹18.4L</b><em>▲ 32%</em></div>
-                  <div class="kpi"><span class="ki" style="background:#e0a030"></span><span>Outstanding</span><b>₹3.2L</b></div>
-                </div>
-                <div class="drow">
-                  <div class="panel">
-                    <h4>Sales pipeline</h4>
-                    <div class="pline"><span class="lab">New lead</span><span class="track"><i style="width:84%;background:#3f6fd8"></i></span><span class="v">64</span></div>
-                    <div class="pline"><span class="lab">Qualified</span><span class="track"><i style="width:58%;background:#6b4ff0"></i></span><span class="v">42</span></div>
-                    <div class="pline"><span class="lab">Quotation</span><span class="track"><i style="width:40%;background:#f58220"></i></span><span class="v">28</span></div>
-                    <div class="pline"><span class="lab">Negotiate</span><span class="track"><i style="width:24%;background:#e0a030"></i></span><span class="v">16</span></div>
-                    <div class="pline"><span class="lab">Won</span><span class="track"><i style="width:100%;background:#1f9d61"></i></span><span class="v">96</span></div>
-                  </div>
-                  <div class="panel">
-                    <h4>Sales trend</h4>
-                    <div class="bars">
-                      <div class="bar" style="height:38%"></div><div class="bar alt" style="height:52%"></div>
-                      <div class="bar" style="height:46%"></div><div class="bar alt" style="height:66%"></div>
-                      <div class="bar" style="height:72%"></div><div class="bar alt" style="height:92%"></div>
-                    </div>
-                    <div class="bars-x"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
-                  </div>
-                </div>
-              </main>
-            </div></div>
-
-            <div class="scr"><div class="dash">
-              <aside class="dside">
-                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
-                <div class="dnav"><i></i> Dashboard</div>
-                <div class="dnav"><i></i> Customers</div>
-                <div class="dnav"><i></i> Leads</div>
-                <div class="dnav on"><i></i> Pipeline</div>
-                <div class="dnav"><i></i> Quotations</div>
-                <div class="dnav"><i></i> Invoices</div>
-                <div class="dnav"><i></i> Orders</div>
-                <div class="dnav"><i></i> Renewals</div>
-                <div class="dnav"><i></i> Reports</div>
-                <div class="dnav"><i></i> Team</div>
-              </aside>
-              <main class="dmain">
-                <div class="hi">Sales Pipeline</div>
-                <div class="hs">Drag deals from stage to stage.</div>
-                <div class="kb">
-                  <div class="kcol"><h5>New Lead <i>64</i></h5>
-                    <div class="kcard b"><b>Acme Industries</b><span>&#8377;2.4L &middot; Delhi</span></div>
-                    <div class="kcard b"><b>Zenith Infotech</b><span>&#8377;1.1L &middot; Pune</span></div>
-                    <div class="kcard b"><b>Orbit Traders</b><span>&#8377;85K &middot; Noida</span></div>
-                  </div>
-                  <div class="kcol"><h5>Proposal <i>28</i></h5>
-                    <div class="kcard"><b>Nova Systems</b><span>&#8377;3.2L &middot; Mumbai</span></div>
-                    <div class="kcard"><b>Peak Solutions</b><span>&#8377;1.8L &middot; Jaipur</span></div>
-                  </div>
-                  <div class="kcol"><h5>Won <i>96</i></h5>
-                    <div class="kcard g"><b>Summit Corp</b><span>&#8377;4.5L &middot; &#10003; Closed</span></div>
-                    <div class="kcard g"><b>Delta Retail</b><span>&#8377;2.9L &middot; &#10003; Closed</span></div>
-                  </div>
-                </div>
-              </main>
-            </div></div>
-
-            <div class="scr"><div class="dash">
-              <aside class="dside">
-                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
-                <div class="dnav"><i></i> Dashboard</div>
-                <div class="dnav"><i></i> Customers</div>
-                <div class="dnav"><i></i> Leads</div>
-                <div class="dnav"><i></i> Pipeline</div>
-                <div class="dnav on"><i></i> Quotations</div>
-                <div class="dnav"><i></i> Invoices</div>
-                <div class="dnav"><i></i> Orders</div>
-                <div class="dnav"><i></i> Renewals</div>
-                <div class="dnav"><i></i> Reports</div>
-                <div class="dnav"><i></i> Team</div>
-              </aside>
-              <main class="dmain">
-                <div class="hi">Quotation &middot; QTN-2041</div>
-                <div class="hs">Branded, GST-ready &mdash; one click to send.</div>
-                <div class="doc">
-                  <div class="dt"><b>QUOTATION</b><div class="q">ZoidFlow &middot; GSTIN 07AABCT&hellip;<br/>22 Dec 2026</div></div>
-                  <div class="qrow h"><span>Item</span><span class="r">HSN/SAC</span><span class="r">Amount</span></div>
-                  <div class="qrow"><span>Annual CRM Subscription</span><span class="r">997331</span><span class="r">&#8377;99,900</span></div>
-                  <div class="qrow"><span>Onboarding &amp; Setup</span><span class="r">998314</span><span class="r">&#8377;15,000</span></div>
-                  <div class="qrow"><span>Data Migration</span><span class="r">998313</span><span class="r">&#8377;9,000</span></div>
-                  <div class="qtot"><span class="gst">GST 18% &#8377;22,302</span><span>Total &#8377;1,46,202</span></div>
-                  <div class="qbtns"><span class="qbtn on">Send on WhatsApp</span><span class="qbtn">Email PDF</span></div>
-                </div>
-              </main>
-            </div></div>
-
-            <div class="scr"><div class="dash">
-              <aside class="dside">
-                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
-                <div class="dnav"><i></i> Dashboard</div>
-                <div class="dnav on"><i></i> Customers</div>
-                <div class="dnav"><i></i> Leads</div>
-                <div class="dnav"><i></i> Pipeline</div>
-                <div class="dnav"><i></i> Quotations</div>
-                <div class="dnav"><i></i> Invoices</div>
-                <div class="dnav"><i></i> Orders</div>
-                <div class="dnav"><i></i> Renewals</div>
-                <div class="dnav"><i></i> Reports</div>
-                <div class="dnav"><i></i> Team</div>
-              </aside>
-              <main class="dmain">
-                <div class="hi">WhatsApp &middot; Customer A</div>
-                <div class="hs">Every chat linked to the deal.</div>
-                <div class="chatw">
-                  <div class="bub in">Please send the revised quotation.<small>10:24 AM</small></div>
-                  <div class="chatpdf"><i>PDF</i><div><b>Quotation-2041.pdf</b><span>146 KB &middot; Delivered &#10003;&#10003;</span></div></div>
-                  <div class="bub out">Shared the GST quotation on WhatsApp.<small>10:25 AM &#10003;&#10003;</small></div>
-                  <div class="bub in">Thank you &mdash; approved!<small>10:31 AM</small></div>
-                </div>
-              </main>
-            </div></div>
-
-            <div class="scr"><div class="dash">
-              <aside class="dside">
-                <div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
-                <div class="dnav"><i></i> Dashboard</div>
-                <div class="dnav"><i></i> Customers</div>
-                <div class="dnav"><i></i> Leads</div>
-                <div class="dnav"><i></i> Pipeline</div>
-                <div class="dnav"><i></i> Quotations</div>
-                <div class="dnav"><i></i> Invoices</div>
-                <div class="dnav"><i></i> Orders</div>
-                <div class="dnav"><i></i> Renewals</div>
-                <div class="dnav on"><i></i> Reports</div>
-                <div class="dnav"><i></i> Team</div>
-              </aside>
-              <main class="dmain">
-                <div class="hi">Reports &amp; Insights</div>
-                <div class="hs">Sales, collections and team performance.</div>
-                <div class="panel" style="margin-top:2px;flex:1">
-                  <h4>Monthly revenue (&#8377; Lakh)</h4>
-                  <div class="rbars">
-                    <div class="rb" style="height:44%"></div><div class="rb o" style="height:60%"></div>
-                    <div class="rb" style="height:52%"></div><div class="rb o" style="height:74%"></div>
-                    <div class="rb" style="height:68%"></div><div class="rb o" style="height:96%"></div>
-                  </div>
-                  <div class="rlbl"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
-                </div>
-              </main>
-            </div></div>
-
-            <div class="ddots"><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
+<div class="scr" data-scene="dash"><div class="dash">
+<aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div>
+<div class="dnav on"><i></i> Dashboard</div><div class="dnav"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav"><i></i> Pipeline</div><div class="dnav"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
+<main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Good morning, Rajesh 👋</div><div class="hs">Here's your business summary for today.</div>
+<div class="kpis"><div class="kpi"><span class="ki" style="background:#3f6fd8"></span><span>Leads</span><b class="ctr" data-to="248">0</b><em>▲ 18%</em></div><div class="kpi"><span class="ki" style="background:#7a5af5"></span><span>Deals</span><b class="ctr" data-to="96">0</b><em>▲ 24%</em></div><div class="kpi"><span class="ki" style="background:#f58220"></span><span>Revenue</span><b class="ctr" data-to="18.4" data-pre="₹" data-suf="L" data-dec="1">₹0L</b><em>▲ 32%</em></div><div class="kpi"><span class="ki" style="background:#e0a030"></span><span>Outstanding</span><b class="ctr" data-to="3.2" data-pre="₹" data-suf="L" data-dec="1">₹0L</b></div></div>
+<div class="drow"><div class="panel"><h4>Sales pipeline</h4>
+<div class="pline"><span class="lab">New lead</span><span class="track"><i class="gw" data-w="84" style="background:#3f6fd8"></i></span><span class="v">64</span></div>
+<div class="pline"><span class="lab">Qualified</span><span class="track"><i class="gw" data-w="58" style="background:#6b4ff0"></i></span><span class="v">42</span></div>
+<div class="pline"><span class="lab">Quotation</span><span class="track"><i class="gw" data-w="40" style="background:#f58220"></i></span><span class="v">28</span></div>
+<div class="pline"><span class="lab">Negotiate</span><span class="track"><i class="gw" data-w="24" style="background:#e0a030"></i></span><span class="v">16</span></div>
+<div class="pline"><span class="lab">Won</span><span class="track"><i class="gw" data-w="100" style="background:#1f9d61"></i></span><span class="v">96</span></div></div>
+<div class="panel"><h4>Sales trend</h4><div class="bars"><i class="bar gh" data-h="38"></i><i class="bar alt gh" data-h="52"></i><i class="bar gh" data-h="46"></i><i class="bar alt gh" data-h="66"></i><i class="bar gh" data-h="72"></i><i class="bar alt gh" data-h="92"></i></div><div class="bars-x"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div></div></div>
+</main></div></div>
+<div class="scr" data-scene="pipe"><div class="dash">
+<aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div><div class="dnav"><i></i> Dashboard</div><div class="dnav"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav on"><i></i> Pipeline</div><div class="dnav"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
+<main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Sales Pipeline</div><div class="hs">Drag deals from stage to stage.</div>
+<div class="kb"><div class="kcol"><h5>New Lead <i>64</i></h5><div class="kcard b rv"><b>Acme Industries</b><span>₹2.4L · Delhi</span></div><div class="kcard b rv"><b>Zenith Infotech</b><span>₹1.1L · Pune</span></div><div class="kcard b rv"><b>Orbit Traders</b><span>₹85K · Noida</span></div></div>
+<div class="kcol"><h5>Proposal <i>28</i></h5><div class="kcard rv"><b>Nova Systems</b><span>₹3.2L · Mumbai</span></div><div class="kcard rv"><b>Peak Solutions</b><span>₹1.8L · Jaipur</span></div></div>
+<div class="kcol"><h5>Won <i class="wonc ctr" data-to="96">95</i></h5><div class="kcard g rv"><b>Summit Corp</b><span>₹4.5L · ✓ Closed</span></div><div class="kcard g wonnew"><b>Delta Retail</b><span>₹2.9L · ✓ Closed</span></div></div></div>
+</main></div></div>
+<div class="scr" data-scene="quote"><div class="dash">
+<aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div><div class="dnav"><i></i> Dashboard</div><div class="dnav"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav"><i></i> Pipeline</div><div class="dnav on"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
+<main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Quotation · QTN-2041</div><div class="hs">Branded, GST-ready — one click to send.</div>
+<div class="doc"><div class="dt"><b>QUOTATION</b><div class="q">ZoidFlow · GSTIN 07AABCT…<br/>22 Dec 2026</div></div>
+<div class="qrow h"><span>Item</span><span class="r">HSN/SAC</span><span class="r">Amount</span></div>
+<div class="qrow rv"><span>Annual CRM Subscription</span><span class="r">997331</span><span class="r">₹99,900</span></div>
+<div class="qrow rv"><span>Onboarding & Setup</span><span class="r">998314</span><span class="r">₹15,000</span></div>
+<div class="qrow rv"><span>Data Migration</span><span class="r">998313</span><span class="r">₹9,000</span></div>
+<div class="qtot"><span class="gst">GST 18% ₹22,302</span><span>Total ₹1,46,202</span></div>
+<div class="qbtns"><span class="qbtn on sendbtn">Send on WhatsApp</span><span class="qbtn">Email PDF</span></div>
+<div class="toast">✓ Sent on WhatsApp</div>
+<div class="rip"></div></div>
+<svg class="cur" viewBox="0 0 24 24" fill="#fff" stroke="#0b1f36" stroke-width="1.4"><path d="M4 2l16 10-7 1.5L16 21l-3 1-3-7.5L4 15z"/></svg>
+</main></div></div>
+<div class="scr" data-scene="chat"><div class="dash">
+<aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div><div class="dnav"><i></i> Dashboard</div><div class="dnav on"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav"><i></i> Pipeline</div><div class="dnav"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
+<main class="dmain"><div class="live"><b></b>Live</div><div class="hi">WhatsApp · Customer A</div><div class="hs">Every chat linked to the deal.</div>
+<div class="chatw">
+<div class="cb a"><div class="bub in">Please send the revised quotation.<small>10:24 AM</small></div></div>
+<div class="cb b"><div class="chatpdf"><i>PDF</i><div><b>Quotation-2041.pdf</b><span>146 KB · Delivered ✓✓</span></div></div></div>
+<div class="cb b"><div class="bub out">Shared the GST quotation on WhatsApp.<small>10:25 AM ✓✓</small></div></div>
+<div class="typing"><i></i><i></i><i></i></div>
+<div class="cb a"><div class="bub in">Thank you — approved!<small>10:31 AM</small></div></div>
+</div>
+</main></div></div>
+<div class="scr" data-scene="report"><div class="dash">
+<aside class="dside"><div class="dlogo"><i><b>Z</b><em>F</em></i> ZoidFlow</div><div class="dnav"><i></i> Dashboard</div><div class="dnav"><i></i> Customers</div><div class="dnav"><i></i> Leads</div><div class="dnav"><i></i> Pipeline</div><div class="dnav"><i></i> Quotations</div><div class="dnav"><i></i> Invoices</div><div class="dnav"><i></i> Orders</div><div class="dnav"><i></i> Renewals</div><div class="dnav on"><i></i> Reports</div><div class="dnav"><i></i> Team</div></aside>
+<main class="dmain"><div class="live"><b></b>Live</div><div class="hi">Reports & Insights</div><div class="hs">Sales, collections and team performance.</div>
+<div class="panel" style="margin-top:2px;flex:1"><h4>Monthly revenue (₹ Lakh)</h4>
+<div class="rbars"><i class="rb gh" data-h="44"></i><i class="rb o gh" data-h="60"></i><i class="rb gh" data-h="52"></i><i class="rb o gh" data-h="74"></i><i class="rb gh" data-h="68"></i><i class="rb o gh" data-h="96"></i><div class="rtip">₹18.4L ▲32%</div></div>
+<div class="rlbl"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div></div>
+</main></div></div>
+<div class="ddots"><i></i><i></i><i></i><i></i><i></i></div>
+</div></div>
           </div>
           <div class="base"></div>
         </div>
@@ -877,6 +781,31 @@
     });
   }
   document.querySelectorAll('#nl a').forEach(function(a){a.addEventListener('click',function(){document.getElementById('nl').classList.remove('open');});});
+</script>
+<script>
+(function(){
+ var demo=document.querySelector('.demo'); if(!demo) return;
+ var scrs=[].slice.call(demo.querySelectorAll('.scr'));
+ var clamp=function(x){return x<0?0:x>1?1:x;}, eo=function(x){return 1-Math.pow(1-x,3);};
+ var CYCLE=20, SCENE=4;
+ function frame(){
+  var t=(performance.now()/1000)%CYCLE;
+  var idx=Math.min(scrs.length-1,Math.floor(t/SCENE)), lt=t-idx*SCENE, el=scrs[idx];
+  el.querySelectorAll('.ctr').forEach(function(c){var to=parseFloat(c.dataset.to),dec=+(c.dataset.dec||0),pre=c.dataset.pre||'',suf=c.dataset.suf||'',fr=c.dataset.from!=null?+c.dataset.from:0;var p=clamp((lt-0.3)/1.1),v=fr+(to-fr)*eo(p);c.textContent=pre+(dec?v.toFixed(dec):Math.round(v))+suf;});
+  el.querySelectorAll('.gw').forEach(function(b,i){var w=+b.dataset.w,p=clamp((lt-0.3-i*0.08)/0.9);b.style.width=(w*eo(p)).toFixed(1)+'%';});
+  el.querySelectorAll('.gh').forEach(function(b,i){var h=+b.dataset.h,p=clamp((lt-0.3-i*0.09)/0.9);b.style.height=(h*eo(p)).toFixed(1)+'%';});
+  el.querySelectorAll('.rv').forEach(function(n,i){var p=clamp((lt-0.2-i*0.14)/0.5);n.style.opacity=p;n.style.transform='translateY('+((1-eo(p))*8).toFixed(1)+'px)';});
+  var sc=el.dataset.scene;
+  if(sc==='pipe'){var nw=el.querySelector('.wonnew');if(nw){var p=clamp((lt-2.2)/0.5);nw.style.opacity=p;nw.style.transform='translateY('+((1-eo(p))*10).toFixed(1)+'px) scale('+(0.95+0.05*eo(p))+')';}
+   var wc=el.querySelector('.wonc');if(wc)wc.dataset.from='95';}
+  if(sc==='quote'){var cur=el.querySelector('.cur'),btn=el.querySelector('.sendbtn'),rip=el.querySelector('.rip'),toast=el.querySelector('.toast');
+   if(cur&&btn){var er=el.getBoundingClientRect(),br=btn.getBoundingClientRect();var tx=br.left-er.left+br.width*0.5,ty=br.top-er.top+br.height*0.5;var sx=tx+90,sy=ty+70;var p=clamp((lt-0.9)/1.2),e=eo(p);cur.style.left=(sx+(tx-sx)*e)+'px';cur.style.top=(sy+(ty-sy)*e)+'px';cur.style.opacity=(lt>0.9&&lt<3.6)?1:0;btn.style.transform=(lt>2.1&&lt<2.45)?'scale(.93)':'scale(1)';if(rip){var rp=clamp((lt-2.1)/0.6);rip.style.left=tx+'px';rip.style.top=ty+'px';rip.style.width=rip.style.height=(4+42*rp)+'px';rip.style.opacity=(lt>2.1&&lt<2.7)?(1-rp).toFixed(2):0;}if(toast){toast.style.opacity=(lt>2.5)?1:0;toast.style.transform='translateY('+((lt>2.5)?0:8)+'px)';}}}
+  if(sc==='chat'){var cbs=[].slice.call(el.querySelectorAll('.cb')),typ=el.querySelector('.typing');var tm=[0.3,1.1,1.9,3.2];cbs.forEach(function(b,i){var p=clamp((lt-tm[i])/0.35);b.style.opacity=p;b.style.transform='translateY('+((1-eo(p))*8).toFixed(1)+'px)';});if(typ)typ.style.opacity=(lt>2.4&&lt<3.15)?1:0;}
+  if(sc==='report'){var tip=el.querySelector('.rtip'),bars=el.querySelectorAll('.rb');if(tip&&bars.length){var last=bars[bars.length-1];var er=el.querySelector('.rbars').getBoundingClientRect(),lr=last.getBoundingClientRect();tip.style.left=(lr.left-er.left+lr.width*0.5)+'px';tip.style.bottom=(lr.height+6)+'px';var p=clamp((lt-1.6)/0.4);tip.style.opacity=(lt>1.6&&lt<3.6)?1:0;tip.style.transform='translate(-50%,'+((1-eo(p))*6)+'px)';}}
+  requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
