@@ -71,7 +71,7 @@ describe("the Send final price button", () => {
        FINAL QUOTATION, emailed from the ordinary Send button under the
        ordinary subject, is the same mismatch in a quieter place. */
     expect(src).toMatch(/const sendingFinal = isFinalOffer\(doc, docType\);/);
-    expect(src).toMatch(/sendingFinal \? finalOfferMessage\(doc\)/);
+    expect(src).toMatch(/sendingFinal\s*\n?\s*\? finalOfferMessage\(doc\)/);
     expect(src).toMatch(/sendingFinal\s*\n?\s*\? finalOfferSubject\(doc/);
     expect(src).toMatch(/label: sendingFinal \? "Final Quotation"/);
   });

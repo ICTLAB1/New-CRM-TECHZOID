@@ -110,7 +110,7 @@ describe("a quotation to a UAE customer", () => {
        Indian company, discovered when they reply. */
     mount("United Arab Emirates", [VIKAS_IN]);
     await openEmail();
-    await waitFor(() => expect(screen.getByText(/no techzoid\.ae mailbox connected/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/no techzoid\.ae mailbox of your own connected/)).toBeTruthy());
     /* Still sendable, and the colleague is still copied. */
     expect(from()).toBe("");
     expect(cc()).toContain("abhinav.jain@techzoid.ae");
@@ -124,6 +124,37 @@ describe("a quotation to a UAE customer", () => {
     await waitFor(() => expect(from()).toBe(VIKAS_AE.id));
     fireEvent.change(screen.getByLabelText(/Send from/i), { target: { value: VIKAS_IN.id } });
     await waitFor(() => expect(from()).toBe(VIKAS_IN.id));
+  });
+});
+
+describe("whose name the customer sees", () => {
+  it("SIGNS THE NOTE WITH THE PERSON SENDING IT, not the one who prepared it", async () => {
+    /* REPORTED: "when it is going from vikas then why my name is
+       appearing in bottom". The covering note was signed by the
+       document's preparer while the signature block underneath carried
+       the sender — two names on one email, and the customer left to
+       work out who they were dealing with. */
+    accounts.mockResolvedValue([VIKAS_IN]);
+    const doc = { ...(docFor("India") as Record<string, unknown>), preparedBy: "Somebody Else" } as never;
+    const totals = computeDocument(doc, "Delhi");
+    render(
+      <ToastProvider>
+        <DocumentActions
+          api={{ sendEmail: vi.fn(async () => ({})) } as never}
+          doc={doc}
+          docType="quotation"
+          model={buildDocumentModel({ doc, docType: "quotation", settings, totals, template: DEFAULT_DOC_TEMPLATE } as never)}
+          rows={totals.rows}
+          totals={totals}
+          settings={settings}
+          currentUser={{ id: "u1", name: "Vikas G", email: "hr.vikas@techzoidtechnologies.com" }}
+        />
+      </ToastProvider>,
+    );
+    await openEmail();
+    const body = (screen.getByLabelText(/^Message/i) as HTMLTextAreaElement).value;
+    expect(body).toContain("Vikas G");
+    expect(body).not.toContain("Somebody Else");
   });
 });
 

@@ -50,6 +50,20 @@ export interface Branch {
 export interface BranchMailbox {
   id: string;
   email: string;
+  /**
+   * Whether this mailbox is the signed-in person's own.
+   *
+   * IT DECIDES THE WHOLE THING, so it is not optional in practice. An
+   * Admin's list of mailboxes they may send from includes their
+   * colleagues' — that is what being an Admin means here — so matching
+   * on the domain alone picked whichever techzoid.ae mailbox came
+   * first. It did: a quotation Abhinav sent went out as Vikas, because
+   * Vikas's was the one connected.
+   *
+   * Absent is treated as their own, so a caller that cannot say still
+   * works; every caller in the app can say.
+   */
+  isMine?: boolean;
 }
 
 export interface BranchSend {
@@ -122,10 +136,15 @@ export function branchSend(opts: {
   const branch = branchFor(opts.country, readBranches(opts.settings));
   if (!branch) return { branch: null, from: null, cc: [], warning: "" };
 
-  /* THEIR OWN MAILBOX ON THAT DOMAIN. Not anybody's — the list handed in
-     is what the server says this person may send from, so a match here
-     is an address that is actually theirs to use. */
-  const mine = opts.mailboxes.find((m) => domainOf(m.email) === branch.domain) ?? null;
+  /* THEIR OWN MAILBOX ON THAT DOMAIN, AND NOBODY ELSE'S.
+     The list handed in is every mailbox this person MAY send from, which
+     for an Admin or a Manager includes their colleagues'. Matching on the
+     domain alone therefore picked whichever branch mailbox happened to be
+     first — and a quotation went out under somebody else's name because
+     of it. "From his .ae email" means his. */
+  const mine = opts.mailboxes.find(
+    (m) => domainOf(m.email) === branch.domain && m.isMine !== false,
+  ) ?? null;
 
   /* The rest of the branch. Their own branch address is left out — it is
      the From, and copying somebody on their own email is noise. */
@@ -138,6 +157,6 @@ export function branchSend(opts: {
     cc,
     warning: mine
       ? ""
-      : `This customer is in ${branch.country}, so this should go from your @${branch.domain} address — but you have no ${branch.domain} mailbox connected here, so it will go from your usual one. Ask an admin to connect it.`,
+      : `This customer is in ${branch.country}, so this should go from your own @${branch.domain} address — but you have no ${branch.domain} mailbox of your own connected here, so it will go from your usual one. Ask an admin to connect it.`,
   };
 }

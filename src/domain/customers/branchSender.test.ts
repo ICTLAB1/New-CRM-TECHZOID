@@ -107,9 +107,46 @@ describe("a UAE customer", () => {
     expect(out.from).toBe(null);
     expect(out.warning).toContain("United Arab Emirates");
     expect(out.warning).toContain("techzoid.ae");
-    expect(out.warning).toContain("no techzoid.ae mailbox connected");
+    expect(out.warning).toContain("no techzoid.ae mailbox of your own connected");
     /* The colleague is still copied: that part works without a mailbox. */
     expect(out.cc).toEqual(["vikas.g@techzoid.ae", "abhinav.jain@techzoid.ae"]);
+  });
+});
+
+describe("whose mailbox it picks", () => {
+  it("NEVER PICKS A COLLEAGUE'S, EVEN WHEN ALLOWED TO USE IT", () => {
+    /* THE BUG THIS EXISTS FOR, met in production. An Admin may send from
+       every mailbox in the company, so the list handed in carries their
+       colleagues' too. Matching on the domain alone took whichever
+       techzoid.ae mailbox came first — and a quotation Abhinav sent went
+       out as Vikas, with Vikas's name on it. "From his .ae email" means
+       his own. */
+    const out = branchSend({
+      country: UAE,
+      settings: {},
+      mailboxes: [
+        { ...vikasAe, isMine: false },
+        { ...abhinavAe, isMine: true },
+      ],
+    });
+    expect(out.from).toEqual({ ...abhinavAe, isMine: true });
+    expect(out.warning).toBe("");
+  });
+
+  it("WARNS RATHER THAN BORROWING ONE", () => {
+    /* Only somebody else's is on that domain. Sending as them would be
+       worse than sending from the usual address and saying so. */
+    const out = branchSend({
+      country: UAE,
+      settings: {},
+      mailboxes: [{ ...vikasAe, isMine: false }],
+    });
+    expect(out.from).toBe(null);
+    expect(out.warning).toContain("of your own connected here");
+  });
+
+  it("takes a mailbox that does not say, so a caller that cannot tell still works", () => {
+    expect(branchSend({ country: UAE, settings: {}, mailboxes: [vikasAe] }).from).toEqual(vikasAe);
   });
 });
 

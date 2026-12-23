@@ -110,7 +110,7 @@ const sendLabel = (docType: DocType): string =>
 
 /** What we say when sending a document out. Kept short: it is read on a
  *  phone, usually while the sender is on a call. */
-function defaultMessage(doc: SalesDocument, docType: DocType): string {
+function defaultMessage(doc: SalesDocument, docType: DocType, signedBy = ""): string {
   /* The contact's name where we have one, and NO GREETING LINE AT ALL where
      we do not. "Dear Sir/Madam" and "Dear Customer" both announce that the
      sender did not know who they were writing to, which is a poor first line
@@ -130,7 +130,18 @@ function defaultMessage(doc: SalesDocument, docType: DocType): string {
     "The headline figures are below and the attached document carries the full specification and terms.",
     "",
     "Best regards,",
-    doc.preparedBy || "",
+    /* ── ONE NAME ON ONE EMAIL ────────────────────────────────────
+       REPORTED: "when it is going from vikas then why my name is
+       appearing in bottom". The sign-off here was the document's
+       preparer while the signature block underneath is the person
+       sending — so a quotation one person prepared and another sent
+       carried both names, one above the other, and the customer was
+       left to guess who they were dealing with.
+
+       The person SENDING signs it: they wrote the covering note and
+       they are who a reply reaches. Who prepared the document is a
+       fact about the document, and the document still says so. */
+    signedBy || doc.preparedBy || "",
   ].filter((l, i, all) => !(l === "" && (i === 0 || all[i - 1] === ""))).join("\n");
 }
 
@@ -199,7 +210,11 @@ export function DocumentActions({
      under a subject that does not, is the same drift in wording that the
      invoice-calling-itself-a-quotation branch above exists to prevent. */
   const sendingFinal = isFinalOffer(doc, docType);
-  const message = sendingFinal ? finalOfferMessage(doc) : defaultMessage(doc, docType);
+  /* SIGNED BY WHOEVER IS SENDING, so the covering note and the
+     signature block beneath it cannot name two different people. */
+  const message = sendingFinal
+    ? finalOfferMessage(doc)
+    : defaultMessage(doc, docType, currentUser?.name || "");
 
   /* Marking it final is a change to the DOCUMENT, so it has to be saved and
      come back down before the email is opened: the attachment, the subject
