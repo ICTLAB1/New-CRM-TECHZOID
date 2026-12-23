@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asService, closePool } from "../../api/lib/db.mjs";
 import { makeXlsx } from "../../api/lib/testdata/makeXlsx.mjs";
-import { ALL_SHEETS, wantsOneSheet, chooseSheet, decodeUpload, headersFit, isMapping, mappingFor, mergeSheets, planSheets, withGuessedGaps } from "../functions/price-list-upload.mjs";
+import { ALL_SHEETS, wantsOneSheet, chooseSheet, decodeUpload, headersFit, isMapping, mappingFor, mergeSheets, planSheets, withGuessedGaps, fieldLabel } from "../functions/price-list-upload.mjs";
 
 /**
  * The upload, whole: a real .xlsx in, rows in the price book out, with the
@@ -524,5 +524,27 @@ describe("a mapping remembered per sheet", () => {
   it("names the all-sheets sentinel as something no sheet can be called", () => {
     /* Excel forbids * in a sheet name, so it cannot collide with one. */
     expect(ALL_SHEETS).toBe("*");
+  });
+});
+
+/**
+ * Asking a person for a column by the name the CODE uses for it —
+ * "Say which column holds resellerPrice." — reads as a fault in the CRM
+ * rather than a question. Worse, that word is nowhere on the screen they
+ * are looking at, so there is nothing to match it against. The sentence
+ * has to name the box to fill in.
+ */
+describe("asking which column is which", () => {
+  it("names the box on the screen, not the field in the code", () => {
+    expect(fieldLabel("resellerPrice")).toBe("Price we pay (DTP)");
+    expect(fieldLabel("sku")).toBe("SKU / Part No");
+    expect(fieldLabel("productName")).toBe("Product Name");
+    expect(fieldLabel("licenceType")).toBe("Licence Type / Term");
+  });
+
+  it("falls back to the bare name rather than losing the question", () => {
+    /* A field added later with no label still produces an answerable
+       sentence — worse than a label, better than nothing at all. */
+    expect(fieldLabel("somethingNew")).toBe("somethingNew");
   });
 });

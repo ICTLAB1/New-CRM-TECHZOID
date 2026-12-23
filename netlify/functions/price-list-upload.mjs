@@ -75,6 +75,29 @@ export function chooseSheet(sheets, wanted) {
   return sheets.find((s) => headerRowIndex(s.rows) >= 0) ?? sheets[0];
 }
 
+/**
+ * What to CALL a field when asking a person about it.
+ *
+ * The names below are the shapes the code passes around. Asked for by
+ * those names — "Say which column holds resellerPrice." — they read as a
+ * fault in the CRM rather than a question anybody can answer, and the
+ * word does not appear on the screen the person is looking at, so there
+ * is nothing to match it against. These are the labels the upload dialog
+ * prints above each picker, so the sentence names the box to fill in.
+ */
+const FIELD_LABELS = {
+  sku: "SKU / Part No",
+  productName: "Product Name",
+  category: "Category",
+  licenceType: "Licence Type / Term",
+  unit: "Unit",
+  resellerPrice: "Price we pay (DTP)",
+  dtp: "DTP / what we buy at",
+  currency: "Currency",
+};
+
+export const fieldLabel = (f) => FIELD_LABELS[f] ?? String(f);
+
 export async function handler(event) {
   const stop = guard(event);
   if (stop) return stop;
@@ -168,7 +191,7 @@ export async function handler(event) {
         mapping: ask.mapping,
         mappingFrom: ask.mappingFrom,
         missing: ask.missing,
-        message: `Say which column holds ${ask.missing.join(" and ")}.`,
+        message: `Say which column holds ${ask.missing.map(fieldLabel).join(" and ")}.`,
       });
     }
     return fail(event, 400, skipped.length
