@@ -11,6 +11,7 @@ import { GoodsReceiptDialog } from "../purchasing/GoodsReceiptDialog";
 import { PurchaseBillDialog } from "../purchasing/PurchaseBillDialog";
 import { removeAttachmentsFor } from "../../data/attachments";
 import { useToast } from "../../components/Toast";
+import { SettlementNotice } from "./SettlementNotice";
 import { DocumentEditor } from "./DocumentEditor";
 import { motion } from "motion/react";
 import { layoutSpring } from "../../components/motion";
@@ -657,6 +658,17 @@ export function QuotationsScreen({
           title={`${label} ${editing.number}`}
           sub={(isPo ? editing.vendorName : editing.billName) || (isPo ? "No supplier named yet." : "No customer linked yet.")}
         />
+        {/* ── WHAT HAS BEEN RECEIVED AGAINST IT ────────────────────────
+            ASKED FOR: the proforma that asked for the money should say
+            when it arrived. Until the receipt was given something to be
+            against, the receipt knew which proforma it paid and the
+            proforma did not, so a part-paid one looked exactly like an
+            unpaid one and was chased as though it were.
+
+            Nothing is rendered where nothing has been received, rather
+            than a nil: "no receipts yet" on every draft is noise, and
+            on a document nobody has sent it is not even news. */}
+        <SettlementNotice doc={editing} docType={docType} />
         <DocumentEditor
           doc={editing}
           docType={docType}

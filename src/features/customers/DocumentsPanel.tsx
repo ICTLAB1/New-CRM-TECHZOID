@@ -1,6 +1,7 @@
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { paidFor, type PaidState } from "../../domain/customers/paidAgainst";
+import { settlementLabel, type Settlement } from "../../domain/receipts/against";
 import type { documentsForCustomer, DocSource } from "../../domain/customers/documents";
 
 type Row = ReturnType<typeof documentsForCustomer>[number];
@@ -34,7 +35,7 @@ const TONE: Record<string, string> = {
  * statement, to be matched up by eye.
  */
 export function DocumentsPanel({
-  documents, paid, billedBy, onOpen, onCopy, title = "Quotations, proformas and invoices",
+  documents, paid, billedBy, settledBy, onOpen, onCopy, title = "Quotations, proformas and invoices",
 }: {
   documents: Row[];
   /** What has been paid against each invoice number — see paidAgainst. */
@@ -48,6 +49,14 @@ export function DocumentsPanel({
    * lists side by side. See domain/paymentTracker/against.
    */
   billedBy?: Map<string, { id: string; invoiceNo: string }[]>;
+  /**
+   * What has been received against each document, by document id.
+   *
+   * ASKED FOR, after the receipt was given something to be against: the
+   * proforma that asked for the money should say it arrived. Without it
+   * the receipt knew which proforma it paid, and the proforma did not.
+   */
+  settledBy?: Map<string, Settlement>;
   onOpen?: (source: DocSource, id: string) => void;
   /**
    * Copy one, for the same customer.
@@ -136,6 +145,23 @@ export function DocumentsPanel({
                         is a different fact from "not paid" — and saying
                         the second when we only know the first is how a
                         customer gets chased for money they have paid. */}
+                    {/* ── WHAT HAS BEEN RECEIVED AGAINST IT ──────────
+                        Shown only where the payment tracker says
+                        nothing, which in practice means a proforma. An
+                        invoice the tracker follows is left to the
+                        tracker alone: two lines quoting different
+                        figures for the same document would be worse
+                        than the one that was missing. */}
+                    {!state && settledBy?.get(d.id) ? (() => {
+                      const s = settledBy.get(d.id)!;
+                      const said = settlementLabel(s, moneyList);
+                      if (!said) return null;
+                      return (
+                        <div className={`doc-paid ${s.settled ? "good" : s.over ? "bad" : ""}`}>
+                          {said}
+                        </div>
+                      );
+                    })() : null}
                     {state ? (
                       <div className={`doc-paid ${state.settled ? "good" : state.writtenOff ? "muted" : "bad"}`}>
                         {state.writtenOff

@@ -1,6 +1,7 @@
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { DocumentsPanel } from "./DocumentsPanel";
+import type { Settlement } from "../../domain/receipts/against";
 import { StatementPanel } from "./StatementPanel";
 import { AdvancesPanel } from "./AdvancesPanel";
 import { paidAgainst } from "../../domain/customers/paidAgainst";
@@ -32,7 +33,7 @@ export type AccountSection =
 export function Customer360Panel({
   profile, unavailable = [], section = "all", onOpenDocument, onCopyDocument, onRefundAdvance, onApplyAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
-  onSendInvoice, sendingInvoiceId, onWhatsAppInvoice, onOpenInvoiceFile,
+  onSendInvoice, sendingInvoiceId, onWhatsAppInvoice, onOpenInvoiceFile, settledBy,
 }: {
   profile: CustomerProfile;
   unavailable?: string[];
@@ -57,6 +58,8 @@ export function Customer360Panel({
   onWhatsAppInvoice?: (row: LedgerRow) => void;
   /** Open the invoice PDF filed against a statement line. */
   onOpenInvoiceFile?: (row: LedgerRow) => void;
+  /** What has been received against each document, by document id. */
+  settledBy?: Map<string, Settlement>;
 }) {
   const {
     contacts, documents, activities, licences, renewals, outstanding, statement,
@@ -148,6 +151,9 @@ export function Customer360Panel({
             /* Built from the customer's own bills, so a quotation shows
                the invoice that billed it. */
             billedBy={billedBy}
+            /* What each proforma has been paid, from the receipts
+               taken against it. */
+            settledBy={settledBy}
             onOpen={onOpenDocument}
             onCopy={onCopyDocument}
           />

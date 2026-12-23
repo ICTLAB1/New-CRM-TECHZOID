@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus, FileUp, IndianRupee } from "lucide-react";
 import { Confirm, Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
@@ -22,7 +22,7 @@ import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
 import { voucherModel } from "../../domain/receipts/voucherModel";
 import { fmtCurrencyPdf } from "../../domain/currency/format";
 import { cancelVoucher, listVouchers } from "../../data/receiptVouchers";
-import { settleable } from "../../domain/receipts/against";
+import { settleable, settlementOf, type Settlement } from "../../domain/receipts/against";
 import { deleteBill, getBill, removePayment } from "../../data/paymentTracker";
 import { filedInvoiceFor, filedInvoices } from "../../data/filedInvoice";
 import { attachmentUrl } from "../../data/attachments";
@@ -433,6 +433,34 @@ export function CustomerSheet({
       setSendingFiled("");
     }
   };
+
+  /**
+   * What each document has been paid, from the receipts taken against
+   * it — keyed by document id for the list and the document screen.
+   *
+   * Built here, once, rather than per row: every row would otherwise
+   * walk the whole voucher list, and the figure has to be the same one
+   * the receipt dialog showed when the money was recorded.
+   */
+  const settledByDoc = useMemo(() => {
+    const out = new Map<string, Settlement>();
+    for (const d of profile?.documents ?? []) {
+      if (d.source !== "proforma" && d.source !== "invoice") continue;
+      const s = settlementOf(
+        {
+          kind: d.source === "invoice" ? "invoice" : "proforma",
+          id: d.id,
+          number: d.number,
+          date: d.date ?? "",
+          total: Number(d.amount) || 0,
+          currency: d.currency ?? "INR",
+        },
+        vouchers,
+      );
+      if (s.receipts.length) out.set(d.id, s);
+    }
+    return out;
+  }, [profile?.documents, vouchers]);
 
   const sendInvoiceAgain = async (row: LedgerRow) => {
     const billId = row.id.slice("invoice:".length);
@@ -1083,6 +1111,7 @@ export function CustomerSheet({
                template by itself: a tax invoice on somebody's phone is a
                document, and the number it goes to is a decision. */
             onOpenInvoiceFile={(row) => void openInvoiceFile(row)}
+            settledBy={settledByDoc}
             onWhatsAppInvoice={currentUser ? (row) => setWhatsAppInvoice({
               billId: row.id.slice("invoice:".length),
               invoiceNo: row.invoiceNo,

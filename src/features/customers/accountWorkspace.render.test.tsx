@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { AccountHeader } from "./AccountHeader";
+import type { Settlement } from "../../domain/receipts/against";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { accountSummary } from "../../domain/customers/accountSummary";
 import { buildCustomerProfile } from "../../domain/customers/profile";
@@ -177,5 +178,58 @@ describe("the paperwork list", () => {
     render(<DocumentsPanel documents={rows()} paid={paid} />);
     const row = screen.getByText("TZ/QT/2627/0117").closest("tr") as HTMLElement;
     expect(within(row).queryByText(/outstanding/)).toBeNull();
+  });
+});
+
+describe("what the documents list says about money received", () => {
+  const rows = () => profileOf({
+    documents: {
+      proformas: [doc({ id: "pf1", number: "TZ/PI/26-27/0032", status: "Sent" })],
+    },
+  }).documents;
+
+  /* ASKED FOR: the proforma that asked for the money should say it
+     arrived, in the list as well as on the document itself. */
+
+  const settled = (over: Partial<Settlement> = {}): Settlement => ({
+    receipts: [{ id: "r1", number: "RV/26-27/0001", amount: 50000, currency: "INR",
+      receivedOn: "2026-12-05", state: "issued" }],
+    paid: 50000, left: 150000, settled: false, over: false, currency: "INR",
+    ...over,
+  });
+
+  it("SAYS WHAT CAME IN AND WHAT IS STILL DUE", () => {
+    render(
+      <DocumentsPanel
+        documents={rows()}
+        settledBy={new Map([[rows()[0]!.id, settled()]])}
+      />,
+    );
+    expect(screen.getByText(/still due/i)).toBeTruthy();
+  });
+
+  it("says nothing on a document nothing was received against", () => {
+    render(<DocumentsPanel documents={rows()} settledBy={new Map()} />);
+    expect(screen.queryByText(/still due/i)).toBe(null);
+  });
+
+  it("LEAVES AN INVOICE THE PAYMENT TRACKER FOLLOWS TO THE TRACKER", () => {
+    /* Two lines quoting different figures for one document would be
+       worse than the one line that was missing, so where the tracker
+       speaks this one stays quiet. */
+    const invoices = profileOf({
+      documents: { invoices: [doc({ id: "inv9", number: "TTPL/26-27/0400", status: "Issued" })] },
+    }).documents;
+    render(
+      <DocumentsPanel
+        documents={invoices}
+        paid={new Map([["TTPL/26-27/0400", {
+          settled: false, writtenOff: false, outstanding: 90000, currency: "INR",
+        } as never]])}
+        settledBy={new Map([["inv9", settled()]])}
+      />,
+    );
+    expect(screen.queryByText(/still due/i)).toBe(null);
+    expect(screen.getByText(/outstanding/i)).toBeTruthy();
   });
 });
