@@ -220,6 +220,29 @@ export const SERVER_CALLABLE = {
      that intends to act on it itself. */
   may_manage_email_account: [{ args: ["p_account_id"], returns: "scalar" }],
 
+  /* ── TWO PERMISSION QUESTIONS THAT COULD NOT BE ASKED ──────────────
+     Both were called by server jobs and listed in neither whitelist, so
+     every call came back "Unknown function." from this file rather than
+     an answer from the database — and both endpoints fail CLOSED, which
+     is right and which is why nothing looked broken until somebody met
+     the refusal.
+
+     may_send_from: reported from the live CRM. Every send that named a
+     mailbox answered "Could not check that you may send from that
+     mailbox", while the picker beside it listed mailboxes perfectly —
+     because the picker's list is a query, not a function call. It went
+     unnoticed for as long as nobody chose a mailbox by hand.
+
+     may_remind_renewal: found by auditing this file against every
+     .rpc() in the codebase, after the first one. "Remind now" on a
+     renewal has been refusing silently in the same way.
+
+     Server-only, both: they are permission decisions, and a browser that
+     could ask for one is a browser that means to act on the answer
+     itself. Exactly the rule the rate limiter above is here for. */
+  may_send_from: [{ args: ["p_account", "p_profile"], returns: "scalar" }],
+  may_remind_renewal: [{ args: ["p_subscription", "p_profile"], returns: "scalar" }],
+
   /* LOADING A PRICE LIST IS NOT SOMETHING A BROWSER DOES. The rules about
      what a price list row is — a SKU, a name, a price that is a number and
      not zero, no duplicate part numbers — live in
