@@ -343,3 +343,88 @@ describe("when the provider refuses and there is no mailbox to fall back on", ()
     expect(result.error).not.toMatch(/Settings → Integrations/);
   });
 });
+
+/**
+ * Both versions on the wire, which is what MIME is for.
+ *
+ * Graph's JSON message carries one body with one contentType, so a
+ * designed email posted that way drops the plain text we built. These
+ * pin which of the two routes a message takes, because taking the wrong
+ * one is silent: the mail still sends, it just arrives as HTML only.
+ */
+describe("how a designed email is posted to Graph", () => {
+  const MAILBOX = { ms_mail_accounts: { refresh_token: "t", ms_email: "vikas@techzoidtechnologies.com" } };
+
+  /* The mailbox path is only taken when the app's own Microsoft
+     credentials are configured — without them sendMail goes to Resend
+     and none of this is exercised. */
+  beforeEach(() => {
+    vi.stubEnv("MS_CLIENT_ID", "client");
+    vi.stubEnv("MS_CLIENT_SECRET", "secret");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** Records what was posted to sendMail and answers 202. */
+  function capture() {
+    const seen = {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).includes("login.microsoftonline.com")) {
+        return { ok: true, status: 200, json: async () => ({ access_token: "a" }) };
+      }
+      seen.contentType = init?.headers?.["Content-Type"];
+      seen.body = init?.body;
+      return { ok: true, status: 202, json: async () => ({}) };
+    });
+    return seen;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("POSTS MIME CARRYING BOTH VERSIONS when there is a designed one", async () => {
+    const seen = capture();
+    const got = await sendMail({
+      admin: adminWith(MAILBOX), userId: "u1",
+      to: "buyer@example.com", subject: "Quotation TZ/QT/1",
+      message: "Dear Rajesh, our quotation is attached.",
+      html: "<p>Dear Rajesh</p>",
+    });
+    expect(got.ok).toBe(true);
+    expect(seen.contentType).toBe("text/plain");
+    const mime = Buffer.from(seen.body, "base64").toString("utf8");
+    expect(mime).toContain("multipart/alternative");
+    expect(mime).toContain('Content-Type: text/plain; charset="UTF-8"');
+    expect(mime).toContain('Content-Type: text/html; charset="UTF-8"');
+    /* The text WE wrote, not Exchange's own reading of the markup —
+       which is the entire reason for going the MIME way. */
+    const at = mime.indexOf('Content-Type: text/plain');
+    const blank = mime.indexOf("\r\n\r\n", at);
+    const end = mime.indexOf("\r\n--", blank + 4);
+    const plain = Buffer.from(mime.slice(blank + 4, end).replace(/\s+/g, ""), "base64").toString("utf8");
+    expect(plain).toBe("Dear Rajesh, our quotation is attached.");
+  });
+
+  it("STILL POSTS JSON for a plain note with no designed version", async () => {
+    /* Simpler, and it avoids encoding any attachment twice. */
+    const seen = capture();
+    await sendMail({
+      admin: adminWith(MAILBOX), userId: "u1",
+      to: "buyer@example.com", subject: "A quick note", message: "Just a line.",
+    });
+    expect(seen.contentType).toBe("application/json");
+    expect(JSON.parse(seen.body).message.body.contentType).toBe("Text");
+  });
+
+  it("carries the attachments inside the MIME, not beside it", async () => {
+    const seen = capture();
+    await sendMail({
+      admin: adminWith(MAILBOX), userId: "u1",
+      to: "buyer@example.com", subject: "Quotation", message: "Text", html: "<p>HTML</p>",
+      attachment: { base64: "QUJD", name: "quote.pdf" },
+      extras: [{ base64: "REVG", name: "profile.pdf" }],
+    });
+    const mime = Buffer.from(seen.body, "base64").toString("utf8");
+    expect(mime).toContain("multipart/mixed");
+    expect(mime).toContain('filename="quote.pdf"');
+    expect(mime).toContain('filename="profile.pdf"');
+  });
+});

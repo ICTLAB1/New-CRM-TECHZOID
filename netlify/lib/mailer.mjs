@@ -32,6 +32,7 @@
  * actionable, and only affects reading.
  */
 import { refreshFailure } from "./aadsts.mjs";
+import { buildMimeMessage } from "./mimeMessage.mjs";
 
 const SEND_SCOPES = "openid profile offline_access User.Read Mail.Send";
 
@@ -209,6 +210,59 @@ export async function sendMail({
   return sent;
 }
 
+/**
+ * What Graph's refusal means, for either way of posting a message.
+ *
+ * Shared because the JSON route and the MIME route fail identically and
+ * the throttling rule below is the part that must not be duplicated: a
+ * copy of it would be the copy that quietly stopped being updated.
+ */
+function graphFailure(resp, errBody) {
+  const code = String(errBody?.error?.code ?? "");
+  const detail = String(errBody?.error?.message ?? "");
+  console.error("graph sendMail refused:", resp.status, code);
+
+  /* ── THROTTLED IS NOT REFUSED, AND THE DIFFERENCE IS THE WHOLE POINT.
+     Microsoft limits how many BYTES an app may upload for one mailbox in
+     a short window — "IncomingBytes", reported as about 150 MB per five
+     minutes. A mailshot carrying a two-megabyte profile reaches that in
+     roughly fifty messages, and every message after it comes back with
+     the same error.
+
+     Read as a refusal, that produced a screen of identical failures, the
+     word "failed" against thirty real customers, and no hint that the
+     answer was to wait. Nothing was wrong with those addresses and
+     nothing was rejected by anybody: the message was never handed over,
+     so it is retryable in the strict sense — trying again cannot deliver
+     it twice.
+
+     `throttled` tells a caller sending a list to STOP rather than spend
+     the rest of the batch collecting the same error. */
+  const throttled = resp.status === 429
+    || code === "ApplicationThrottled"
+    || /over its .*limit|too many requests/i.test(detail);
+
+  if (throttled) {
+    const header = Number(resp.headers?.get?.("Retry-After"));
+    const retryAfterSeconds = Number.isFinite(header) && header > 0 ? header : 300;
+    return {
+      ok: false,
+      retryable: true,
+      throttled: true,
+      retryAfterSeconds,
+      error: "Microsoft is limiting how much this mailbox can send at once — "
+        + `not a problem with the address. Nothing was sent to them. Try again in about ${Math.ceil(retryAfterSeconds / 60)} minute`
+        + `${Math.ceil(retryAfterSeconds / 60) === 1 ? "" : "s"}.`,
+    };
+  }
+
+  return {
+    ok: false,
+    error: "Microsoft 365 refused to send that message. " +
+      (detail ? "It said: " + detail.slice(0, 300) : "Check the mailbox is still active."),
+  };
+}
+
 async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, message, html, replyTo, attachment, extras = [] }) {
   const tenant = process.env.MS_TENANT_ID || "common";
   try {
@@ -242,11 +296,42 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
       if (error) console.error("could not store rotated refresh token:", error.message);
     }
 
+    const files = [attachment, ...extras].filter((a) => a?.base64 && a?.name);
+
+    /* ── BOTH VERSIONS, WHICH MEANS MIME ─────────────────────────────
+       Graph's JSON message carries ONE body with ONE contentType, so
+       there is nowhere in that shape for a plain-text alternative to
+       go. Microsoft's reference gives MIME as the other way to post a
+       message, and that is how a message offers both.
+
+       The plain text is not a fallback nobody reads: a client set to
+       plain text shows it, a screen reader reads it, and a filter
+       scores a message carrying only HTML worse. We already build it
+       and already send it to this server; before this it was dropped
+       on the floor whenever there was a designed version.
+
+       Only when there IS both. A plain note still goes as JSON, which
+       is simpler and avoids encoding its attachments twice. */
+    if (html && String(message ?? "").trim()) {
+      const mime = buildMimeMessage({
+        to, cc, subject, text: message, html,
+        replyTo: replyTo && replyTo !== mailbox.ms_email ? replyTo : "",
+        files,
+      });
+      const sendMime = await fetch("https://graph.microsoft.com/v1.0/me/sendMail", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain", Authorization: "Bearer " + tok.access_token },
+        body: Buffer.from(mime, "utf8").toString("base64"),
+      });
+      if (sendMime.status === 202 || sendMime.ok) {
+        return { ok: true, via: "microsoft", from: mailbox.ms_email };
+      }
+      const mimeErr = await sendMime.json().catch(() => ({}));
+      return graphFailure(sendMime, mimeErr);
+    }
+
     const graphMessage = {
       subject,
-      /* Graph carries ONE body. With a designed version, that is the HTML —
-         Outlook and Gmail both render it, and Graph generates the plain-text
-         alternative itself. */
       body: html ? { contentType: "HTML", content: html } : { contentType: "Text", content: message },
       toRecipients: [{ emailAddress: { address: to } }],
     };
@@ -256,7 +341,6 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
     if (replyTo && replyTo !== mailbox.ms_email) {
       graphMessage.replyTo = [{ emailAddress: { address: replyTo } }];
     }
-    const files = [attachment, ...extras].filter((a) => a?.base64 && a?.name);
     if (files.length) {
       graphMessage.attachments = files.map((a) => ({
         "@odata.type": "#microsoft.graph.fileAttachment",
@@ -277,49 +361,7 @@ async function sendViaMicrosoft({ mailbox, persistToken, to, cc, subject, messag
     }
 
     const errBody = await sendResp.json().catch(() => ({}));
-    const code = String(errBody?.error?.code ?? "");
-    const detail = String(errBody?.error?.message ?? "");
-    console.error("graph sendMail refused:", sendResp.status, code);
-
-    /* ── THROTTLED IS NOT REFUSED, AND THE DIFFERENCE IS THE WHOLE POINT.
-       Microsoft limits how many BYTES an app may upload for one mailbox in
-       a short window — "IncomingBytes", reported as about 150 MB per five
-       minutes. A mailshot carrying a two-megabyte profile reaches that in
-       roughly fifty messages, and every message after it comes back with
-       the same error.
-
-       Read as a refusal, that produced a screen of identical failures, the
-       word "failed" against thirty real customers, and no hint that the
-       answer was to wait. Nothing was wrong with those addresses and
-       nothing was rejected by anybody: the message was never handed over,
-       so it is retryable in the strict sense — trying again cannot deliver
-       it twice.
-
-       `throttled` tells a caller sending a list to STOP rather than spend
-       the rest of the batch collecting the same error. */
-    const throttled = sendResp.status === 429
-      || code === "ApplicationThrottled"
-      || /over its .*limit|too many requests/i.test(detail);
-
-    if (throttled) {
-      const header = Number(sendResp.headers?.get?.("Retry-After"));
-      const retryAfterSeconds = Number.isFinite(header) && header > 0 ? header : 300;
-      return {
-        ok: false,
-        retryable: true,
-        throttled: true,
-        retryAfterSeconds,
-        error: "Microsoft is limiting how much this mailbox can send at once — "
-          + `not a problem with the address. Nothing was sent to them. Try again in about ${Math.ceil(retryAfterSeconds / 60)} minute`
-          + `${Math.ceil(retryAfterSeconds / 60) === 1 ? "" : "s"}.`,
-      };
-    }
-
-    return {
-      ok: false,
-      error: "Microsoft 365 refused to send that message. " +
-        (detail ? "It said: " + detail.slice(0, 300) : "Check the mailbox is still active."),
-    };
+    return graphFailure(sendResp, errBody);
   } catch (err) {
     /* Retryable: the message was never handed over, so trying again later
        cannot deliver it twice. */
