@@ -47,7 +47,32 @@ export interface MailResult<T> {
   needsConsent?: boolean;
 }
 
-async function call<T>(body: Record<string, unknown>): Promise<MailResult<T>> {
+/**
+ * Whatever the mailbox answered, shaped into what the screen expects.
+ *
+ * `json as T` below is a cast, not a check: it tells the compiler the
+ * body is a T and asks the server nothing. A 200 whose body is not the
+ * JSON we expect — an HTML sign-in page, a gateway's error page, a cold
+ * start, a changed API — still arrives as a truthy object with every
+ * field missing, and the first `.map` on one of them takes the whole
+ * screen down to "Something went wrong".
+ *
+ * REPORTED by opening Mail: `folders` came back undefined and
+ * foldersInOutlookOrder crashed on folders.map.
+ *
+ * Note the empty object two lines down: the parse ALREADY expects a
+ * body that is not JSON and substitutes {}. It was the cast that then
+ * passed it off as a mailbox. So a list the screen is going to iterate
+ * is made into a list here, once, rather than guarded at each use.
+ */
+const asArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+async function call<T>(
+  body: Record<string, unknown>,
+  /* Repairs the parsed body. Only for answers holding a list the screen
+     iterates; the rest are read field by field and tolerate a miss. */
+  fix?: (raw: Record<string, unknown>) => T,
+): Promise<MailResult<T>> {
   try {
     const token = await fnToken();
     const resp = await fetch(fnPath("mail-inbox"), {
@@ -58,16 +83,23 @@ async function call<T>(body: Record<string, unknown>): Promise<MailResult<T>> {
     const json = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
     if (resp.status === 409) return { error: String(json.error ?? "Your mailbox isn't connected."), needsConsent: true };
     if (!resp.ok) return { error: String(json.error ?? `Could not reach the mailbox (${resp.status}).`) };
-    return { data: json as T };
+    return { data: fix ? fix(json) : (json as T) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-export const listFolders = () => call<{ folders: MailFolder[]; mailbox: string }>({ action: "folders" });
+export const listFolders = () =>
+  call<{ folders: MailFolder[]; mailbox: string }>({ action: "folders" }, (raw) => ({
+    folders: asArray<MailFolder>(raw.folders),
+    mailbox: String(raw.mailbox ?? ""),
+  }));
 
 export const listMail = (opts: { folder?: string; skip?: number; search?: string } = {}) =>
-  call<{ messages: MailMessage[]; mailbox: string }>({ action: "list", ...opts });
+  call<{ messages: MailMessage[]; mailbox: string }>({ action: "list", ...opts }, (raw) => ({
+    messages: asArray<MailMessage>(raw.messages),
+    mailbox: String(raw.mailbox ?? ""),
+  }));
 
 export const readMail = (id: string) => call<{ message: MailMessage; mailbox: string }>({ action: "read", id });
 
@@ -86,7 +118,9 @@ export const deleteMail = (id: string) => call<{ ok: boolean }>({ action: "delet
 export const moveMail = (id: string, folderId: string) => call<{ ok: boolean }>({ action: "move", id, folderId });
 
 export const listAttachments = (id: string) =>
-  call<{ attachments: MailAttachment[] }>({ action: "attachments", id });
+  call<{ attachments: MailAttachment[] }>({ action: "attachments", id }, (raw) => ({
+    attachments: asArray<MailAttachment>(raw.attachments),
+  }));
 
 export const getAttachment = (id: string, attachmentId: string) =>
   call<{ attachment: { name: string; contentType: string; base64: string } }>(
