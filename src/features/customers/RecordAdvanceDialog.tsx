@@ -10,6 +10,7 @@ import { voucherModel } from "../../domain/receipts/voucherModel";
 import { saveVoucher, spentSerials } from "../../data/receiptVouchers";
 import { receiptLetter, sendVoucher } from "./voucherDelivery";
 import { useInvoiceSender } from "./useInvoiceSender";
+import { currencyOptions } from "../../domain/currency/currencies";
 import { fmtCurrencyPdf, moneyList } from "../../domain/currency/format";
 import { STATE_NAMES } from "../../domain/geo/states";
 import type { Customer } from "../../domain/customers/customer";
@@ -250,11 +251,30 @@ export function RecordAdvanceDialog({
               <Input type="date" value={v.receivedOn} onChange={(e) => set("receivedOn", e.target.value)} />
             </Field>
             <Field label="Amount received">
-              <Input
-                type="number"
-                value={v.amount || ""}
-                onChange={(e) => set("amount", Number(e.target.value) || 0)}
-              />
+              {/* THE MONEY AND THE CURRENCY IT ARRIVED IN, TOGETHER. The
+                  currency used to be taken from the customer's record and
+                  then left alone, with nothing on this screen to say so
+                  and nothing to change it. A customer filed in one
+                  currency who pays in another — which is most of the
+                  reason a customer has a currency at all — got a voucher
+                  denominated in money they did not send, and the only way
+                  to correct it was to go and edit the customer. */}
+              <div style={{ display: "flex", gap: 8 }}>
+                <Input
+                  type="number"
+                  value={v.amount || ""}
+                  onChange={(e) => set("amount", Number(e.target.value) || 0)}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <Select
+                  value={v.currency}
+                  onChange={(e) => set("currency", e.target.value)}
+                  aria-label="Currency"
+                  style={{ width: "auto", minWidth: 86 }}
+                >
+                  {currencyOptions(v.currency).map((c) => <option key={c} value={c}>{c}</option>)}
+                </Select>
+              </div>
             </Field>
             <Field label="How it came">
               <Select value={v.method} onChange={(e) => set("method", e.target.value)}>
