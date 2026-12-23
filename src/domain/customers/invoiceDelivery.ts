@@ -265,7 +265,28 @@ export function deliveryReport(opts: {
    *  somebody's purchase manager without anybody noticing is the kind of
    *  thing people want to have been told about. */
   copied?: readonly string[];
+  /** What was actually sent, for the sentence this builds. Defaults to an
+   *  invoice, because that is what this route carried first and most.
+   *
+   *  NAME THE DOCUMENT THAT WAS SENT. A receipt voucher goes out by this
+   *  same route — same mailbox, same WhatsApp, same report — and was
+   *  being announced as "Invoice emailed to …" the moment it issued.
+   *  Those are different documents with different meanings: an invoice
+   *  asks to be paid, a receipt voucher acknowledges money already
+   *  received. Telling somebody their customer has been sent an invoice
+   *  when the customer was sent a receipt invites exactly the wrong next
+   *  move, from whoever reads it and from whoever they tell. */
+  noun?: string;
 }): { ok: boolean; message: string } {
+  const what = String(opts.noun ?? "").trim() || "Invoice";
+  /* Mid-sentence the whole name reads lowercase: "the receipt voucher was
+     not sent", not "the receipt Voucher". Only where a word is NOT plain
+     Title Case — an acronym, or a name carrying its own capital — is it
+     left alone, so a "GST Invoice" does not become a "gST invoice". */
+  const lower = what
+    .split(" ")
+    .map((w) => (/^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w))
+    .join(" ");
   const went: string[] = [];
   if (opts.emailed) {
     const copies = opts.copied ?? [];
@@ -284,12 +305,12 @@ export function deliveryReport(opts: {
     return {
       ok: false,
       message: problems.length
-        ? `The invoice was not sent. ${problems.join(" ")}`
-        : "The invoice was not sent.",
+        ? `The ${lower} was not sent. ${problems.join(" ")}`
+        : `The ${lower} was not sent.`,
     };
   }
 
-  const sent = `Invoice ${went.join(" and ")}.`;
+  const sent = `${what} ${went.join(" and ")}.`;
   return {
     ok: problems.length === 0,
     message: problems.length ? `${sent} But ${problems.join(" ")}` : sent,

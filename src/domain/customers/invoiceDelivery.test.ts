@@ -289,3 +289,48 @@ describe("the standing Cc on anything sent to a customer", () => {
     expect(standingCc({})).toEqual([]);
   });
 });
+
+/**
+ * A receipt voucher goes out by the same route as an invoice — same
+ * mailbox, same WhatsApp, same report — and was being announced as
+ * "Invoice emailed to …" the moment it issued. The two documents mean
+ * opposite things: an invoice asks to be paid, a receipt voucher says
+ * money has already arrived. Telling somebody an invoice went out when a
+ * receipt did invites exactly the wrong next move.
+ */
+describe("naming the document that actually went", () => {
+  const sent = (noun?: string) =>
+    deliveryReport({ emailed: "rajesh@trident.example", whatsapped: "", failed: [], blocked: [], noun }).message;
+
+  it("still says Invoice when nothing else is named", () => {
+    expect(sent()).toBe("Invoice emailed to rajesh@trident.example.");
+    expect(sent("")).toBe("Invoice emailed to rajesh@trident.example.");
+    expect(sent("   ")).toBe("Invoice emailed to rajesh@trident.example.");
+  });
+
+  it("says what it was given", () => {
+    expect(sent("Receipt Voucher")).toBe("Receipt Voucher emailed to rajesh@trident.example.");
+    expect(sent("Refund Voucher")).toMatch(/^Refund Voucher emailed/);
+  });
+
+  it("names it mid-sentence too, where it reads lowercase", () => {
+    const nothingWent = (noun?: string) =>
+      deliveryReport({ emailed: "", whatsapped: "", failed: [], blocked: [], noun }).message;
+    expect(nothingWent()).toBe("The invoice was not sent.");
+    expect(nothingWent("Receipt Voucher")).toBe("The receipt voucher was not sent.");
+    expect(nothingWent("Refund Voucher")).toBe("The refund voucher was not sent.");
+    /* An acronym keeps its capitals rather than being mangled. */
+    expect(nothingWent("GST Invoice")).toBe("The GST invoice was not sent.");
+  });
+
+  it("keeps the failure attached to the right document", () => {
+    const r = deliveryReport({
+      emailed: "rajesh@trident.example", whatsapped: "",
+      failed: [{ channel: "WhatsApp", error: "WhatsApp isn't connected yet." }],
+      blocked: [], noun: "Receipt Voucher",
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe(
+      "Receipt Voucher emailed to rajesh@trident.example. But WhatsApp: WhatsApp isn't connected yet.");
+  });
+});

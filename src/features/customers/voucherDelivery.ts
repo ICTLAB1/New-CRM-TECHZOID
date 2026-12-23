@@ -97,6 +97,10 @@ export async function sendVoucher(
 
   const to = String(ctx.customer.email ?? "").trim();
   return sendInvoiceToCustomer(api, {
+    /* The document names itself — "Receipt Voucher" or "Refund Voucher" —
+       and the same name is already printed on the PDF the customer gets,
+       so the report and the paper cannot drift apart. */
+    noun: ctx.model.title,
     to,
     cc: standingCc({ customer: ctx.customer.ccEmails, to }),
     phone: String(ctx.customer.phone ?? ""),

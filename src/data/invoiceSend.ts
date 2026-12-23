@@ -55,6 +55,10 @@ export interface InvoiceSendRequest {
   };
   wantEmail: boolean;
   wantWhatsApp: boolean;
+  /** What to call the document in the message this reports back. Defaults
+   *  to an invoice. The receipt-voucher route passes its own name so a
+   *  voucher is not announced as an invoice. */
+  noun?: string;
 }
 
 export interface InvoiceSendApi {
@@ -137,6 +141,6 @@ export async function sendInvoiceToCustomer(
     }
   }
 
-  const report = deliveryReport({ emailed, whatsapped, failed, blocked: plan.blocked, copied });
+  const report = deliveryReport({ emailed, whatsapped, failed, blocked: plan.blocked, copied, noun: request.noun });
   return { emailed, copied, whatsapped, failed, blocked: plan.blocked, ...report };
 }
