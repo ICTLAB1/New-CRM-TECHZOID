@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandStripsPanel } from "./BrandStripsPanel";
 import { FollowUpPanel } from "./FollowUpPanel";
 import { BankAccountsPanel } from "./BankAccountsPanel";
@@ -130,18 +130,63 @@ export function SettingsScreen({ settings, canEdit, workspaceForBackup, api, cur
   );
 }
 
-/* A panel that edits a draft and commits on Save. `dirty` drives the button,
-   so nothing is ever saved by accident and nothing is saved silently. */
+/**
+ * A panel that edits a draft and commits on Save.
+ *
+ * `dirty` drives the button, so nothing is ever saved by accident and
+ * nothing is saved silently.
+ *
+ * ── AND THE DRAFT FOLLOWS THE SETTINGS UNTIL SOMEBODY TYPES ──────────
+ *
+ * REPORTED as "why is this not filled?", looking at a company profile
+ * whose GSTIN, PAN, phone and email were all blank with "Not saved
+ * yet." under a Save button nobody had touched.
+ *
+ * `useState(initial)` snapshots the settings ONCE, when the screen
+ * opens, and React keeps that first value for the life of the
+ * component. The workspace reloads settings in the background — see
+ * data/useWorkspace — so a reload landing while this screen is open
+ * left the form showing the older snapshot. Two things followed, and
+ * the second is the dangerous one:
+ *
+ *   1. The fields showed stale values, or none, with no way to tell
+ *      from the screen that they were stale.
+ *   2. `dirty` compares the draft with the settings, so the panel
+ *      announced "Not saved yet." without anybody typing — and Save
+ *      would then write that stale snapshot over the newer settings,
+ *      blanking a GSTIN or a whole UAE office that was really there.
+ *
+ * So the draft now follows the settings whenever they change AND the
+ * person has not started editing. Once they have typed, their work is
+ * kept whatever arrives underneath: losing what somebody is in the
+ * middle of writing to a background refresh would be its own bug, and
+ * the worse one, because they watched it happen.
+ */
 function useDraft<T>(initial: T, commit: (next: T) => void, message: string) {
   const toast = useToast();
   const [draft, setDraft] = useState<T>(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  /* Whether this person has changed anything since the last time the
+     draft was taken from the settings. Not derived from `dirty`: once
+     the settings move underneath a stale draft the two differ anyway,
+     which is the very case this has to tell apart. */
+  const [edited, setEdited] = useState(false);
+  const seen = useRef(JSON.stringify(initial));
+
+  useEffect(() => {
+    const now = JSON.stringify(initial);
+    if (now === seen.current) return;
+    seen.current = now;
+    if (!edited) setDraft(initial);
+  }, [initial, edited]);
+
+  const edit: typeof setDraft = (next) => { setEdited(true); setDraft(next); };
+
   return {
     draft,
-    setDraft,
-    dirty,
-    save: () => { commit(draft); toast(message, "good"); },
-    reset: () => setDraft(initial),
+    setDraft: edit,
+    dirty: JSON.stringify(draft) !== JSON.stringify(initial),
+    save: () => { commit(draft); setEdited(false); toast(message, "good"); },
+    reset: () => { setEdited(false); setDraft(initial); },
   };
 }
 
