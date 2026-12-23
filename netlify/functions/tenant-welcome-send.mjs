@@ -3,7 +3,7 @@ import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { emailList, str } from "../lib/validate.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { open } from "../lib/tenantSecret.mjs";
-import { licenceLines, welcomeHtml, welcomeText, welcomeWording } from "../lib/tenantWelcome.mjs";
+import { licenceLines, welcomeHtml, welcomeSender, welcomeText, welcomeWording } from "../lib/tenantWelcome.mjs";
 
 /**
  * "Your Microsoft 365 tenant is ready", to the customer.
@@ -197,15 +197,23 @@ export async function handler(event) {
       }, "POST, OPTIONS");
     }
 
+    /* FROM THE COMPANY, ANSWERED BY THE AGENT. Asked for: this hands
+       over an administrator account and should read as a system letter,
+       not as a note from whoever pressed the button — but the customer
+       still has to be able to answer it. See welcomeSender. */
+    const route = welcomeSender({ settings, agentEmail: sender.email, userId: who.user.id });
+
     await sendMail({
       admin,
-      userId: who.user.id,
+      userId: route.userId,
       to,
       cc,
       subject,
       message: text,
       html,
-      fallbackToMailbox: true,
+      from: route.from,
+      replyTo: route.replyTo,
+      fallbackToMailbox: route.fallbackToMailbox,
     });
 
     const stamped = await admin.from("customer_tenants")

@@ -31,6 +31,10 @@ import { publicOrigin } from "../functions/portal-link.mjs";
  * because people skim a welcome email.
  */
 
+/** The address a system letter goes out from. The same one the renewal
+ *  reminders use — see lib/renewalSender. */
+export const DEFAULT_NO_REPLY = "no-reply@techzoidtechnologies.com";
+
 export const MS_PORTAL_URL = "https://portal.office.com";
 export const MS_ADMIN_URL = "https://admin.microsoft.com";
 
@@ -249,4 +253,62 @@ ${letterheadHtml(lh)}
 ${footerBandHtml(lh, registrationLine(brand))}
 
 </table></td></tr></table></body></html>`;
+}
+
+/* ── where the welcome email comes from ─────────────────────────────── */
+
+/**
+ * The From and Reply-To of the tenant welcome email.
+ *
+ * ── ASKED FOR ────────────────────────────────────────────────────────
+ *
+ * "this email must be sent from noreply email id, and reply to the sales
+ * agent"
+ *
+ * It is the company writing, not the salesperson: it hands over an
+ * administrator account and a password, and it should look like a
+ * system letter rather than a note from whoever happened to press the
+ * button. The customer still has to be able to answer it, so Reply-To
+ * carries the agent who sold them the licences.
+ *
+ * ── THE NO-REPLY IS NOT USED WITHOUT AN AGENT TO REPLY TO ────────────
+ *
+ * The same rule renewalSender holds, and for a stronger reason here.
+ * This mail tells somebody their tenant is ready and invites them to
+ * get in touch; sent from a no-reply with nowhere to answer, a customer
+ * sitting on a new administrator password and a question has no way to
+ * ask it. Worse branding is recoverable — an unanswerable handover is
+ * not — so with no agent address the mail goes the ordinary way, from
+ * the sender's own mailbox.
+ *
+ * ── AND A NO-REPLY CANNOT COME FROM A MAILBOX ────────────────────────
+ *
+ * Microsoft Graph sends as the mailbox it authenticated with and cannot
+ * be told to say anything else, so this path goes through the company
+ * transport. `userId` is dropped rather than kept "just in case":
+ * leaving it set would have the mailbox win and the no-reply be quietly
+ * ignored.
+ */
+export function welcomeSender({ settings = {}, agentEmail = "", userId = null } = {}) {
+  const agent = String(agentEmail ?? "").trim();
+  const tenants = settings.tenants ?? {};
+
+  if (agent) {
+    return {
+      userId: null,
+      from: String(tenants.noReplyAddress ?? "").trim()
+        || String(settings.noReplyAddress ?? "").trim()
+        || DEFAULT_NO_REPLY,
+      replyTo: agent,
+      /* The company transport, not a mailbox. */
+      fallbackToMailbox: false,
+    };
+  }
+
+  return {
+    userId,
+    from: "",
+    replyTo: String(settings.replyTo ?? "").trim(),
+    fallbackToMailbox: true,
+  };
 }
