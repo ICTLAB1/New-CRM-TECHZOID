@@ -40,8 +40,17 @@ const FIELD_LABELS: Record<string, string> = {
   category: "Category",
   licenceType: "Licence Type / Term",
   unit: "Unit",
-  resellerPrice: "Price we pay (DTP)",
-  dtp: "DTP / what we buy at",
+  /* THESE TWO ARE NOT THE SAME PRICE, and labelling both of them as the
+     one we pay is how a month's margins go wrong quietly.
+
+     `buying_price()` in supabase/064 settles which is which:
+         coalesce(dtp, resellerPrice x (1 - distributor_pct))
+     What we PAY is the dtp when the file states it, and otherwise a
+     discount taken off the reseller price. So the reseller price is
+     never itself what we pay — it is the figure on the distributor's
+     list, which the floor is set from and the discount comes off. */
+  resellerPrice: "List price on the distributor's list",
+  dtp: "What we actually pay (DTP)",
   currency: "Currency",
 };
 

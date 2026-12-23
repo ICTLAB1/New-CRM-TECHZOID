@@ -536,7 +536,7 @@ describe("a mapping remembered per sheet", () => {
  */
 describe("asking which column is which", () => {
   it("names the box on the screen, not the field in the code", () => {
-    expect(fieldLabel("resellerPrice")).toBe("Price we pay (DTP)");
+    expect(fieldLabel("resellerPrice")).toBe("List price on the distributor's list");
     expect(fieldLabel("sku")).toBe("SKU / Part No");
     expect(fieldLabel("productName")).toBe("Product Name");
     expect(fieldLabel("licenceType")).toBe("Licence Type / Term");
@@ -546,5 +546,35 @@ describe("asking which column is which", () => {
     /* A field added later with no label still produces an answerable
        sentence — worse than a label, better than nothing at all. */
     expect(fieldLabel("somethingNew")).toBe("somethingNew");
+  });
+});
+
+/**
+ * The two price fields are not the same price, and saying so in two
+ * places is how they came to disagree.
+ *
+ * buying_price() in supabase/064 settles it:
+ *     coalesce(dtp, resellerPrice x (1 - distributor_pct))
+ * What we PAY is the dtp where the file states it, and otherwise a
+ * discount taken off the reseller price. The reseller price is therefore
+ * never itself what we pay — yet its picker was labelled "Price we pay
+ * (DTP)", exactly like the field beneath it that really is.
+ *
+ * An Admin following that label puts the cost column into the field the
+ * discount floor is computed FROM, and every floor in the book collapses
+ * to cost: a quotation can then be sold at no margin without ever asking
+ * anybody.
+ */
+describe("what the two price fields are called", () => {
+  it("does not call the reseller price the one we pay", () => {
+    expect(fieldLabel("resellerPrice")).not.toMatch(/we (actually )?pay/i);
+  });
+
+  it("gives the two of them different names", () => {
+    expect(fieldLabel("resellerPrice")).not.toBe(fieldLabel("dtp"));
+  });
+
+  it("says plainly which one is the money going out", () => {
+    expect(fieldLabel("dtp")).toMatch(/pay/i);
   });
 });

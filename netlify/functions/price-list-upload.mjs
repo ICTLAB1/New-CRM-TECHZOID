@@ -91,8 +91,8 @@ const FIELD_LABELS = {
   category: "Category",
   licenceType: "Licence Type / Term",
   unit: "Unit",
-  resellerPrice: "Price we pay (DTP)",
-  dtp: "DTP / what we buy at",
+  resellerPrice: "List price on the distributor's list",
+  dtp: "What we actually pay (DTP)",
   currency: "Currency",
 };
 
