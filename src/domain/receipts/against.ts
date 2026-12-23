@@ -41,6 +41,19 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 export type SettleableKind = "proforma" | "invoice";
 
+/**
+ * Can money arrive against a document of this type?
+ *
+ * ONE DEFINITION, because three screens ask it and a fourth decides
+ * whether to query the server on the answer. A quotation is an offer
+ * and nobody settles an offer; on a purchase order the money goes the
+ * other way. Getting this wrong in one place either hides a payment or
+ * costs a query per row for a line that can never render.
+ */
+export function canBePaid(docType: string): boolean {
+  return docType === "proforma" || docType === "invoice";
+}
+
 /** The document a receipt can be taken against. */
 export interface SettleableDoc {
   kind: SettleableKind;

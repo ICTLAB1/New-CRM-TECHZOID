@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { listVouchers } from "../../data/receiptVouchers";
 import { moneyList } from "../../domain/currency/format";
 import { computeDocument } from "../../domain/tax/compute";
-import { settlementLabel, settlementOf, type Settlement } from "../../domain/receipts/against";
+import { canBePaid, settlementLabel, settlementOf, type Settlement } from "../../domain/receipts/against";
 import type { SalesDocument } from "../../domain/documents/create";
 
 /**
@@ -30,8 +30,6 @@ import type { SalesDocument } from "../../domain/documents/create";
  * even true in a useful sense.
  */
 
-const CAN_BE_PAID = new Set(["proforma", "invoice"]);
-
 export function SettlementNotice({
   doc, docType,
 }: {
@@ -41,7 +39,7 @@ export function SettlementNotice({
   const [settlement, setSettlement] = useState<Settlement | null>(null);
 
   useEffect(() => {
-    if (!CAN_BE_PAID.has(docType) || !doc.customerId || !doc.id) {
+    if (!canBePaid(docType) || !doc.customerId || !doc.id) {
       setSettlement(null);
       return;
     }

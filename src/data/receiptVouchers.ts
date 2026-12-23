@@ -142,6 +142,47 @@ export async function listVouchers(customerId: string): Promise<ReceiptVoucher[]
 }
 
 /**
+ * Receipts for a whole list of customers, for a screen that shows many
+ * customers' documents at once.
+ *
+ * ONE READ FOR THE SCREEN, NOT ONE PER DOCUMENT. The proformas list
+ * can hold a few hundred rows across as many customers; asking per
+ * document would be a few hundred round trips to decide a line of
+ * text. Chunked at 200 ids because a URL has a length and an `in`
+ * clause is spelled out in it — the same rule payment_reminders
+ * follows.
+ *
+ * Returns nothing for an empty list rather than everything. What
+ * actually guarantees that is the loop bound, which runs no query at
+ * all for no ids; the early return below only saves the work of
+ * getting there. Both are kept, because the hazard they avoid — an
+ * `in` clause with no ids becoming no clause at all, and so a
+ * whole-table read — is worth being obvious about.
+ */
+export async function vouchersForCustomers(ids: readonly string[]): Promise<ReceiptVoucher[]> {
+  const wanted = [...new Set(ids.filter(Boolean))];
+  if (wanted.length === 0) return [];
+  if (!hasBackend()) {
+    return (demo ?? [])
+      .filter((v) => v.customerId && wanted.includes(v.customerId))
+      .map((v) => ({ ...v }));
+  }
+
+  const out: ReceiptVoucher[] = [];
+  for (let i = 0; i < wanted.length; i += 200) {
+    const { data, error } = await getDb()
+      .from("receipt_vouchers").select("*")
+      .in("customer_id", wanted.slice(i, i + 200))
+      .eq("kind", "receipt")
+      .order("received_on", { ascending: false })
+      .limit(2000);
+    if (error) throw new Error(error.message);
+    out.push(...((data ?? []) as Record<string, unknown>[]).map(toVoucher));
+  }
+  return out;
+}
+
+/**
  * The serials already spent this financial year, so the next one can be
  * suggested.
  *

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  receiptValue, settleable, settlementLabel, settlementOf,
+  canBePaid, receiptValue, settleable, settlementLabel, settlementOf,
   type SettleableDoc, type SettlingReceipt,
 } from "./against";
 
@@ -42,6 +42,29 @@ const receipt = (over: Partial<SettlingReceipt> = {}): SettlingReceipt => ({
   state: "issued",
   against: { kind: "proforma", id: "pi1", number: "TZ/PI/26-27/0032", date: "2026-12-01" },
   ...over,
+});
+
+describe("which documents money can arrive against", () => {
+  /* One definition, because three screens ask it and a fourth decides
+     whether to query the server on the answer. */
+
+  it("takes a proforma and an invoice", () => {
+    expect(canBePaid("proforma")).toBe(true);
+    expect(canBePaid("invoice")).toBe(true);
+  });
+
+  it("REFUSES A QUOTATION — nobody settles an offer", () => {
+    expect(canBePaid("quotation")).toBe(false);
+  });
+
+  it("REFUSES A PURCHASE ORDER — the money goes the other way", () => {
+    expect(canBePaid("purchase_order")).toBe(false);
+  });
+
+  it("refuses anything it does not recognise", () => {
+    expect(canBePaid("")).toBe(false);
+    expect(canBePaid("challan")).toBe(false);
+  });
 });
 
 describe("what a receipt leaves owing", () => {

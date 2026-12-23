@@ -12,6 +12,8 @@ import { PurchaseBillDialog } from "../purchasing/PurchaseBillDialog";
 import { removeAttachmentsFor } from "../../data/attachments";
 import { useToast } from "../../components/Toast";
 import { SettlementNotice } from "./SettlementNotice";
+import { vouchersForCustomers } from "../../data/receiptVouchers";
+import { canBePaid, settlementLabel, settlementOf, type Settlement } from "../../domain/receipts/against";
 import { DocumentEditor } from "./DocumentEditor";
 import { motion } from "motion/react";
 import { layoutSpring } from "../../components/motion";
@@ -123,6 +125,56 @@ export function QuotationsScreen({
   const [editing, setEditing] = useState<SalesDocument | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+
+  /**
+   * What has been received against each document on this screen.
+   *
+   * ASKED FOR, after the customer account and the open document
+   * learned to say it: the proformas list should say it too, since
+   * that is where somebody goes to see which ones are still owed.
+   *
+   * ONE READ FOR THE SCREEN. Loaded for the customers whose documents
+   * are listed, not per row — a few hundred round trips to decide a
+   * line of text would be worse than not showing it. Only on document
+   * types money can arrive against; a quotation is an offer and on a
+   * purchase order the money goes the other way.
+   */
+  const [settledByDoc, setSettledByDoc] = useState<Map<string, Settlement>>(new Map());
+  const takesMoney = canBePaid(docType);
+  useEffect(() => {
+    if (!takesMoney) { setSettledByDoc(new Map()); return; }
+    let live = true;
+    /* Read here rather than from the shared `sellerState` below, which
+       is declared further down this component. */
+    const ownState = ((settings["company"] as { state?: string })?.state) ?? "Delhi";
+    const ids = documents.map((d) => d.customerId).filter((id): id is string => !!id);
+    void vouchersForCustomers(ids)
+      .then((vouchers) => {
+        if (!live) return;
+        const out = new Map<string, Settlement>();
+        for (const d of documents) {
+          const s = settlementOf(
+            {
+              kind: docType === "invoice" ? "invoice" : "proforma",
+              id: d.id,
+              number: d.number,
+              date: d.date ?? "",
+              total: computeDocument(d, ownState).grand,
+              currency: d.currency || "INR",
+            },
+            vouchers,
+          );
+          if (s.receipts.length) out.set(d.id, s);
+        }
+        setSettledByDoc(out);
+      })
+      /* A READ THAT FAILS SAYS NOTHING, rather than "nothing received"
+         on every row — the second is a claim about the customers'
+         money that this screen could not check. */
+      .catch(() => { if (live) setSettledByDoc(new Map()); });
+    return () => { live = false; };
+  }, [documents, docType, takesMoney, settings]);
+
   const [owner, setOwner] = useState("all");
   const [customer, setCustomer] = useState("all");
   const [confirmDelete, setConfirmDelete] = useState<SalesDocument | null>(null);
@@ -871,6 +923,22 @@ export function QuotationsScreen({
                         >
                           <Chip tone={STATUS_TONE[live] ?? "neutral"}>{live}</Chip>
                         </InlineSelect>
+                        {/* WHAT HAS BEEN RECEIVED AGAINST IT, under the
+                            status, so the list answers "which of these
+                            are still owed" without opening each one.
+                            Nothing where nothing has been received: a
+                            nil on every draft is noise. */}
+                        {(() => {
+                          const s = settledByDoc.get(d.id);
+                          if (!s) return null;
+                          const said = settlementLabel(s, moneyList);
+                          if (!said) return null;
+                          return (
+                            <div className={`doc-paid ${s.settled ? "good" : s.over ? "bad" : ""}`}>
+                              {said}
+                            </div>
+                          );
+                        })()}
                       </td>
                       {isPo ? <td data-label="Received"><ReceiptCell doc={d} /></td> : null}
                       <td data-label="Value" className="num strong">{moneyList(totals.grand, d.currency)}</td>
