@@ -4,6 +4,7 @@ import { checkAttachment, emailList, isEmail, str } from "../lib/validate.mjs";
 import { companyProfileAttachment } from "../lib/companyProfileAttachment.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
+import { maySendFrom } from "../lib/maySendFrom.mjs";
 
 /**
  * Send a quotation, proforma or reminder, on behalf of a signed-in person.
@@ -86,11 +87,7 @@ export async function handler(event) {
   if (fromAccountId) {
     let allowed = false;
     try {
-      const { data, error } = await admin.rpc("may_send_from", {
-        p_account: fromAccountId, p_profile: user.id,
-      });
-      if (error) throw new Error(error.message);
-      allowed = data === true;
+      allowed = await maySendFrom(admin, fromAccountId, user.id);
     } catch (err) {
       /* FAILS CLOSED. A question that could not be asked is not a yes, and
          the fallback — the sender's own mailbox — always works. */
