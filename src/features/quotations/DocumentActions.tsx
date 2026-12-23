@@ -562,6 +562,7 @@ export function DocumentActions({
       <EmailDialog
         open={emailOpen}
         companyId={companyId ?? null}
+        customerId={doc.customerId ?? null}
         api={api}
         onClose={() => setEmailOpen(false)}
         defaultTo={toAddress}
@@ -589,6 +590,7 @@ export function DocumentActions({
         <EmailDialog
           open={followUpOpen}
           companyId={companyId ?? null}
+          customerId={doc.customerId ?? null}
           api={api}
           onClose={() => setFollowUpOpen(false)}
           defaultTo={toAddress}
@@ -716,6 +718,9 @@ interface EmailDialogProps {
   /** Which company is sending, so the server can attach its profile PDF
    *  beside the document. Checked there against the sender's memberships. */
   companyId?: string | null;
+  /** Who it is going to, so the server can tell a first email from a
+   *  later one. The profile rides on the first only. */
+  customerId?: string | null;
   /** Fired after a successful send, so the document can be marked as one. */
   onSent?: () => void;
   /** Present when this send can also arm an automatic sequence. Null when
@@ -736,6 +741,7 @@ function EmailDialog({
   open, api, defaultTo = "", defaultCc = "", defaultSubject, defaultMessage,
   sender, company, quotation, greeting = null, followUp, attachByDefault = true, armable = null,
   cannotArm = null, onSent, title, description, getAttachment, onClose, companyId = null,
+  customerId = null,
   branchCountry = "", settings: workspaceSettings,
 }: EmailDialogProps) {
   const toast = useToast();
@@ -938,6 +944,10 @@ function EmailDialog({
            document. It decides whether to; this only says which company
            to look one up for. */
         companyId: companyId ?? null,
+        /* And who it is going to, so the server can tell this customer's
+           first email from their fifth. The profile rides on the first
+           one only — see companyProfileAttachment. */
+        customerId,
       });
       toast(result.via === "microsoft" && result.from ? "Sent from " + result.from : "Email sent", "good");
 

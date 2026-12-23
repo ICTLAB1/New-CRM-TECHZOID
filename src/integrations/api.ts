@@ -28,6 +28,17 @@ export interface EmailRequest {
    * grant anything, and leaving it out costs only the profile.
    */
   companyId?: string | null;
+  /**
+   * Which customer this is going to, when it is one of ours.
+   *
+   * ONLY SO THE SERVER CAN TELL A FIRST EMAIL FROM A LATER ONE. The
+   * company profile is a long marketing PDF that earns its place on an
+   * introduction and is dead weight on the fourth revision of the same
+   * quotation, so the server attaches it once per customer and never
+   * again. Absent — a pasted address, somebody not in the CRM yet — the
+   * server cannot tell, and treats the message as an introduction.
+   */
+  customerId?: string | null;
   /** The plain-text version. Always sent: some clients prefer it, spam
    *  filters score a message without one worse, and it is what a screen
    *  reader reads. */
@@ -336,6 +347,7 @@ export function netlifyApi(): IntegrationsApi {
         attachmentBase64: request.attachment?.base64,
         attachmentName: request.attachment?.filename,
         companyId: request.companyId ?? null,
+        customerId: request.customerId ?? null,
       });
     },
 

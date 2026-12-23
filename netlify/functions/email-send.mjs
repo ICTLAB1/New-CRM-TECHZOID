@@ -5,6 +5,7 @@ import { companyProfileAttachment } from "../lib/companyProfileAttachment.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { maySendFrom } from "../lib/maySendFrom.mjs";
+import { randomUUID } from "node:crypto";
 
 /**
  * Send a quotation, proforma or reminder, on behalf of a signed-in person.
@@ -138,19 +139,46 @@ export async function handler(event) {
      plain messages and chasers, and a marketing PDF bolted onto a one-line
      note is not what was asked for. Never fatal — see the module. */
   const extras = [];
+  const companyId = str(body.companyId, 64);
+  const customerId = str(body.customerId, 64);
   if (att.attachment) {
     const profile = await companyProfileAttachment(admin, {
-      companyId: str(body.companyId, 64),
-      userId: user.id,
+      companyId, userId: user.id, customerId,
       usedBytes: att.attachment.bytes,
     });
     if (profile) extras.push(profile);
   }
+  const sentProfile = extras.length > 0;
 
   const result = await sendMail({
     admin, userId: user.id, accountId: fromAccountId || null,
     to, cc, subject, message, html, replyTo, attachment: att.attachment, extras,
   });
+
+  /* ── THE PROFILE IS WRITTEN DOWN ONLY ONCE IT HAS ACTUALLY GONE ───
+     After the transport has answered, never before: a row written on the
+     attempt would silence the profile for a customer who never received
+     it. And never allowed to fail the send — the customer has their
+     quotation; a log line that could not be stored is worth a warning,
+     not an error on a message that left. The cost of a lost row is one
+     duplicate profile, which is the right way round. */
+  if (result.ok && sentProfile && customerId && companyId) {
+    try {
+      const { error } = await admin.from("profile_sends").insert({
+        company_id: companyId,
+        batch_id: randomUUID(),
+        customer_id: customerId,
+        email: to,
+        subject,
+        status: "sent",
+        via: result.via ?? "",
+        sent_by: user.id,
+      });
+      if (error) throw new Error(error.message);
+    } catch (err) {
+      console.warn("email-send: the profile went but was not recorded —", err?.message ?? err);
+    }
+  }
 
   if (result.ok) return json(event, 200, { success: true, via: result.via, from: result.from });
   /* A transport that never handed the message over is a 502 — the caller may

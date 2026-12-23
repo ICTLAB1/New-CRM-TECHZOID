@@ -25,15 +25,21 @@ const COMPANY = "11111111-1111-1111-1111-111111111111";
 const USER = "22222222-2222-2222-2222-222222222222";
 
 /** The slice of the Supabase client this uses, and nothing more. */
-function adminWith({ member = true, profile = undefined, throwOn = null } = {}) {
+function adminWith({ member = true, profile = undefined, throwOn = null, alreadySent = false, errorOn = null } = {}) {
   const seen = [];
   const build = (table) => {
     const q = {
       select: () => q,
       eq: () => q,
+      limit: () => q,
       maybeSingle: async () => {
         if (throwOn === table) throw new Error("connection reset");
+        /* A refusal REPORTED rather than raised — how PostgREST answers a
+           permission problem or a bad column. A different path through
+           the code from a thrown one, and the one that used to be missed. */
+        if (errorOn === table) return { data: null, error: { message: "permission denied" } };
         if (table === "company_members") return { data: member ? { user_id: USER } : null, error: null };
+        if (table === "profile_sends") return { data: alreadySent ? { id: "s1" } : null, error: null };
         return { data: profile ?? null, error: null };
       },
     };
@@ -41,6 +47,8 @@ function adminWith({ member = true, profile = undefined, throwOn = null } = {}) 
   };
   return { seen, from: (t) => { seen.push(t); return build(t); } };
 }
+
+const CUSTOMER = "c-1";
 
 const PDF = { file_name: "TechZoid-Company-Profile.pdf", mime: "application/pdf", content: b64(40_000) };
 
@@ -134,5 +142,73 @@ describe("what must never stop the quotation", () => {
         table,
       ).toBeNull();
     }
+  });
+});
+
+
+/**
+ * Once per customer.
+ *
+ * The profile is an introduction. Sending a megabyte of marketing again
+ * on every revision of the same quotation is both rude to the reader and
+ * the kind of repetition bulk filters notice, which is the whole reason
+ * this was asked for.
+ */
+describe("the profile goes out once per customer", () => {
+  it("ATTACHES IT TO A CUSTOMER WHO HAS NEVER HAD IT", async () => {
+    const admin = adminWith({ profile: PDF });
+    const got = await companyProfileAttachment(admin, {
+      companyId: COMPANY, userId: USER, customerId: CUSTOMER,
+    });
+    expect(got?.name).toBe("TechZoid-Company-Profile.pdf");
+  });
+
+  it("NEVER SENDS IT TWICE TO THE SAME CUSTOMER", async () => {
+    const admin = adminWith({ profile: PDF, alreadySent: true });
+    const got = await companyProfileAttachment(admin, {
+      companyId: COMPANY, userId: USER, customerId: CUSTOMER,
+    });
+    expect(got).toBeNull();
+  });
+
+  it("does not even read the profile once the answer is no", async () => {
+    /* A megabyte fetched and base64-decoded to be thrown away is the
+       cost this was meant to remove, so the question comes first. */
+    const admin = adminWith({ profile: PDF, alreadySent: true });
+    await companyProfileAttachment(admin, {
+      companyId: COMPANY, userId: USER, customerId: CUSTOMER,
+    });
+    expect(admin.seen).not.toContain("company_profiles");
+  });
+
+  it("treats a message with no customer as an introduction", async () => {
+    /* A pasted address, somebody not in the CRM yet. We cannot ask the
+       question, and a first contact that never gets the profile is the
+       worse outcome of the two. */
+    const admin = adminWith({ profile: PDF });
+    const got = await companyProfileAttachment(admin, { companyId: COMPANY, userId: USER });
+    expect(got?.name).toBe("TechZoid-Company-Profile.pdf");
+    expect(admin.seen).not.toContain("profile_sends");
+  });
+
+  it("attaches NOTHING when the question cannot be answered", async () => {
+    /* Failing open here would re-send the profile to everyone on every
+       message for as long as the table was unreachable. */
+    const admin = adminWith({ profile: PDF, throwOn: "profile_sends" });
+    const got = await companyProfileAttachment(admin, {
+      companyId: COMPANY, userId: USER, customerId: CUSTOMER,
+    });
+    expect(got).toBeNull();
+  });
+
+  it("attaches NOTHING when the question is REFUSED rather than raised", async () => {
+    /* The first version of the test above only ever made the call throw,
+       so the check that reads the returned error was never exercised and
+       deleting it changed nothing. This is the path that missed. */
+    const admin = adminWith({ profile: PDF, errorOn: "profile_sends" });
+    const got = await companyProfileAttachment(admin, {
+      companyId: COMPANY, userId: USER, customerId: CUSTOMER,
+    });
+    expect(got).toBeNull();
   });
 });

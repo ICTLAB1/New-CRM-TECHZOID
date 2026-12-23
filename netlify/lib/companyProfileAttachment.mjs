@@ -19,6 +19,25 @@
  * attach another business's profile to their own mail. Same check
  * profile-send.mjs makes, for the same reason.
  *
+ * ── ONCE PER CUSTOMER, NOT ONCE PER MESSAGE ──────────────────────────
+ *
+ * The profile is an introduction. It earns its place on the first email a
+ * customer gets from us and is dead weight on the fourth revision of the
+ * same quotation — a megabyte of marketing re-sent to somebody who has
+ * already read it, on every message, which is both rude and a thing bulk
+ * filters notice.
+ *
+ * So it goes out once per customer. `profile_sends` already exists to
+ * answer exactly this question — "have we sent this customer the profile?"
+ * — and already backs the screen that asks it before offering to send one
+ * again. Recording the quotation's copy there too means the two routes
+ * stop being blind to each other, which they were.
+ *
+ * A message with no customer against it — a pasted address, somebody not
+ * in the CRM yet — cannot be checked, and is treated as an introduction.
+ * Getting the profile twice is a smaller harm than a first contact that
+ * never gets it at all.
+ *
  * ── AND IT NEVER STOPS THE QUOTATION ─────────────────────────────────
  *
  * Every failure here returns "no attachment" rather than an error. A
@@ -45,13 +64,33 @@ export const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
  * @param companyId  the company the quotation belongs to
  * @param userId     who is sending, for the membership check
  * @param usedBytes  what the quotation's own attachment already takes
+ * @param customerId who it is going to, when it is one of ours
  * @returns the attachment to add, or null
  */
-export async function companyProfileAttachment(admin, { companyId, userId, usedBytes = 0 } = {}) {
+export async function companyProfileAttachment(
+  admin, { companyId, userId, usedBytes = 0, customerId = null } = {},
+) {
   const id = String(companyId ?? "").trim();
   if (!id || !userId) return null;
+  const customer = String(customerId ?? "").trim();
 
   try {
+    /* Asked before the profile is even read: a customer who already has it
+       needs neither the row fetched nor the megabyte encoded. A failure to
+       ANSWER is not a yes — see the catch, which attaches nothing. */
+    if (customer) {
+      const { data: already, error: sentErr } = await admin
+        .from("profile_sends")
+        .select("id")
+        .eq("company_id", id)
+        .eq("customer_id", customer)
+        .eq("status", "sent")
+        .limit(1)
+        .maybeSingle();
+      if (sentErr) throw new Error(sentErr.message);
+      if (already) return null;
+    }
+
     const { data: member, error: memberErr } = await admin
       .from("company_members")
       .select("user_id")
