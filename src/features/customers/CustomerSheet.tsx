@@ -1085,7 +1085,20 @@ export function CustomerSheet({
         {/* What this company has been sent, and what came of it. */}
         {profile ? (
           <Customer360Panel
-            profile={profile}
+            /* ── THE RECEIPTS THIS SHEET LOADED, NOT THE SNAPSHOT ─────
+               `profile` is built outside this sheet and does not
+               reload when a voucher is issued here. The documents
+               list beside it reads this sheet's own freshly-loaded
+               vouchers, so without this the two halves of one panel
+               disagreed the moment a receipt was recorded: the
+               proforma said part paid and the advances table below it
+               showed no advance at all.
+
+               Only where this sheet has actually loaded them. An
+               empty list means "not read yet" as often as "none", and
+               blanking a snapshot that does have advances on the
+               strength of that would lose them. */
+            profile={vouchers.length ? { ...profile, advances: vouchers } : profile}
             unavailable={unavailable}
             section={isNew ? "all" : SECTION_FOR[tab]}
             onOpenDocument={onOpenDocument}
