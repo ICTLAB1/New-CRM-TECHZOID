@@ -36,7 +36,7 @@ import {
 } from "../../domain/documents/create";
 import type { Customer } from "../../domain/customers/customer";
 import { forCompany, termsSetsFor, suggestTermsSet, LEGAL_NOTICE } from "../../domain/documents/terms";
-import { CURRENCIES } from "../../domain/currency/currencies";
+import { currencyOptions, getCurrency } from "../../domain/currency/currencies";
 import { TAX_TYPES } from "../../domain/tax/types";
 import { exportPosture } from "../../domain/tax/exportTax";
 import { STATE_NAMES } from "../../domain/geo/states";
@@ -775,7 +775,7 @@ export function DocumentEditor({
                     <div className="grid grid-2">
                       <Field label="Currency">
                         <Select value={doc.currency} onChange={set("currency")}>
-                          {CURRENCIES.map(([code, , name]) => <option key={code} value={code}>{code} — {name}</option>)}
+                          {currencyOptions(doc.currency).map((code) => <option key={code} value={code}>{code} — {getCurrency(code).name}</option>)}
                         </Select>
                       </Field>
                       <Field label="Tax regime">
@@ -960,7 +960,7 @@ export function DocumentEditor({
                 onChange={set("currency")}
                 style={{ width: "auto", minWidth: 78 }}
               >
-                {CURRENCIES.map(([code]) => <option key={code} value={code}>{code}</option>)}
+                {currencyOptions(doc.currency).map((code) => <option key={code} value={code}>{code}</option>)}
               </Select>
             </label>
 

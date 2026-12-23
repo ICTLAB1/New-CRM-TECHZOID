@@ -51,7 +51,7 @@ import { STATE_NAMES } from "../../domain/geo/states";
 import { SEGMENTS, SOURCES, STAGES, applyStage, countsAsWon, type StageId } from "../../domain/pipeline/stages";
 import { grandTotalOf, mismatchNote, wonFigure, type ReconcileSource } from "../../domain/pipeline/reconcile";
 import { moneyList } from "../../domain/currency/format";
-import { CURRENCIES } from "../../domain/currency/currencies";
+import { currencyOptions, getCurrency } from "../../domain/currency/currencies";
 import { TAX_TYPES } from "../../domain/tax/types";
 
 /**
@@ -970,7 +970,7 @@ export function CustomerSheet({
             <div className="grid grid-2">
               <Field label="Currency" hint="Flows into every new document for this customer.">
                 <Select value={f.currency ?? "INR"} onChange={set("currency")}>
-                  {CURRENCIES.map(([code, , name]) => <option key={code} value={code}>{code} — {name}</option>)}
+                  {currencyOptions((f.currency ?? "INR")).map((code) => <option key={code} value={code}>{code} — {getCurrency(code).name}</option>)}
                 </Select>
               </Field>
               <Field label="Tax regime">

@@ -3,6 +3,7 @@ import { Button, Chip, Field, Input, Select, Textarea } from "../../components/p
 import { Modal } from "../../components/Modal";
 import { validateGSTIN } from "../../domain/gstin/validate";
 import { canBeAsked, quoteRecipients, type Vendor, type VendorContact } from "../../domain/purchasing/vendor";
+import { currencyOptions } from "../../domain/currency/currencies";
 
 /**
  * One supplier's record.
@@ -18,7 +19,7 @@ import { canBeAsked, quoteRecipients, type Vendor, type VendorContact } from "..
 const uid = (): string => `vc-${Math.random().toString(36).slice(2, 10)}`;
 
 /* The currencies a distributor in this market actually quotes in. */
-const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD"] as const;
+
 
 export function VendorSheet({
   open, vendor, isNew, onSave, onClose,
@@ -140,7 +141,7 @@ export function VendorSheet({
         </Field>
         <Field label="They quote in">
           <Select value={draft.currency ?? "INR"} onChange={(e) => set("currency", e.target.value)}>
-            {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {currencyOptions(draft.currency ?? "INR").map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
         </Field>
         <Field label="Payment terms" hint="Printed on the request, so they quote against our terms.">

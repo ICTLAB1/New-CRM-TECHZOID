@@ -12,6 +12,7 @@ import { sendBillToAccountant, type BillNoticeApi } from "../../data/billNoticeS
 import { accountantEmail } from "../../domain/purchasing/billNotice";
 import { fileAsBase64 } from "../customers/invoiceMessage";
 import { integrations } from "../../integrations";
+import { currencyOptions } from "../../domain/currency/currencies";
 import {
   billProblem, billWarning, computedTotal, taxShape,
   type BillLine, type PurchaseBill,
@@ -46,7 +47,7 @@ import {
  * attached again from the invoice.
  */
 
-const CURRENCIES = ["INR", "USD", "AED", "EUR", "GBP"];
+
 
 export function PurchaseBillDialog({
   open, order, currentUser, companyId, settings, api = integrations, onClose, onSaved,
@@ -272,7 +273,7 @@ export function PurchaseBillDialog({
             </Field>
             <Field label="Currency">
               <Select value={b.currency} onChange={(e) => set({ currency: e.target.value })}>
-                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {currencyOptions(b.currency).map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </Field>
           </div>

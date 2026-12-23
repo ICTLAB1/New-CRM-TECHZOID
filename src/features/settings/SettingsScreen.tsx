@@ -16,7 +16,7 @@ import { SPEC_SYSTEM, cleanDraft, specQuestion } from "../../domain/catalog/aiSp
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { Confirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
-import { CURRENCIES } from "../../domain/currency/currencies";
+import { currencyOptions, getCurrency } from "../../domain/currency/currencies";
 import { STATE_NAMES } from "../../domain/geo/states";
 import { normalizeDocTemplate, SECTION_ORDER_META, type DocTemplate, type SectionKey } from "../../domain/documents/template";
 import { DEFAULT_VALIDITY_DAYS } from "../../domain/documents/create";
@@ -699,7 +699,7 @@ function NumberingPanel({ settings, canEdit, onChange }: { settings: Record<stri
         <div className="grid grid-2">
           <Field label="Currency">
             <Select value={draft.defaultCurrency} disabled={!canEdit} onChange={(e) => setDraft((d) => ({ ...d, defaultCurrency: e.target.value }))}>
-              {CURRENCIES.map(([code, , name]) => <option key={code} value={code}>{code} — {name}</option>)}
+              {currencyOptions(draft.defaultCurrency).map((code) => <option key={code} value={code}>{code} — {getCurrency(code).name}</option>)}
             </Select>
           </Field>
           <Field label="Tax regime" hint="An export customer is set to no tax regardless — GST cannot apply.">

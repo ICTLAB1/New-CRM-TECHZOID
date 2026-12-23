@@ -3,7 +3,7 @@ import { Button, Field, Input, Select } from "../../components/primitives";
 import {
   ACCOUNT_TYPES, warningsFor, type BankAccount,
 } from "../../domain/banking/accounts";
-import { CURRENCIES } from "../../domain/currency/currencies";
+import { currencyOptions, getCurrency } from "../../domain/currency/currencies";
 
 /** A QR prints at 24mm square, so a big photograph of one is wasted bytes
  *  carried in every settings read. */
@@ -86,7 +86,7 @@ export function BankAccountFields({
           <Field label="Currency" hint="Which currency this account is for. A document in that currency picks it automatically.">
             <Select value={account.currency} onChange={set("currency")}>
               <option value="">Any currency</option>
-              {CURRENCIES.map(([code, , name]) => <option key={code} value={code}>{code} — {name}</option>)}
+              {currencyOptions(account.currency).map((code) => <option key={code} value={code}>{code} — {getCurrency(code).name}</option>)}
             </Select>
           </Field>
         </div>

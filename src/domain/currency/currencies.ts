@@ -148,6 +148,38 @@ export interface Currency {
   decimals: number;
 }
 
+/**
+ * THE THREE CURRENCIES THIS BUSINESS TRADES IN. India bills in rupees, the
+ * UAE arm in dirhams, and exports are quoted in dollars. Nothing else is
+ * offered anywhere.
+ *
+ * This is NOT the same list as `CURRENCIES` above and must not replace it.
+ * That one is the full ISO table and stays, because it is what FORMATS a
+ * figure: a document saved in euros before this rule existed still has to
+ * print "€" and two decimals rather than fall back to a rupee sign. What
+ * narrows is the CHOICE, not the ability to render what was already
+ * chosen.
+ */
+export const TRADING_CURRENCIES: readonly string[] = ["INR", "USD", "AED"];
+
+/**
+ * The codes a picker should offer, given what the record already holds.
+ *
+ * NEVER DROP THE CURRENT VALUE. A <select> whose list omits its own value
+ * renders with nothing selected, and the first save writes whatever the
+ * person is then showing — so opening an old euro bill and pressing Save,
+ * changing nothing, would silently redenominate it to rupees and leave
+ * every figure on it untouched. Offering the stray code back keeps that
+ * record editable and lets someone move it onto one of the three
+ * deliberately, which is the only way it should ever move.
+ */
+export function currencyOptions(current?: string | null): string[] {
+  const now = String(current ?? "").trim().toUpperCase();
+  return now && !TRADING_CURRENCIES.includes(now)
+    ? [...TRADING_CURRENCIES, now]
+    : [...TRADING_CURRENCIES];
+}
+
 const FALLBACK: Currency = { code: "INR", symbol: "₹", name: "Indian Rupee", decimals: 2 };
 
 /** Unknown codes fall back to INR — v1 behaviour, and the safe default for

@@ -12,9 +12,10 @@ import {
 } from "../../domain/paymentTracker/against";
 import { saveVoucher } from "../../data/receiptVouchers";
 import type { ReceiptVoucher } from "../../domain/receipts/voucher";
+import { currencyOptions } from "../../domain/currency/currencies";
 
 const TERMS = [0, 7, 15, 30, 45, 60, 90];
-const CURRENCIES = ["INR", "USD", "AED", "EUR", "GBP", "NOK"];
+
 
 /** Adding or editing one bill given on credit. */
 export function BillForm({
@@ -340,7 +341,7 @@ export function BillForm({
           </Field>
           <Field label="Currency">
             <Select value={b.currency} onChange={(e) => set({ currency: e.target.value })}>
-              {[...new Set([...CURRENCIES, b.currency])].map((c) => <option key={c}>{c}</option>)}
+              {currencyOptions(b.currency).map((c) => <option key={c}>{c}</option>)}
             </Select>
           </Field>
         </div>
