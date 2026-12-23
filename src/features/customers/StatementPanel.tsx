@@ -18,7 +18,7 @@ import type { DocSource } from "../../domain/customers/documents";
  * not to print a column of blanks but to say why it is missing.
  */
 export function StatementPanel({
-  statement, onRetract, busyId, onSendInvoice, sendingId, onWhatsAppInvoice, onOpenDocument,
+  statement, onRetract, busyId, onSendInvoice, sendingId, onWhatsAppInvoice, onOpenInvoiceFile, onOpenDocument,
 }: {
   statement: Statement;
   /**
@@ -61,6 +61,15 @@ export function StatementPanel({
    * department in this trade actually reads things.
    */
   onWhatsAppInvoice?: (row: LedgerRow) => void;
+  /**
+   * Open the invoice PDF that was filed against this line.
+   *
+   * REPORTED: "customer invoice pdf is not showing anywhere". The file
+   * was here all along — Email and WhatsApp both attach it — but there
+   * was no way to LOOK at it. Somebody checking what a customer was
+   * sent had to email it to themselves.
+   */
+  onOpenInvoiceFile?: (row: LedgerRow) => void;
   /** Open the quotation an invoice line bills. Absent where the panel is
    *  shown somewhere that cannot navigate, and then the number is text. */
   onOpenDocument?: (source: DocSource, id: string) => void;
@@ -187,8 +196,23 @@ export function StatementPanel({
                     {r.balance === null ? "" : moneyList(r.balance, currency)}
                   </td>
                 )}
-                {onSendInvoice || onRetract || onWhatsAppInvoice ? (
+                {onSendInvoice || onRetract || onWhatsAppInvoice || onOpenInvoiceFile ? (
                   <td data-label="" className="row-tight">
+                    {/* THE FILE ITSELF, FIRST. Reading what was sent is a
+                        commoner need than sending it again, and the same
+                        rule decides whether it is offered: only a line
+                        with a bill behind it has one. */}
+                    {onOpenInvoiceFile && r.kind === "invoice" && r.id.startsWith("invoice:") && !r.id.startsWith("invoice:doc:") ? (
+                      <button
+                        type="button"
+                        className="row-open"
+                        disabled={busyId === r.id}
+                        title={`Open the invoice filed against ${r.label}`}
+                        onClick={() => onOpenInvoiceFile(r)}
+                      >
+                        PDF
+                      </button>
+                    ) : null}
                     {/* THE FILED PDF, SENT AGAIN. Offered only where there
                         is a bill behind the line to have filed one: a CRM
                         document the ledger merely lists has no uploaded

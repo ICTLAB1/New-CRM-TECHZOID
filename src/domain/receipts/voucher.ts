@@ -39,6 +39,8 @@ export type SupplyKind = "goods" | "services" | "unknown";
 
 export type VoucherState = "issued" | "adjusted" | "refunded" | "cancelled";
 
+import type { ReceiptAgainst } from "./against";
+
 export interface ReceiptVoucher {
   id: string;
   ownerId: string;
@@ -65,6 +67,20 @@ export interface ReceiptVoucher {
   reference: string;
   /** What the advance is against. Rule 50 wants a description. */
   description: string;
+  /**
+   * The proforma or invoice this money was taken against.
+   *
+   * ASKED FOR: "it should be against some PI or quotation settled with
+   * the payment updated". Absent on a receipt nobody linked — plenty of
+   * money arrives before anything is raised for it, and refusing to
+   * record that would be worse than recording it unlinked.
+   *
+   * THE NUMBER AND DATE ARE KEPT BESIDE THE ID, not looked up: a
+   * receipt is a document in its own right and has to stay readable
+   * whatever becomes of the proforma it names. The same rule the refund
+   * voucher follows for rule 51(e).
+   */
+  against?: ReceiptAgainst | null;
 
   supply: SupplyKind;
   /** The GST rate as a percentage, or null when it is not determinable. */

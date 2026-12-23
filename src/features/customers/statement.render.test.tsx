@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { StatementPanel } from "./StatementPanel";
 import { buildStatement, type LedgerBill } from "../../domain/customers/ledger";
@@ -82,5 +82,43 @@ describe("the statement of account on the customer", () => {
     show([bill({ status: "written_off" })]);
     const row = screen.getAllByRole("row")[1]!;
     expect(within(row).getByText("written off")).toBeTruthy();
+  });
+});
+
+/** A line with an uploaded bill behind it — the kind that has a PDF. */
+const withBill = () => buildStatement([bill()]);
+
+/** A line the ledger merely lists from a CRM document: no file filed. */
+const withCrmDocument = () => buildStatement([bill({ id: "doc:q1" })]);
+
+describe("reading the invoice that was filed", () => {
+  /* REPORTED: "customer invoice pdf is not showing anywhere". The file
+     was filed, and both Email and WhatsApp attach it — there was simply
+     no way to look at it from the account. */
+
+  it("OFFERS THE PDF ON A LINE THAT HAS ONE", () => {
+    render(
+      <StatementPanel
+        statement={withBill()}
+        onOpenInvoiceFile={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "PDF" })).toBeTruthy();
+  });
+
+  it("hands back the line it was pressed on", () => {
+    const onOpenInvoiceFile = vi.fn();
+    render(<StatementPanel statement={withBill()} onOpenInvoiceFile={onOpenInvoiceFile} />);
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+    expect(onOpenInvoiceFile).toHaveBeenCalledTimes(1);
+    expect(String(onOpenInvoiceFile.mock.calls[0]![0].id)).toMatch(/^invoice:/);
+  });
+
+  it("OFFERS NOTHING ON A LINE WITH NO FILE BEHIND IT", () => {
+    /* A CRM document the ledger merely lists has no uploaded invoice,
+       and a button that could only ever say "there isn't one" is worse
+       than no button. */
+    render(<StatementPanel statement={withCrmDocument()} onOpenInvoiceFile={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "PDF" })).toBe(null);
   });
 });

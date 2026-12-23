@@ -13,6 +13,10 @@ import { useInvoiceSender } from "./useInvoiceSender";
 import { fmtCurrencyPdf, moneyList } from "../../domain/currency/format";
 import { STATE_NAMES } from "../../domain/geo/states";
 import type { Customer } from "../../domain/customers/customer";
+import {
+  settlementLabel, settlementOf,
+  type SettleableDoc, type SettlingReceipt,
+} from "../../domain/receipts/against";
 import type { IntegrationsApi } from "../../integrations/api";
 
 /**
@@ -64,10 +68,43 @@ interface Props {
   onClose: () => void;
   /** A voucher was issued, so the account can reload its statement. */
   onIssued?: () => void;
+  /**
+   * This customer's proformas and invoices, so the receipt can say what
+   * it pays for. Already-settled ones are filtered out here — see
+   * domain/receipts/against. Empty where the caller has none to offer,
+   * and the picker is then not shown rather than shown empty.
+   */
+  settleable?: readonly SettleableDoc[];
+  /** Every receipt on this customer, for working out what is left. */
+  receipts?: readonly SettlingReceipt[];
+}
+
+/**
+ * What the chosen document will owe once this receipt is counted.
+ *
+ * Worked out WITH the receipt being typed, not after it is saved: the
+ * number somebody needs is "and then what is left", and telling them
+ * afterwards is telling them too late.
+ */
+function settlementNote(
+  v: ReceiptVoucher,
+  choices: readonly SettleableDoc[],
+  receipts: readonly SettlingReceipt[],
+): string {
+  const doc = choices.find((d) => d.id === v.against?.id);
+  if (!doc) return "";
+  const asIfSaved: SettlingReceipt[] = [
+    ...receipts.filter((r) => r.id !== v.id),
+    { id: v.id, number: v.number, amount: v.amount, currency: v.currency,
+      receivedOn: v.receivedOn, state: "issued", refunded: v.refunded ?? 0, against: v.against },
+  ];
+  const said = settlementLabel(settlementOf(doc, asIfSaved), moneyList);
+  return said ? `${doc.number}: ${said}` : "";
 }
 
 export function RecordAdvanceDialog({
   open, customer, currentUser, settings, companyId, api, onClose, onIssued,
+  settleable: choices = [], receipts = [],
 }: Props) {
   const toast = useToast();
   /* The accounts mailbox, where one is set: a receipt voucher goes out
@@ -235,6 +272,43 @@ export function RecordAdvanceDialog({
               </Select>
             </Field>
           </div>
+
+          {/* ── WHAT THIS MONEY PAYS FOR ─────────────────────────────
+              ASKED FOR: "it should be against some PI or quotation
+              settled with the payment updated". Without it a receipt
+              stood alone — the statement showed an advance and the
+              proforma that asked for it went on saying Sent.
+
+              OPTIONAL, DELIBERATELY. Money arrives before anything is
+              raised for it often enough that refusing to record it
+              would be worse than recording it unlinked. */}
+          {choices.length > 0 ? (
+            <Field
+              label="Against"
+              hint={
+                v.against
+                  ? settlementNote(v, choices, receipts)
+                  : "The proforma or invoice this pays for. Leave it blank if nothing has been raised yet."
+              }
+            >
+              <Select
+                value={v.against?.id ?? ""}
+                onChange={(e) => {
+                  const picked = choices.find((d) => d.id === e.target.value);
+                  set("against", picked
+                    ? { kind: picked.kind, id: picked.id, number: picked.number, date: picked.date }
+                    : null);
+                }}
+              >
+                <option value="">Nothing yet — an advance on account</option>
+                {choices.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.kind === "invoice" ? "Invoice" : "Proforma"} {d.number} · {moneyList(d.total, d.currency)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
 
           <Field
             label="What the advance is against"

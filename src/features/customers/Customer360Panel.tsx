@@ -32,7 +32,7 @@ export type AccountSection =
 export function Customer360Panel({
   profile, unavailable = [], section = "all", onOpenDocument, onCopyDocument, onRefundAdvance, onApplyAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
-  onSendInvoice, sendingInvoiceId, onWhatsAppInvoice,
+  onSendInvoice, sendingInvoiceId, onWhatsAppInvoice, onOpenInvoiceFile,
 }: {
   profile: CustomerProfile;
   unavailable?: string[];
@@ -55,6 +55,8 @@ export function Customer360Panel({
   sendingInvoiceId?: string;
   /** Send an invoice on WhatsApp, through the approved template. */
   onWhatsAppInvoice?: (row: LedgerRow) => void;
+  /** Open the invoice PDF filed against a statement line. */
+  onOpenInvoiceFile?: (row: LedgerRow) => void;
 }) {
   const {
     contacts, documents, activities, licences, renewals, outstanding, statement,
@@ -118,6 +120,7 @@ export function Customer360Panel({
             onSendInvoice={onSendInvoice}
             sendingId={sendingInvoiceId}
             onWhatsAppInvoice={onWhatsAppInvoice}
+            onOpenInvoiceFile={onOpenInvoiceFile}
             onOpenDocument={onOpenDocument}
           />
         )

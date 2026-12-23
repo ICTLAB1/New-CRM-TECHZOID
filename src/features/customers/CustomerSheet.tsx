@@ -22,8 +22,10 @@ import { downloadVoucher, receiptLetter, sendVoucher } from "./voucherDelivery";
 import { voucherModel } from "../../domain/receipts/voucherModel";
 import { fmtCurrencyPdf } from "../../domain/currency/format";
 import { cancelVoucher, listVouchers } from "../../data/receiptVouchers";
+import { settleable } from "../../domain/receipts/against";
 import { deleteBill, getBill, removePayment } from "../../data/paymentTracker";
-import { filedInvoiceFor } from "../../data/filedInvoice";
+import { filedInvoiceFor, filedInvoices } from "../../data/filedInvoice";
+import { attachmentUrl } from "../../data/attachments";
 import { useInvoiceSender } from "./useInvoiceSender";
 import { retraction } from "../../domain/customers/statementEntry";
 import type { LedgerRow } from "../../domain/customers/ledger";
@@ -400,6 +402,37 @@ export function CustomerSheet({
      template. Only ever opened by somebody pressing the button. */
   const [whatsAppInvoice, setWhatsAppInvoice] =
     useState<{ billId: string; invoiceNo: string } | null>(null);
+
+  /**
+   * Open the invoice PDF filed against a statement line.
+   *
+   * REPORTED: "customer invoice pdf is not showing anywhere". It was
+   * filed, and both Email and WhatsApp attach it — there was simply no
+   * way to read it from here.
+   *
+   * THE SIGNED LINK IS OPENED, NOT DOWNLOADED THROUGH US. The bytes do
+   * not need to come back into this tab to be looked at, and a link that
+   * expires in minutes is the right shape for one.
+   */
+  const openInvoiceFile = async (row: LedgerRow) => {
+    const billId = row.id.slice("invoice:".length);
+    setSendingFiled(row.id);
+    try {
+      const [newest] = await filedInvoices(billId);
+      if (!newest) {
+        toast(`No invoice file is filed against ${row.invoiceNo || row.label}. Upload it and it will show here.`, "warn");
+        return;
+      }
+      const url = await attachmentUrl(newest);
+      /* noopener: the link is signed, and the tab it opens must not be
+         able to reach back into this one. */
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "bad");
+    } finally {
+      setSendingFiled("");
+    }
+  };
 
   const sendInvoiceAgain = async (row: LedgerRow) => {
     const billId = row.id.slice("invoice:".length);
@@ -1049,6 +1082,7 @@ export function CustomerSheet({
             /* ALWAYS A PERSON PRESSING IT. Nothing sends the approved
                template by itself: a tax invoice on somebody's phone is a
                document, and the number it goes to is a decision. */
+            onOpenInvoiceFile={(row) => void openInvoiceFile(row)}
             onWhatsAppInvoice={currentUser ? (row) => setWhatsAppInvoice({
               billId: row.id.slice("invoice:".length),
               invoiceNo: row.invoiceNo,
@@ -1265,6 +1299,27 @@ export function CustomerSheet({
           api={api}
           onClose={() => setTakingAdvance(false)}
           onIssued={() => { onBillAdded?.(); reloadVouchers(); }}
+          /* WHAT THIS MONEY CAN PAY FOR. Proformas and invoices only —
+             a quotation is an offer, and nobody settles an offer. The
+             ones already covered are filtered out, so the list is what
+             can actually be chosen. */
+          settleable={settleable(
+            (profile?.documents ?? [])
+              .filter((d) => d.source === "proforma" || d.source === "invoice")
+              .map((d) => ({
+                kind: d.source === "invoice" ? "invoice" as const : "proforma" as const,
+                id: d.id,
+                number: d.number,
+                date: d.date ?? "",
+                /* The row carries it as a string, formatted for the
+                   table. Settling is arithmetic, so it is read back. */
+                total: Number(d.amount) || 0,
+                currency: d.currency ?? "INR",
+                status: d.status,
+              })),
+            vouchers,
+          )}
+          receipts={vouchers}
         />
       ) : null}
 

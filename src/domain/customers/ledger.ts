@@ -138,6 +138,9 @@ export interface LedgerAdvance {
   refunded?: number;
   refundNumber?: string;
   refundedOn?: string;
+  /** The proforma or invoice this money was taken against, where one
+   *  was named. See domain/receipts/against. */
+  against?: { kind: "proforma" | "invoice"; id: string; number: string; date: string } | null;
 }
 
 export type LedgerKind = "invoice" | "payment" | "advance" | "refund";

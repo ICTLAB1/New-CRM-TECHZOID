@@ -36,7 +36,9 @@ interface Row {
   updated_at?: string;
 }
 
-function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
+/** Exported for the round-trip test: the link lives in a jsonb
+ *  blob, which is exactly where a field goes missing unnoticed. */
+export function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
   const row = r as unknown as Row;
   const d = (row.data ?? {}) as Record<string, unknown>;
   return {
@@ -57,6 +59,17 @@ function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
     method: str(d.method),
     reference: str(d.reference),
     description: str(d.description),
+    /* Read back only when it has both halves: a link with no id points
+       at nothing, and one with no number cannot be printed. */
+    against: d.against && typeof d.against === "object"
+      && str((d.against as Record<string, unknown>).id)
+      ? {
+        kind: str((d.against as Record<string, unknown>).kind) === "invoice" ? "invoice" : "proforma",
+        id: str((d.against as Record<string, unknown>).id),
+        number: str((d.against as Record<string, unknown>).number),
+        date: str((d.against as Record<string, unknown>).date).slice(0, 10),
+      }
+      : null,
     supply: (str(d.supply) || "unknown") as SupplyKind,
     /* null means "not determinable", which is a real answer and not the
        same as nought. Number(null) is 0, so the absent case is ruled out
@@ -72,7 +85,7 @@ function toVoucher(r: Record<string, unknown>): ReceiptVoucher {
   };
 }
 
-function toRow(v: ReceiptVoucher): Record<string, unknown> {
+export function toRow(v: ReceiptVoucher): Record<string, unknown> {
   return {
     id: v.id,
     owner_id: v.ownerId,
@@ -95,6 +108,10 @@ function toRow(v: ReceiptVoucher): Record<string, unknown> {
       sellerState: v.sellerState,
       reverseCharge: v.reverseCharge,
       amountIsInclusive: v.amountIsInclusive,
+      /* Null rather than absent when nothing is linked, so "never
+         linked" and "linked to nothing" cannot be told apart later and
+         read as different things. */
+      against: v.against ?? null,
       refunded: v.refunded ?? 0,
       refundNumber: v.refundNumber ?? "",
       refundedOn: v.refundedOn ?? "",

@@ -94,6 +94,16 @@ export function AdvancesPanel({ advances, onRefund, onApply, onDownload, onSend,
                     {a.refundNumber ? (
                       <div className="muted doc-paid">refunded on {a.refundNumber}</div>
                     ) : null}
+                    {/* WHAT THIS MONEY PAID FOR. Asked for: a receipt
+                        should be against a proforma or an invoice. The
+                        number is printed from the receipt's own copy,
+                        not looked up — a receipt stays readable whatever
+                        becomes of the document it names. */}
+                    {a.against?.number ? (
+                      <div className="muted">
+                        against {a.against.kind === "invoice" ? "invoice" : "proforma"} {a.against.number}
+                      </div>
+                    ) : null}
                   </td>
                   <td data-label="Received">{fmtDate(a.receivedOn)}</td>
                   <td data-label="How">
