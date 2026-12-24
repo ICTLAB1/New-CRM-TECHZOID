@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { Button, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
 import {
@@ -50,6 +50,12 @@ export interface OrderStatusDialogProps {
   orderRef?: string;
   items?: readonly string[];
   sending?: boolean;
+  /** Vendors we already keep steps for, offered as suggestions. */
+  vendors?: readonly string[];
+  /** The steps kept for a vendor, or "" for none. Never throws. */
+  loadSteps?: (oem: string) => Promise<string>;
+  /** Write the steps for a vendor. Throws, so the sender is told. */
+  saveSteps?: (oem: string, steps: string) => Promise<void>;
   /** Null until the mailbox lookup comes back; absent means not connected. */
   mailbox?: { email: string } | null;
   onClose: () => void;
@@ -65,13 +71,20 @@ const blankKey = (): ActivationKey => ({ product: "", key: "" });
 
 export function OrderStatusDialog({
   open, customer, senderName, companyName = "", orderRef = "", items = [],
-  sending = false, mailbox, onClose, onSend,
+  sending = false, mailbox, vendors = [], loadSteps, saveSteps, onClose, onSend,
 }: OrderStatusDialogProps) {
   const [stage, setStage] = useState<OrderStage>("processing");
   const [ref, setRef] = useState(orderRef);
   const [lines, setLines] = useState(items.join("\n"));
   const [keys, setKeys] = useState<ActivationKey[]>([blankKey()]);
   const [redemption, setRedemption] = useState("");
+  const [vendor, setVendor] = useState("");
+  /* What the vendor's stored steps were when they were last loaded.
+     Compared against the box to decide whether "remember" starts ticked,
+     and to tell an edit apart from an untouched prefill. */
+  const [storedSteps, setStoredSteps] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [to, setTo] = useState(customer.email ?? "");
   const [nudge, setNudge] = useState(true);
 
@@ -93,9 +106,50 @@ export function OrderStatusDialog({
     setLines(itemText);
     setKeys([blankKey()]);
     setRedemption("");
+    setVendor("");
+    setStoredSteps("");
+    setRemember(false);
+    setSaveError("");
     setTo(customer.email ?? "");
     setNudge(true);
   }, [open, customer.id, customer.email, orderRef, itemText]);
+
+  const storedStepsRef = useRef("");
+  useEffect(() => { storedStepsRef.current = storedSteps; }, [storedSteps]);
+
+  /**
+   * Fetch this vendor's kept steps when the vendor changes.
+   *
+   * WHAT IT WILL NOT DO IS OVERWRITE TYPING. If the box holds anything
+   * other than the last prefill, the person has written something, and
+   * losing it because they corrected the vendor's spelling would be the
+   * kind of small betrayal that stops people trusting a form. The
+   * prefill lands only into an empty box or over an untouched one.
+   *
+   * IGNORES A LATE ANSWER. Typing "Adobe" fires a lookup per keystroke
+   * and they can come back out of order; `live` drops any reply that is
+   * no longer for the vendor in the box.
+   */
+  useEffect(() => {
+    if (!open || !loadSteps) return;
+    const name = vendor.trim();
+    if (!name) { setStoredSteps(""); setRemember(false); return; }
+
+    let live = true;
+    void loadSteps(name).then((kept) => {
+      if (!live) return;
+      setStoredSteps(kept);
+      setRedemption((now) => (now.trim() === "" || now === storedStepsRef.current ? kept : now));
+      /* Nothing kept yet: offer to keep what they are about to write.
+         Something kept already: leave it off, so an overwrite is a
+         deliberate tick rather than a thing that happened. */
+      setRemember(kept.trim() === "");
+    });
+    return () => { live = false; };
+    /* storedSteps is read through a ref, so changing it does not re-run
+       this and re-fetch on every load. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, vendor, loadSteps]);
 
   const fields: OrderStatusFields = useMemo(() => ({
     customerName: customer.name,
@@ -116,12 +170,38 @@ export function OrderStatusDialog({
   const setKeyAt = (i: number, patch: Partial<ActivationKey>) =>
     setKeys((prev) => prev.map((k, n) => (n === i ? { ...k, ...patch } : k)));
 
-  const send = () => onSend({
-    customerId: customer.id,
-    to: to.trim(),
-    phone: nudge ? phone : "",
-    fields,
-  });
+  /**
+   * Keep the steps if asked, then send.
+   *
+   * A FAILED SAVE DOES NOT STOP THE EMAIL. The customer is waiting for
+   * their licence; whether we also filed the boilerplate for next time
+   * is our problem, not theirs. It is said out loud rather than
+   * swallowed, so nobody retypes this paragraph next month believing it
+   * was kept.
+   *
+   * Saved BEFORE the send, so a mail that fails and is retried does not
+   * need the steps typed again.
+   */
+  const send = async () => {
+    setSaveError("");
+    if (remember && saveSteps && vendor.trim() && redemption.trim()) {
+      try {
+        await saveSteps(vendor.trim(), redemption);
+        setStoredSteps(redemption);
+      } catch (err) {
+        setSaveError(
+          `The email is being sent, but these steps were not kept for ${vendor.trim()}: `
+          + (err instanceof Error ? err.message : String(err)),
+        );
+      }
+    }
+    onSend({
+      customerId: customer.id,
+      to: to.trim(),
+      phone: nudge ? phone : "",
+      fields,
+    });
+  };
 
   return (
     /* onSubmit so Ctrl/Cmd+Enter reaches Send from any field, gated by the
@@ -130,7 +210,7 @@ export function OrderStatusDialog({
       open={open}
       onClose={onClose}
       title="Tell the customer where their order is"
-      onSubmit={send}
+      onSubmit={() => { void send(); }}
       canSubmit={canSend}
     >
       <div style={{ display: "grid", gap: 14 }}>
@@ -192,8 +272,28 @@ export function OrderStatusDialog({
             </div>
 
             <Field
+              label="Vendor"
+              hint="Whose portal these steps are for. The steps you keep are looked up by this name."
+            >
+              <Input
+                list="redemption-vendors"
+                aria-label="Vendor"
+                value={vendor}
+                placeholder="Microsoft"
+                onChange={(e) => setVendor(e.target.value)}
+              />
+              <datalist id="redemption-vendors">
+                {vendors.map((v) => <option key={v} value={v} />)}
+              </datalist>
+            </Field>
+
+            <Field
               label="How to redeem"
-              hint="Your own words. Nothing is filled in for you, because vendor portals move and a dead link here is worse than none."
+              hint={
+                storedSteps.trim() && redemption === storedSteps
+                  ? `These are the steps kept for ${vendor.trim()}. Edit them here to change what this customer is told.`
+                  : "Your own words. Nothing is filled in for you, because vendor portals move and a dead link here is worse than none."
+              }
             >
               <Textarea
                 rows={3}
@@ -202,6 +302,29 @@ export function OrderStatusDialog({
                 onChange={(e) => setRedemption(e.target.value)}
               />
             </Field>
+
+            {/* SAVING IS NEVER A SIDE EFFECT OF SENDING. These steps are
+                the default every future order for this vendor starts
+                from, so changing them is its own decision, taken here,
+                and not something that happens because a mail went. */}
+            {saveSteps && vendor.trim() && redemption.trim() ? (
+              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  aria-label="Remember these steps"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                <span>
+                  {storedSteps.trim() && redemption !== storedSteps
+                    ? `Replace the steps kept for ${vendor.trim()} with these`
+                    : `Remember these steps for ${vendor.trim()}`}
+                  <span className="field-hint" style={{ display: "block" }}>
+                    They will be filled in next time anybody completes an order for this vendor.
+                  </span>
+                </span>
+              </label>
+            ) : null}
           </div>
         ) : null}
 
@@ -253,6 +376,7 @@ export function OrderStatusDialog({
         </Field>
 
         {problem ? <div className="notice notice-warn"><span>{problem}</span></div> : null}
+        {saveError ? <div className="notice notice-warn"><span>{saveError}</span></div> : null}
         {mailbox === null ? (
           <div className="notice notice-warn">
             <span>No mailbox is connected, so this cannot be sent yet.</span>
@@ -261,7 +385,7 @@ export function OrderStatusDialog({
 
         <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
           <Button tone="quiet" onClick={onClose}>Cancel</Button>
-          <Button tone="primary" disabled={!canSend} loading={sending} loadingLabel="Sending…" onClick={send}>
+          <Button tone="primary" disabled={!canSend} loading={sending} loadingLabel="Sending…" onClick={() => { void send(); }}>
             Send
           </Button>
         </div>

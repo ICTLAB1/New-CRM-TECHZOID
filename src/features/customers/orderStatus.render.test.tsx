@@ -182,3 +182,161 @@ describe("the reset effect does not run on every render", () => {
     expect(screen.getByDisplayValue("SO/26-27/0042")).toBeTruthy();
   });
 });
+
+/**
+ * Remembering the redemption steps per vendor.
+ *
+ * The CRM ships no vendor instructions of its own and should not start
+ * now — these are the sender's words, kept so they are written once and
+ * checked, rather than retyped and guessed at.
+ */
+describe("the steps kept per vendor", () => {
+  const withSteps = (over: Record<string, unknown> = {}) => {
+    const loadSteps = vi.fn(async (oem: string) =>
+      oem.toLowerCase() === "microsoft" ? "Sign in to the admin portal and paste the key." : "");
+    const saveSteps = vi.fn(async () => undefined);
+    const onSend = vi.fn();
+    render(
+      <OrderStatusDialog
+        open
+        customer={customer}
+        senderName="Kuldeep Singh"
+        vendors={["Microsoft", "Adobe"]}
+        loadSteps={loadSteps}
+        saveSteps={saveSteps}
+        onClose={() => {}}
+        onSend={onSend}
+        {...over}
+      />,
+    );
+    return { loadSteps, saveSteps, onSend };
+  };
+
+  const setVendor = (v: string) =>
+    fireEvent.change(screen.getByLabelText("Vendor"), { target: { value: v } });
+
+  it("fills in the steps kept for a vendor", async () => {
+    withSteps();
+    toCompleted();
+    setVendor("Microsoft");
+    expect(await screen.findByDisplayValue(/Sign in to the admin portal/)).toBeTruthy();
+  });
+
+  it("looks the vendor up whatever the capitals", async () => {
+    const { loadSteps } = withSteps();
+    toCompleted();
+    setVendor("microsoft");
+    await screen.findByDisplayValue(/Sign in to the admin portal/);
+    expect(loadSteps).toHaveBeenCalledWith("microsoft");
+  });
+
+  it("leaves the box empty for a vendor with nothing kept", async () => {
+    const { loadSteps } = withSteps();
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    expect(screen.queryByDisplayValue(/Sign in to the admin portal/)).toBeNull();
+  });
+
+  /* The small betrayal this avoids: correcting the vendor's spelling
+     and watching a paragraph you just wrote disappear. */
+  it("does not overwrite what the sender has already typed", async () => {
+    withSteps();
+    toCompleted();
+    const box = screen.getByPlaceholderText(/How to redeem this/);
+    fireEvent.change(box, { target: { value: "My own wording for this one customer." } });
+    setVendor("Microsoft");
+
+    /* WAIT FOR PROOF THE LOOKUP LANDED, not merely for a tick. This
+       label only says "Replace" once the stored steps are in state AND
+       differ from the box — so reaching it means the prefill had its
+       chance and declined to take it. Asserting on a bare timer passed
+       even when the prefill clobbered the box, because the assertion
+       ran first. */
+    expect(await screen.findByText(/Replace the steps kept for Microsoft/)).toBeTruthy();
+    expect((box as HTMLTextAreaElement).value).toBe("My own wording for this one customer.");
+  });
+
+  it("offers to remember steps for a vendor that has none", async () => {
+    const { loadSteps } = withSteps();
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    fireEvent.change(screen.getByPlaceholderText(/How to redeem this/), { target: { value: "New steps." } });
+    const box = screen.getByLabelText("Remember these steps") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+  });
+
+  /* An overwrite is a decision, not a thing that happens. */
+  it("does not pre-tick replacing steps that already exist", async () => {
+    withSteps();
+    toCompleted();
+    setVendor("Microsoft");
+    await screen.findByDisplayValue(/Sign in to the admin portal/);
+    fireEvent.change(screen.getByDisplayValue(/Sign in to the admin portal/), { target: { value: "Different wording." } });
+    expect((screen.getByLabelText("Remember these steps") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("saves the steps when the box is ticked", async () => {
+    const { saveSteps, loadSteps } = withSteps();
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    fireEvent.change(screen.getByPlaceholderText(/How to redeem this/), { target: { value: "Adobe steps." } });
+    /* Steps with nothing to redeem are refused by design, so give it a
+       key — otherwise this is testing the guard, not the saving. */
+    fireEvent.change(screen.getByLabelText("Activation key 1"), { target: { value: KEY } });
+    fireEvent.click(screen.getByText("Send"));
+    await vi.waitFor(() => expect(saveSteps).toHaveBeenCalledWith("Adobe", "Adobe steps."));
+  });
+
+  it("does not save when the box is cleared", async () => {
+    const { saveSteps, loadSteps } = withSteps();
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    fireEvent.change(screen.getByPlaceholderText(/How to redeem this/), { target: { value: "Adobe steps." } });
+    fireEvent.change(screen.getByLabelText("Activation key 1"), { target: { value: KEY } });
+    fireEvent.click(screen.getByLabelText("Remember these steps"));
+    fireEvent.click(screen.getByText("Send"));
+    await vi.waitFor(() => expect(screen.getByText("Send")).toBeTruthy());
+    expect(saveSteps).not.toHaveBeenCalled();
+  });
+
+  /* The customer is waiting for a licence. Whether we filed the
+     boilerplate is our problem, not theirs. */
+  it("still sends the email when the steps will not save", async () => {
+    const { onSend, loadSteps } = withSteps({
+      saveSteps: vi.fn(async () => { throw new Error("permission denied"); }),
+    });
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    fireEvent.change(screen.getByPlaceholderText(/How to redeem this/), { target: { value: "Adobe steps." } });
+    /* Steps with nothing to redeem are refused by design, so give it a
+       key — otherwise this is testing the guard, not the saving. */
+    fireEvent.change(screen.getByLabelText("Activation key 1"), { target: { value: KEY } });
+    fireEvent.click(screen.getByText("Send"));
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+  });
+
+  it("says so rather than swallowing a failed save", async () => {
+    const { loadSteps } = withSteps({
+      saveSteps: vi.fn(async () => { throw new Error("permission denied"); }),
+    });
+    toCompleted();
+    setVendor("Adobe");
+    await vi.waitFor(() => expect(loadSteps).toHaveBeenCalledWith("Adobe"));
+    fireEvent.change(screen.getByPlaceholderText(/How to redeem this/), { target: { value: "Adobe steps." } });
+    /* Steps with nothing to redeem are refused by design, so give it a
+       key — otherwise this is testing the guard, not the saving. */
+    fireEvent.change(screen.getByLabelText("Activation key 1"), { target: { value: KEY } });
+    fireEvent.click(screen.getByText("Send"));
+    expect(await screen.findByText(/were not kept for Adobe/)).toBeTruthy();
+  });
+
+  it("offers no vendor box at all on a confirmation", () => {
+    withSteps();
+    expect(screen.queryByLabelText("Vendor")).toBeNull();
+  });
+});

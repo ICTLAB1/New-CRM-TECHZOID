@@ -56,6 +56,7 @@ import { TAX_TYPES } from "../../domain/tax/types";
 import { OrderStatusDialog } from "./OrderStatusDialog";
 import { sendOrderStatus } from "../../data/orderStatusSend";
 import { recordActivationKeys } from "../../data/orderActivations";
+import { loadRedemptionSteps, saveRedemptionSteps, vendorsWithSteps } from "../../data/redemptionSteps";
 import { buildEmailHtml } from "../../domain/integrations/emailTemplate";
 import { orderStatusBody } from "../../domain/orders/orderStatus";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
@@ -233,6 +234,16 @@ export function CustomerSheet({
   const [takingAdvance, setTakingAdvance] = useState(false);
   const [orderUpdate, setOrderUpdate] = useState(false);
   const [sendingOrder, setSendingOrder] = useState(false);
+  /* Vendors we already keep redemption steps for, for the dialog's
+     suggestions. Loaded when the dialog opens rather than with the
+     sheet: most visits never send an order update. */
+  const [stepVendors, setStepVendors] = useState<string[]>([]);
+  useEffect(() => {
+    if (!orderUpdate) return;
+    let live = true;
+    void vendorsWithSteps().then((v) => { if (live) setStepVendors(v); });
+    return () => { live = false; };
+  }, [orderUpdate]);
   /* The receipt voucher a refund is being raised against. Fetched rather
      than taken from the profile: a refund voucher is built from the
      receipt's own particulars — the rate, the split, whether the amount
@@ -1365,6 +1376,9 @@ export function CustomerSheet({
           senderName={currentUser.name}
           companyName={String(settings?.["name"] ?? "")}
           sending={sendingOrder}
+          vendors={stepVendors}
+          loadSteps={loadRedemptionSteps}
+          saveSteps={saveRedemptionSteps}
           onClose={() => setOrderUpdate(false)}
           onSend={async (req) => {
             if (!api) { toast("Sending needs a deployed site.", "bad"); return; }
