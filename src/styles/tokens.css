@@ -259,6 +259,36 @@
   --shadow-2: 0 12px 32px rgba(20, 20, 23, .18), 0 2px 6px rgba(20, 20, 23, .08);
   --lift: var(--shadow-2);   /* the older name, still read in places */
 
+  /* ── the Microsoft palette, for one page only ──────────────────────
+     THESE ARE NOT PART OF THE PRODUCT'S PALETTE and nothing in the CRM
+     proper may use them. They exist for the customer-facing Microsoft
+     365 tenant onboarding form, which is deliberately dressed as the
+     product it is about rather than as this application: it is the one
+     screen where a stranger is asked for their registered company name,
+     their GST number and the mailbox that will receive a global
+     administrator credential, and it reads as more trustworthy looking
+     like Microsoft's own form than like a reseller's intranet.
+
+     They live here, rather than beside the rules that use them, because
+     this file is the only place the design rules allow a hex literal --
+     see design-rules.test.ts. The scoping that keeps them off the rest
+     of the CRM is in components.css, under .onboarding-page.
+
+     Values are Microsoft's published Fluent neutrals and the commercial
+     blue. */
+  --ms-blue:        #0067b8;
+  --ms-blue-dark:   #005a9e;
+  --ms-blue-weak:   #eff6fc;
+  --ms-canvas:      #faf9f8;   /* Fluent neutralLighterAlt */
+  --ms-surface:     #ffffff;
+  --ms-surface-alt: #f3f2f1;   /* the hover on a secondary button */
+  --ms-rule:        #edebe9;
+  --ms-rule-strong: #8a8886;
+  --ms-ink:         #323130;
+  --ms-ink-2:       #605e5c;
+  --ms-bad:         #a4262c;
+  --ms-bad-weak:    #fde7e9;
+
   --sidebar-w: 268px;
   --topbar-h:  66px;
   /* The horizontal tab bar is gone: navigation is the left rail now.

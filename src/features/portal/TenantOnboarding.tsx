@@ -405,8 +405,21 @@ function Shell({ children, company, wide }: {
       <div className={`onboarding-card${wide ? " is-wide" : ""}`}>
         {company?.name ? (
           <header className="onboarding-head">
-            <strong>{company.name}</strong>
-            {company.email ? <span className="muted"> · {company.email}</span> : null}
+            {/* WHO IS ASKING, on the left. The Microsoft lockup beside it
+                says what the form is about; on its own it would read as
+                Microsoft writing to the customer, which would not be
+                true. Both stay. */}
+            <span>
+              <strong>{company.name}</strong>
+              {company.email ? <span className="muted"> · {company.email}</span> : null}
+            </span>
+            {/* The artwork supplied by the business, placed as-is. Never
+                redrawn or regenerated — public/brand/README.md. */}
+            <img
+              className="onboarding-product"
+              src="/brand/microsoft-365-lockup.png"
+              alt="Microsoft 365"
+            />
           </header>
         ) : null}
         {children}

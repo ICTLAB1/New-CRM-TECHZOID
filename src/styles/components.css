@@ -1909,73 +1909,196 @@ button.path-hit { cursor: pointer; }
 
 /* ── the customer-facing onboarding form ───────────────────────────────
    A page a stranger meets with no sign-in and no CRM around it, so it
-   carries its own frame rather than the shell's. */
+   carries its own frame rather than the shell's.
+
+   WHY THIS PAGE LOOKS LIKE MICROSOFT AND THE REST OF THE CRM DOES NOT.
+   It is the one screen where the customer is being asked to hand over
+   their company's registered name, GST number and the mailbox that will
+   receive a global administrator credential. They are doing it because
+   Microsoft asks for it, and the form reads as more trustworthy when it
+   looks like the product it is about than when it looks like a reseller's
+   intranet. So the page scopes its own Fluent-ish tokens -- Segoe, the
+   Microsoft commercial blue, tighter radii, flatter surfaces -- and the
+   CRM's own accent stops at its edge.
+
+   WHAT IT MUST NOT DO is claim to be Microsoft. The header keeps
+   TechZoid's name and address as the sender; the Microsoft 365 lockup
+   sits beside it as the product being bought, which is what a reseller
+   is entitled to show. The artwork is the file supplied by the business
+   and is never redrawn or regenerated -- see public/brand/README.md. */
 .onboarding-page {
   min-height: 100vh;
-  background: var(--bg);
+  background: var(--ms-canvas);
   padding: 24px 16px 64px;
+
+
+  font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system,
+    BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--ms-ink);
 }
+
 .onboarding-card {
   max-width: 640px;
   margin: 0 auto;
-  padding: 28px 24px 32px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-card);
+  padding: 32px 36px 36px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-rule);
+  /* Fluent is nearly square. The CRM's rounder card reads as "app"; this
+     reads as "form from the vendor", which is the point. */
+  border-radius: 2px;
+  /* The product's own resting card lift. Fluent's is a touch
+     tighter, but the shadow list here is closed at two and a third
+     would be a judgement nobody could repeat -- design-rules.test.ts. */
+  box-shadow: var(--shadow-1);
 }
 .onboarding-card.is-wide { max-width: 860px; }
-.onboarding-card h1 { margin: 0 0 10px; font-size: 22px; line-height: 1.3; }
-.onboarding-card h2 { margin: 0 0 6px; font-size: 17px; }
-.onboarding-card p { margin: 0 0 12px; line-height: 1.6; }
-
-.onboarding-head {
-  padding-bottom: 14px;
-  margin-bottom: 18px;
-  border-bottom: 1px solid var(--rule);
-  font-size: var(--t-small);
+.onboarding-card h1 {
+  margin: 0 0 10px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+  color: var(--ms-ink);
 }
+.onboarding-card h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ms-ink);
+}
+.onboarding-card p { margin: 0 0 12px; line-height: 1.6; color: var(--ms-ink-2); }
+.onboarding-card .muted { color: var(--ms-ink-2); }
+
+/* ── the sender, and the product ──────────────────────────────────────
+   Who is asking on the left, what it is about on the right. Both are
+   needed: the lockup alone would read as Microsoft writing to them. */
+.onboarding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--ms-rule);
+  font-size: var(--t-small);
+  color: var(--ms-ink-2);
+}
+.onboarding-head strong { color: var(--ms-ink); font-weight: 600; }
+/* The supplied artwork, placed at its own aspect ratio and never redrawn.
+   SIZED SO THE WORDMARK IS READABLE. The file stacks the four squares
+   above the words "Microsoft 365"; at the 28px this started at, the type
+   under them rendered about six pixels tall and read as a smudge, which
+   looks worse than no logo. 44px gives the words their size back. */
+.onboarding-product { height: 44px; width: auto; display: block; flex: none; }
 
 .onboarding-group {
-  margin-top: 26px;
-  padding-top: 20px;
-  border-top: 1px solid var(--rule);
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--ms-rule);
 }
 .onboarding-group:first-of-type { border-top: 0; }
 
 /* THE REASON THE QUESTION IS BEING ASKED. Set apart so it reads as an
    explanation rather than as more form furniture, and never smaller than
    the labels under it — it is the part that decides whether the form gets
-   filled in at all. */
+   filled in at all.
+
+   In Fluent's own informational colours rather than the CRM's orange: on
+   a page that looks like Microsoft, an orange rule reads as a warning. */
 .onboarding-why {
-  padding: 11px 13px;
-  margin: 0 0 16px;
-  background: var(--accent-weak);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 12px 14px;
+  margin: 0 0 18px;
+  background: var(--ms-blue-weak);
+  border-left: 4px solid var(--ms-blue);
+  border-radius: 0 2px 2px 0;
   font-size: var(--t-body);
   line-height: 1.6;
-  color: var(--ink-2);
+  color: var(--ms-ink-2);
 }
 
+/* ── the fields ───────────────────────────────────────────────────────
+   Fluent's TextField: a hairline box that thickens to blue underneath on
+   focus, rather than a glow. Scoped to the page so the CRM's own inputs
+   are untouched. */
+.onboarding-page input[type="text"],
+.onboarding-page input[type="email"],
+.onboarding-page input[type="tel"],
+.onboarding-page input[type="url"],
+.onboarding-page select,
+.onboarding-page textarea {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-rule-strong);
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ms-ink);
+  transition: border-color .1s ease;
+}
+.onboarding-page input:hover,
+.onboarding-page select:hover,
+.onboarding-page textarea:hover { border-color: var(--ms-ink); }
+.onboarding-page input:focus,
+.onboarding-page select:focus,
+.onboarding-page textarea:focus {
+  outline: none;
+  border-color: var(--ms-blue);
+  box-shadow: inset 0 -1px 0 0 var(--ms-blue);
+}
+.onboarding-page label { font-size: 14px; font-weight: 600; color: var(--ms-ink); }
+.onboarding-page .field-hint { color: var(--ms-ink-2); }
+
+/* Fluent's PrimaryButton: square, solid blue, no gradient. */
+.onboarding-page .btn-primary,
+.onboarding-page button[type="submit"] {
+  background: var(--ms-blue);
+  border: 1px solid var(--ms-blue);
+  border-radius: 2px;
+  color: var(--ms-surface);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 7px 20px;
+}
+.onboarding-page .btn-primary:hover,
+.onboarding-page button[type="submit"]:hover {
+  background: var(--ms-blue-dark);
+  border-color: var(--ms-blue-dark);
+}
+.onboarding-page .btn-default {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-rule-strong);
+  border-radius: 2px;
+  color: var(--ms-ink);
+  font-weight: 600;
+}
+.onboarding-page .btn-default:hover { background: var(--ms-surface-alt); }
+
 .onboarding-domains { margin-top: 12px; }
-.onboarding-preview { margin: 4px 0 0; font-size: var(--t-small); color: var(--ink-3); }
+.onboarding-preview { margin: 4px 0 0; font-size: var(--t-small); color: var(--ms-ink-2); }
 .onboarding-suggest { margin-top: 12px; font-size: var(--t-small); }
-.onboarding-error { margin: 4px 0 0; font-size: var(--t-small); color: var(--bad); }
+.onboarding-error { margin: 4px 0 0; font-size: var(--t-small); color: var(--ms-bad); }
 
 .onboarding-missing {
   margin-top: 22px;
   padding: 13px 15px;
-  background: var(--bad-weak);
-  border: 1px solid var(--bad);
-  border-radius: var(--radius);
+  background: var(--ms-bad-weak);
+  border: 1px solid var(--ms-bad);
+  border-radius: 2px;
   font-size: var(--t-small);
+  color: var(--ms-ink);
 }
 .onboarding-missing ul { margin: 7px 0 0; padding-left: 20px; }
 .onboarding-missing li { margin: 2px 0; }
 
 @media (max-width: 640px) {
   .onboarding-page { padding: 12px 10px 48px; }
-  .onboarding-card { padding: 20px 16px 24px; }
+  .onboarding-card { padding: 22px 18px 26px; }
+  .onboarding-card h1 { font-size: 23px; }
+  .onboarding-head { gap: 10px; }
+  .onboarding-product { height: 36px; }
 }
 
 /* ── the Microsoft tenant panel ────────────────────────────────────── */
