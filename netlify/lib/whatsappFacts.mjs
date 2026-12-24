@@ -24,6 +24,7 @@ const TABLES = {
   bill: "payment_bills",
   subscription: "subscriptions",
   customer: "customers",
+  receipt: "receipt_vouchers",
 };
 
 /** What each template is built from, so a screen can ask for the right thing. */
@@ -38,6 +39,8 @@ export const RECORD_FOR = {
   payment_due_reminder: "bill",
   payment_overdue_reminder: "bill",
   payment_received: "bill",
+  invoice_sent: "invoice",
+  receipt_voucher_sent: "receipt",
   renewal_reminder: "subscription",
   /* THE ODD ONE OUT, and worth saying why. Every other template is about
      a document; this is an introduction, so the recipient is the record.
@@ -62,6 +65,31 @@ export const ALSO_FOR = {
 
 const text = (v) => (v === null || v === undefined ? "" : String(v));
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/**
+ * An amount with the currency it is actually in.
+ *
+ * WHY THIS EXISTS AND waMoney() IS NOT ENOUGH. waMoney() groups digits
+ * Indian-style and adds no symbol, which is right when the approved
+ * wording already says "INR" -- and wrong for a business that invoices
+ * in INR, USD and AED alike. A customer in Dubai reading "we have
+ * received 1,200" against a dirham invoice has no way to know whether
+ * we mean dirhams or rupees, and the two differ by a factor of 23.
+ *
+ * THE CODE, NOT THE SYMBOL. "AED 1,200", not "د.إ 1,200": Meta counts a
+ * parameter in characters and a symbol that arrives mis-encoded on one
+ * handset is worse than three plain letters that arrive everywhere.
+ */
+const money = (amount, currency) => {
+  const code = text(currency).trim().toUpperCase() || "INR";
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return "";
+  const whole = Math.abs(n % 1) < 0.005;
+  return `${code} ${n.toLocaleString("en-IN", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  })}`;
+};
 
 /** The customer's display name, however the record spells it. */
 export const nameOf = (customer) => {
@@ -197,6 +225,32 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
         daysOverdue: extra.daysOverdue ?? daysBetween(text(record?.due_date), text(extra.today)),
       };
     }
+
+    case "invoice_sent":
+      return {
+        customer: customerName,
+        invoiceNo: text(d.number) || text(record?.number) || text(record?.invoice_no),
+        amount: money(
+          num(extra.amount) || num(d.grand) || num(d.total) || num(record?.amount),
+          text(extra.currency) || text(d.currency) || text(record?.currency),
+        ),
+        dueOn: text(extra.dueOn) || text(d.dueDate) || text(d.dueOn)
+          || text(record?.due_date) || text(record?.due_on),
+      };
+
+    case "receipt_voucher_sent":
+      return {
+        customer: customerName || text(record?.customer_name),
+        voucherNo: text(record?.number) || text(extra.voucherNo),
+        amount: money(
+          num(extra.amount) || num(record?.amount),
+          text(extra.currency) || text(record?.currency),
+        ),
+        /* "advance on proforma TZ/PI/0007", in the business's own words.
+           A receipt that does not say what it is against is a number the
+           customer has to ring up and ask about. */
+        against: text(extra.against) || text(record?.against) || "your account",
+      };
 
     case "payment_received": {
       const paid = num(extra.amount) || num(record?.amount_paid);

@@ -188,6 +188,9 @@ describe("the templates, as a set", () => {
       "proforma_sent", "proforma_followup", "proforma_advance_reminder",
       "company_profile",
       "order_delivered", "licence_delivered",
+      /* Sending a document, as opposed to chasing one. Both carry their
+         own currency in the amount blank -- see whatsappTemplates.mjs. */
+      "invoice_sent", "receipt_voucher_sent",
       "payment_due_reminder", "payment_overdue_reminder", "payment_received", "renewal_reminder",
       /* The review request, added last and deliberately at the end: it is
          the only template here that no automatic job may fire. */
@@ -217,6 +220,10 @@ describe("the templates, as a set", () => {
       quotation_followup: ["quotation_followup_v2", "quotation_followup"],
       order_delivered: ["order_delivered_v2", "order_delivered"],
       licence_delivered: ["licence_delivered_v2", "licence_delivered"],
+      /* Never submitted before, so there is nothing to fall back to and
+         no _v2: these go to Meta under their own names. */
+      invoice_sent: ["invoice_sent", ""],
+      receipt_voucher_sent: ["receipt_voucher_sent", ""],
       payment_due_reminder: ["payment_due_reminder_v2", "payment_due_reminder"],
       payment_overdue_reminder: ["payment_overdue_reminder_v2", "payment_overdue_reminder"],
       payment_received: ["payment_received_v2", "payment_received"],
@@ -564,7 +571,10 @@ describe("the line at the foot of every approved message", () => {
        payment chase, a renewal question and a quotation all do, and telling
        that customer no reply is needed contradicts the message above it and
        loses the answer the business is waiting for. */
-    const NOTICES = new Set(["order_delivered", "licence_delivered", "payment_received"]);
+    /* A receipt is the END of a conversation about money: it confirms what
+       already happened and asks for nothing, so it joins the notices. An
+       invoice is the start of one, and stays a question. */
+    const NOTICES = new Set(["order_delivered", "licence_delivered", "payment_received", "receipt_voucher_sent"]);
     for (const [name, spec] of Object.entries(TEMPLATES)) {
       const saysNoReply = /no reply needed/i.test(spec.footer);
       expect(saysNoReply, `${name} is ${NOTICES.has(name) ? "a notice" : "a question"} but says ${saysNoReply ? "" : "nothing about"} "no reply needed"`)
@@ -574,7 +584,7 @@ describe("the line at the foot of every approved message", () => {
 
   it("asks for an answer on every message that wants one", () => {
     for (const [name, spec] of Object.entries(TEMPLATES)) {
-      if (["order_delivered", "licence_delivered", "payment_received"].includes(name)) continue;
+      if (["order_delivered", "licence_delivered", "payment_received", "receipt_voucher_sent"].includes(name)) continue;
       expect(spec.footer.toLowerCase(), name).toContain("reply here");
     }
   });

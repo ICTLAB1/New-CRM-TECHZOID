@@ -1,5 +1,5 @@
 /**
- * The eight approved WhatsApp templates, and what goes in their blanks.
+ * The approved WhatsApp templates, and what goes in their blanks.
  *
  * THE WORDING IS NOT HERE, AND MUST NOT BE. Each template's sentences were
  * approved by Meta and live in the WhatsApp Business account; this file only
@@ -301,6 +301,61 @@ export const TEMPLATES = {
       { key: "product", label: "Product" },
       { key: "orderNo", label: "Order number" },
       { key: "sentTo", label: "Email they went to" },
+    ],
+  },
+  /* ── sending a document, rather than chasing it ───────────────────────
+     THE AMOUNT CARRIES ITS OWN CURRENCY, and these two are the only
+     money templates that do. `kind: "money"` runs the value through
+     waMoney(), which groups the digits in the Indian style and adds NO
+     symbol, so every older template sends a bare "1,20,000". This
+     business invoices in INR, USD and AED, where that number means three
+     different things -- "we have received 1,200" is a 85x difference
+     between rupees and dollars, and the customer cannot tell which.
+     So these build the whole phrase ("INR 1,20,000") in factsFor and
+     pass it as plain text. The approved wording must therefore NOT put a
+     currency symbol before the blank. */
+  invoice_sent: {
+    name: "invoice_sent",
+    /* Never submitted under any earlier name, so it goes to Meta as
+       itself. Without this the loop below would ask for "invoice_sent_v2",
+       which nobody has created, and every send would cost a failed
+       round trip before falling back. */
+    fresh: true,
+    footer: FOOTER_REPLY,
+    label: "Invoice sent",
+    when: "A tax invoice is emailed to the customer",
+    /* NO `auto` KEY, DELIBERATELY. Nothing sends an invoice on a timer --
+       a person presses Send on a document. Giving this a switch would put
+       a control in Settings that turns nothing on, and the switch guard
+       next door exists to stop exactly that. */
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "invoiceNo", label: "Invoice number" },
+      { key: "amount", label: "Amount with currency" },
+      { key: "dueOn", label: "Due date", kind: "date" },
+    ],
+  },
+  receipt_voucher_sent: {
+    name: "receipt_voucher_sent",
+    /* Never submitted under any earlier name, so it goes to Meta as
+       itself. Without this the loop below would ask for "receipt_voucher_sent_v2",
+       which nobody has created, and every send would cost a failed
+       round trip before falling back. */
+    fresh: true,
+    /* NOTICE, not REPLY. A receipt is the end of a conversation about
+       money, not the start of one: nothing is being asked for. */
+    footer: FOOTER_NOTICE,
+    label: "Payment receipt sent",
+    when: "A receipt voucher is issued for money received",
+    /* No `auto` key either: a receipt follows money arriving, which a
+       person records. See invoice_sent above. */
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "voucherNo", label: "Receipt voucher number" },
+      { key: "amount", label: "Amount with currency" },
+      { key: "against", label: "What it is against" },
     ],
   },
   payment_due_reminder: {

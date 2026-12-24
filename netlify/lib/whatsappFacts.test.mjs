@@ -239,6 +239,8 @@ describe("the facts and the blanks they fill", () => {
     data: {
       number: "TZ/26-27/0151", date: "2026-11-10", sentAt: "2026-11-12",
       validUntil: "2026-11-22", validTill: "2026-11-22", deliveredOn: "2026-11-18",
+      /* A tax invoice carries a due date; invoice_sent is about one. */
+      dueDate: "2026-12-10", currency: "INR",
       grand: 141600, sentTo: "ravi@acme.example",
       items: [{ desc: "Microsoft 365 E3", qty: 10 }],
     },

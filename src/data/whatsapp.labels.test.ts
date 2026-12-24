@@ -83,10 +83,17 @@ describe("the name each message is sent as at Meta", () => {
          MANUAL ONLY — no daily job may fire it — because asking a customer
          for a favour is a judgement about that customer, not a schedule. */
       "customer_review_request",
+      /* Sending a document rather than chasing one. Both are MANUAL ONLY
+         too: nothing fires an invoice or a receipt on a timer, somebody
+         presses Send on the document itself. Listed in sorted order
+         because the assertion sorts the keys. */
+      "invoice_sent",
       "licence_delivered", "order_delivered", "payment_due_reminder",
       "payment_overdue_reminder", "payment_received", "proforma_advance_reminder",
       "proforma_followup", "proforma_sent", "quotation_followup",
-      "quotation_sent", "renewal_reminder",
+      "quotation_sent",
+      "receipt_voucher_sent",
+      "renewal_reminder",
     ]);
   });
 

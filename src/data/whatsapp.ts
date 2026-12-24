@@ -326,6 +326,8 @@ export const WHATSAPP_LABELS: Record<string, string> = {
   company_profile: "Company profile",
   order_delivered: "Order delivered",
   licence_delivered: "Licence keys sent",
+  invoice_sent: "Invoice sent",
+  receipt_voucher_sent: "Payment receipt sent",
   payment_due_reminder: "Payment due in 3 days",
   payment_overdue_reminder: "Payment overdue",
   payment_received: "Payment received",
@@ -341,6 +343,8 @@ export const WHATSAPP_FOR: Record<string, readonly string[]> = {
      one will find them. */
   proforma: ["proforma_sent", "proforma_followup", "proforma_advance_reminder"],
   order: ["order_delivered", "licence_delivered"],
+  invoice: ["invoice_sent"],
+  receipt: ["receipt_voucher_sent"],
   bill: ["payment_due_reminder", "payment_overdue_reminder", "payment_received"],
   subscription: ["renewal_reminder"],
   /* Not offered from a record screen at all — an introduction is sent to
