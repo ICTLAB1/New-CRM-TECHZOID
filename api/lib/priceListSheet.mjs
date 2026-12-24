@@ -77,6 +77,15 @@ export const HEADER_HINTS = {
   productName: [
     "product name", "sku title", "skutitle", "product description", "description",
     "item name", "item", "product", "name", "sku description", "particulars", "offer name",
+    /* LAST, and only reached when nothing above matched. Adobe's channel
+       list has no product-name column at all: the nearest thing is
+       "Product Family", which on a Microsoft sheet really is a category
+       and is why it also appears in the category hints below. Tried here
+       first — FIELDS puts productName before category — so a sheet that
+       names its products properly keeps "Product Family" as the category
+       it is, and one that does not still gets a name rather than being
+       refused for want of a required column. */
+    "product family",
   ],
   /* Only reached when a more specific SKU column was claimed first — the
      sku hints above already take "product id" when there is nothing
@@ -122,6 +131,12 @@ export const HEADER_HINTS = {
     /* Only when the file offers nothing better. A list that states one
        price and calls it ERP still has to be loadable. */
     "erp price", "erp",
+    /* Adobe states the street-price estimate per line, under a heading
+       that carries the billing period with it. Same role as Microsoft's
+       ERP: the figure on the list, which the floor is raised from and a
+       distributor discount would come off — NOT what we pay. */
+    "esp per year/per txn", "esp per year per txn", "esp per year", "esp",
+    "estimated street price", "street price",
   ],
   /* THE DISTRIBUTOR TRANSFER PRICE: what we buy at, which the file states
      and the CRM used to reconstruct from a typed percentage. Claimed
@@ -133,6 +148,8 @@ export const HEADER_HINTS = {
      is held to. */
   dtp: [
     "dtp", "d.t.p", "distributor transfer price", "transfer price",
+    /* Adobe's own cost column, with the period in the heading. */
+    "dtp per year /per txn", "dtp per year per txn", "dtp per year",
     "unit sell price", "unit selling price", "sell price", "sell to partner",
     "buy price", "buying price", "purchase price", "cost price", "cost",
     "landed cost", "our price",

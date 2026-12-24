@@ -6,6 +6,7 @@ import {
   missingFields,
   readCurrency,
   readGrid,
+  suggestMapping,
   stripMoney,
   suggestMapping,
 } from "./priceListSheet.mjs";
@@ -492,5 +493,55 @@ describe("the distributor transfer price", () => {
     const grid = [["Part No", "Description", "ERP Price", "Cost Price"], ["A", "One", 10, "₹1,663.20"]];
     const { items } = readGrid(grid, suggestMapping(grid[0]), { headerRow: 0 });
     expect(items[0].dtp).toBe(1663.2);
+  });
+});
+
+/**
+ * Adobe's channel list, which is what prompted these hints.
+ *
+ * Its four sheets carry the same columns at different positions — Part
+ * Number sits at 6, 5, 4 and 4 — so the mapping has to be guessed per
+ * sheet rather than answered once and reused.
+ *
+ * Two of its headings are the point. It has no product-name column at
+ * all, only "Product Family"; and it states both prices per line, as
+ * "ESP per Year/Per Txn" (the estimated street price — the list) and
+ * "DTP per Year /Per TXn" (the distributor transfer price — our cost).
+ *
+ * Getting those two the wrong way round is not a cosmetic error. The
+ * reseller price is what minSellingPrice() raises by the minimum margin
+ * to set the floor a quotation may not go under, so reading the cost
+ * into it drops every floor in the book to cost.
+ */
+describe("Adobe's channel price list", () => {
+  const headers = [
+    "Segment", "ACD Indicator", "Part Number", "Product Family", "Duration",
+    "DTP per Year /Per TXn", "ESP per Year/Per Txn",
+  ];
+
+  it("takes the street price as the list, not the transfer price", () => {
+    const m = suggestMapping(headers);
+    expect(headers[m.resellerPrice]).toBe("ESP per Year/Per Txn");
+  });
+
+  it("takes the transfer price as what we pay", () => {
+    const m = suggestMapping(headers);
+    expect(headers[m.dtp]).toBe("DTP per Year /Per TXn");
+  });
+
+  it("finds a product name where the only candidate is the family", () => {
+    const m = suggestMapping(headers);
+    expect(headers[m.productName]).toBe("Product Family");
+  });
+
+  it("leaves the family as the category when products are named properly", () => {
+    const named = ["Part Number", "Product Name", "Product Family", "ERP Price"];
+    const m = suggestMapping(named);
+    expect(named[m.productName]).toBe("Product Name");
+    expect(named[m.category]).toBe("Product Family");
+  });
+
+  it("asks nothing of an Admin: every required column is found", () => {
+    expect(missingFields(suggestMapping(headers))).toEqual([]);
   });
 });
