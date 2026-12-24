@@ -455,6 +455,14 @@ describe("the whitelist itself", () => {
        into the database, and it should take a deliberate edit to this list
        and a reader noticing it in review. */
     expect(Object.keys(CALLABLE).sort()).toEqual([
+      /* THE MASKED ACTIVATION HISTORY, and deliberately not the keys.
+         order_activations holds licence keys and is closed to Sales by
+         RLS; this function returns the last four characters of each and
+         never the key itself, so opening a door on it does not open one
+         on the credentials. The whole key is read from the table, by an
+         Admin, under RLS — there is no entry here for that and there
+         must not be. supabase/084_order_activations.sql is what says so. */
+      "activation_summary",
       "create_company",
       /* ── AUTHORISING A PURCHASE ORDER ──
          A door on these is safe because each checks its own authority

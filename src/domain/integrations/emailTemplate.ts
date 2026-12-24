@@ -268,6 +268,25 @@ export interface EmailContent {
    * button in most clients and a plain link in the rest.
    */
   callToAction?: { heading: string; lines: readonly string[]; label: string; href: string } | null;
+  /**
+   * Activation keys handed over with a completed order, and how to redeem
+   * them.
+   *
+   * SET IN MONOSPACE, which is the whole reason this is a field of its own
+   * rather than more text in `body`. A customer retyping a licence has to
+   * tell 0 from O and 1 from l, and the proportional face the rest of this
+   * mail is set in makes those pairs very nearly identical. The body is
+   * prose and should stay prose; a credential is not prose.
+   *
+   * SELECTABLE AS TEXT, never an image. A key the reader cannot copy is a
+   * key they will mistype.
+   */
+  keyBlock?: {
+    heading?: string;
+    keys: ReadonlyArray<{ product: string; key: string }>;
+    /** The sender's own steps. Blank lines split paragraphs, as in body. */
+    redemption?: string | null;
+  } | null;
   /** Set on a message a MACHINE sends — an armed follow-up, a payment
    *  reminder. It prints the line that says so. A message somebody typed
    *  and sent just now leaves it out, because it would be a lie: see
@@ -1239,6 +1258,42 @@ function ctaHtml(cta: NonNullable<EmailContent["callToAction"]>): string {
   </table>`;
 }
 
+/**
+ * The licence block. Bordered, monospace, and above the call to action,
+ * because it is the thing the reader opened the mail for.
+ */
+function keyBlockHtml(block: NonNullable<EmailContent["keyBlock"]>): string {
+  const keys = (block.keys ?? []).filter((k) => String(k?.key ?? "").trim());
+  if (!keys.length) return "";
+
+  const rows = keys
+    .map((k) => {
+      const product = escapeHtml(String(k.product ?? "").trim());
+      const key = escapeHtml(String(k.key).trim());
+      return `<tr>
+        ${product ? `<td style="padding:8px 14px 8px 0;font-size:13px;color:${MUTED};white-space:nowrap;">${product}</td>` : ""}
+        <td style="padding:8px 0;font-family:Consolas,Menlo,Monaco,'Courier New',monospace;font-size:15px;font-weight:700;color:${INK};letter-spacing:0.5px;word-break:break-all;">${key}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const steps = String(block.redemption ?? "").trim()
+    ? `<div style="margin:14px 0 0;padding:14px 0 0;border-top:1px solid #E6E8EC;">
+         <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:${INK};">How to redeem</p>
+         ${paragraphs(String(block.redemption))}
+       </div>`
+    : "";
+
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
+                 style="margin:4px 0 20px;border:1px solid #E6E8EC;border-radius:8px;background:#FAFBFC;">
+      <tr><td style="padding:16px 18px;">
+        <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:${INK};">${escapeHtml(block.heading || "Your activation " + (keys.length === 1 ? "key" : "keys"))}</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">${rows}</table>
+        ${steps}
+      </td></tr>
+    </table>`;
+}
+
 export function buildEmailHtml(content: EmailContent): string {
   const { company, sender } = content;
   const q = content.quotation ?? null;
@@ -1348,6 +1403,7 @@ export function buildEmailHtml(content: EmailContent): string {
               ${q ? "" : greetingHtml + heading + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)}
               ${q ? itemsHtml(q) : ""}
               ${q ? nextStepsHtml(q) : ""}
+              ${content.keyBlock ? keyBlockHtml(content.keyBlock) : ""}
               ${content.highlights ? highlightsHtml(content.highlights) : ""}
               ${productsHtml(content.products ?? [])}
               ${content.callToAction ? ctaHtml(content.callToAction) : ""}
@@ -1440,6 +1496,30 @@ export function buildEmailText(content: EmailContent): string {
     out.push(String(content.forwardNote).trim(), "");
   }
   out.push(String(content.body ?? "").trim());
+
+  /* THE KEY GOES IN THE TEXT PART TOO. A reader whose client shows the
+     plain alternative — or whose gateway strips the HTML on the way in —
+     must still receive what they paid for. Printed one per line with no
+     surrounding punctuation, so a double-click selects the key and
+     nothing else. */
+  if (content.keyBlock) {
+    const keys = (content.keyBlock.keys ?? []).filter((k) => String(k?.key ?? "").trim());
+    if (keys.length) {
+      out.push(
+        "",
+        (content.keyBlock.heading || `YOUR ACTIVATION ${keys.length === 1 ? "KEY" : "KEYS"}`).toUpperCase(),
+        "-".repeat(56),
+      );
+      for (const k of keys) {
+        const product = String(k.product ?? "").trim();
+        if (product) out.push(product + ":");
+        out.push(String(k.key).trim());
+      }
+      out.push("-".repeat(56));
+      const steps = String(content.keyBlock.redemption ?? "").trim();
+      if (steps) out.push("", "HOW TO REDEEM", steps);
+    }
+  }
 
   if (q) {
     out.push(

@@ -52,6 +52,12 @@ export class RpcError extends Error {
  * the two shapes PostgREST produced, so no call site has to change.
  */
 export const CALLABLE = {
+  /* The masked activation history for one customer. Safe for any member:
+     the function returns the last four characters of each key and never
+     the key, so this entry cannot be widened into a credential leak by a
+     caller passing something unexpected. The keys themselves are read
+     from the table under RLS, by an Admin, and have no entry here. */
+  activation_summary: [{ args: ["p_customer"], returns: "rows" }],
   /* Creates a company and makes the caller its Admin. */
   create_company: [{ args: ["p_name"], returns: "scalar" }],
 
@@ -274,6 +280,7 @@ export const SERVER_CALLABLE = {
      a BDE with a sentence instead of letting them meet a policy error. The
      browser has no need of it: it already knows whose session it is. */
   role_in: [{ args: ["p_company"], returns: "scalar" }],
+
 
   /* WHOSE NUMBER IS THIS. A WhatsApp reply arrives as a bare number and the
      webhook has to find the customer it belongs to; the function reads

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilePlus, FileUp, IndianRupee } from "lucide-react";
+import { FilePlus, FileUp, IndianRupee, PackageCheck } from "lucide-react";
 import { Confirm, Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
@@ -53,6 +53,13 @@ import { grandTotalOf, mismatchNote, wonFigure, type ReconcileSource } from "../
 import { moneyList } from "../../domain/currency/format";
 import { currencyOptions, getCurrency } from "../../domain/currency/currencies";
 import { TAX_TYPES } from "../../domain/tax/types";
+import { OrderStatusDialog } from "./OrderStatusDialog";
+import { sendOrderStatus } from "../../data/orderStatusSend";
+import { recordActivationKeys } from "../../data/orderActivations";
+import { buildEmailHtml } from "../../domain/integrations/emailTemplate";
+import { orderStatusBody } from "../../domain/orders/orderStatus";
+import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
+import { senderNumber } from "../../domain/outreach/profileMail";
 
 /**
  * The tabs across the account, and which part of the record each shows.
@@ -144,7 +151,11 @@ export interface CustomerSheetProps {
   onRequestFeedback?: () => void;
   /** Who is looking. Their id is what a file they attach is uploaded as,
    *  and their role is what lets an Admin or Manager remove anybody's. */
-  currentUser?: { id: string; name: string; role?: string };
+  /* email and phone are optional and already expected by the dialogs
+     this sheet mounts (see RecordAdvanceDialog); naming them here lets
+     a reply go back to the person who actually wrote, rather than to
+     the company inbox. */
+  currentUser?: { id: string; name: string; role?: string; email?: string; phone?: string };
   /** Read for `confirmBeforeSave`. Optional so the sheet still renders
    *  without a settings row — it simply asks, which is the default. */
   settings?: Record<string, unknown>;
@@ -220,6 +231,8 @@ export function CustomerSheet({
 
   const [uploading, setUploading] = useState(false);
   const [takingAdvance, setTakingAdvance] = useState(false);
+  const [orderUpdate, setOrderUpdate] = useState(false);
+  const [sendingOrder, setSendingOrder] = useState(false);
   /* The receipt voucher a refund is being raised against. Fetched rather
      than taken from the profile: a refund voucher is built from the
      receipt's own particulars — the rate, the split, whether the amount
@@ -1054,6 +1067,14 @@ export function CustomerSheet({
                 <Button tone="quiet" onClick={() => setTakingAdvance(true)}>
                   <IndianRupee size={15} /> Record an advance
                 </Button>
+                {/* Where the order has got to, in the customer's inbox.
+                    The same button covers both moments — confirmed and
+                    complete — because they are the same letter with a
+                    different sentence, and two buttons would be two
+                    places to keep the wording in step. */}
+                <Button tone="quiet" onClick={() => setOrderUpdate(true)}>
+                  <PackageCheck size={15} /> Order update
+                </Button>
               </>
             ) : null}
           />
@@ -1328,6 +1349,56 @@ export function CustomerSheet({
           invoiceNo={whatsAppInvoice.invoiceNo}
           onClose={() => setWhatsAppInvoice(null)}
           onSent={() => onBillAdded?.()}
+        />
+      ) : null}
+
+      {orderUpdate && currentUser ? (
+        <OrderStatusDialog
+          open
+          customer={{
+            id: f.id,
+            name: f.company ?? "",
+            contactName: f.contact ?? "",
+            email: f.email ?? "",
+            phone: f.phone ?? "",
+          }}
+          senderName={currentUser.name}
+          companyName={String(settings?.["name"] ?? "")}
+          sending={sendingOrder}
+          onClose={() => setOrderUpdate(false)}
+          onSend={async (req) => {
+            if (!api) { toast("Sending needs a deployed site.", "bad"); return; }
+            setSendingOrder(true);
+            try {
+              const out = await sendOrderStatus(req, {
+                api,
+                companyName: String(settings?.["name"] ?? ""),
+                replyTo: currentUser.email ?? "",
+                recordKeys: recordActivationKeys,
+                /* The HTML is built from the SAME fields the plain text
+                   is, so the two parts of the message cannot drift. */
+                renderHtml: (fields) => buildEmailHtml({
+                  body: orderStatusBody(fields),
+                  sender: {
+                    name: currentUser.name,
+                    email: currentUser.email ?? "",
+                    phone: senderNumber(currentUser.phone, settings?.["phone"]).number,
+                  },
+                  company: emailCompanyFrom(settings ?? {}),
+                  quotation: null,
+                  keyBlock: (fields.keys ?? []).length
+                    ? { keys: fields.keys ?? [], redemption: fields.redemption ?? "" }
+                    : null,
+                }),
+              });
+              toast(out.report, out.ok ? "good" : "bad");
+              if (out.ok) setOrderUpdate(false);
+            } catch (err) {
+              toast(err instanceof Error ? err.message : String(err), "bad");
+            } finally {
+              setSendingOrder(false);
+            }
+          }}
         />
       ) : null}
 
