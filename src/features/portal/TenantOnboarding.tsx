@@ -332,6 +332,22 @@ function FieldInput({ field, value, onChange }: {
     );
   }
 
+  /* FieldKind has always allowed "textarea" and nothing rendered one, so
+     a long answer fell through to a single-line Input and the customer
+     typed a paragraph into a box showing eight words of it. */
+  if (field.kind === "textarea") {
+    return (
+      <Field label={label} hint={field.hint}>
+        <Textarea
+          rows={3}
+          value={value}
+          placeholder={field.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+    );
+  }
+
   return (
     <Field label={label} hint={field.hint}>
       <Input

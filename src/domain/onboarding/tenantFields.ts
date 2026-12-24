@@ -70,6 +70,121 @@ export const INCORPORATION_TYPES = [
   "Other",
 ] as const;
 
+/** How the administrator is addressed. Short, and "Prefer not to say"
+ *  is there so nobody has to pick one to get past the field. */
+export const SALUTATIONS = [
+  "Mr", "Ms", "Mrs", "Mx", "Dr", "Prof", "Prefer not to say",
+] as const;
+
+/**
+ * What the first global administrator actually does at the company.
+ *
+ * NOT VANITY. This is the person who will be rung up when a licence needs
+ * assigning or a password resetting, and knowing whether that is the IT
+ * manager or the managing director changes who we call and how we explain
+ * it. A free-text box here returns "Director", "director", "Dir." and
+ * "Head of IT / Admin / everything else", none of which can be counted.
+ */
+export const ADMIN_ROLES = [
+  "Owner / Proprietor",
+  "Director / Partner",
+  "IT Manager / IT Head",
+  "System Administrator",
+  "Finance / Accounts",
+  "Operations",
+  "Consultant (external IT)",
+  "Other",
+] as const;
+
+/** Microsoft asks for the sector at tenant creation. */
+export const INDUSTRIES = [
+  "IT & Software Services",
+  "Manufacturing",
+  "Retail & E-commerce",
+  "Healthcare & Pharmaceuticals",
+  "Education",
+  "Banking & Financial Services",
+  "Insurance",
+  "Construction & Real Estate",
+  "Logistics & Transport",
+  "Professional Services (legal, audit, consulting)",
+  "Hospitality & Travel",
+  "Media & Advertising",
+  "Energy & Utilities",
+  "Government & Public Sector",
+  "Non-profit / NGO",
+  "Other",
+] as const;
+
+/**
+ * Headcount, in bands rather than a number.
+ *
+ * WHY BANDS. Nobody knows their exact headcount on the day they fill in a
+ * form, so an exact box gets a guess typed into it. The band is what the
+ * answer is used for anyway: it is a sense-check against the licences
+ * ordered, so that fifteen licences going to a company of four hundred
+ * raises a question before the tenant is built rather than after.
+ */
+export const ORG_SIZES = [
+  "1 – 9",
+  "10 – 24",
+  "25 – 49",
+  "50 – 99",
+  "100 – 249",
+  "250 – 499",
+  "500 – 999",
+  "1,000 or more",
+] as const;
+
+/**
+ * How the company is registered for GST, which decides how the
+ * subscription is taxed.
+ *
+ * A REGULAR TAXPAYER AND AN SEZ UNIT ARE NOT BILLED THE SAME, and neither
+ * is an exporter. Getting this wrong produces a tax invoice that has to be
+ * cancelled and raised again, which is the same failure the address group
+ * already warns about — this is the other half of it.
+ */
+export const GST_REGISTRATION_TYPES = [
+  "Regular taxpayer",
+  "Composition scheme",
+  "SEZ unit",
+  "SEZ developer",
+  "Exporter (LUT / bond)",
+  "Input Service Distributor",
+  "Not registered for GST",
+  "Outside India — not applicable",
+] as const;
+
+/**
+ * The tenant's default language and time zone.
+ *
+ * THESE TWO CAN BE CHANGED LATER, unlike the country, and the group's
+ * reason says so plainly. Asking anyway saves the customer the first
+ * irritating hour of a new tenant whose clock is in Redmond.
+ */
+export const TENANT_LANGUAGES = [
+  "English (India)",
+  "English (United Kingdom)",
+  "English (United States)",
+  "Hindi",
+  "Arabic",
+  "French",
+  "Other — tell us below",
+] as const;
+
+export const TENANT_TIMEZONES = [
+  "(UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi",
+  "(UTC+04:00) Abu Dhabi, Muscat",
+  "(UTC+03:00) Kuwait, Riyadh",
+  "(UTC+00:00) London, Dublin, Edinburgh",
+  "(UTC+01:00) Amsterdam, Berlin, Rome, Paris",
+  "(UTC+08:00) Singapore, Kuala Lumpur, Hong Kong",
+  "(UTC-05:00) Eastern Time (US & Canada)",
+  "(UTC-08:00) Pacific Time (US & Canada)",
+  "Other — tell us below",
+] as const;
+
 export const COMPANY_GROUP: OnboardingGroup = {
   id: "company",
   title: "Your company",
@@ -88,8 +203,19 @@ export const COMPANY_GROUP: OnboardingGroup = {
       name: "incorporationType", label: "Incorporation type", kind: "select", required: false,
       options: INCORPORATION_TYPES,
     },
+    {
+      /* "Salutation", not "Title", which on a form that also asks for a
+         job role reads as the job role and gets answered with one. */
+      name: "salutation", label: "Salutation", kind: "select", required: false,
+      options: SALUTATIONS,
+    },
     { name: "firstName", label: "First name", kind: "text", required: true },
     { name: "lastName", label: "Last name", kind: "text", required: true },
+    {
+      name: "jobTitle", label: "Job role", kind: "select", required: false,
+      options: ADMIN_ROLES,
+      hint: "So we know who we are ringing when a licence needs assigning.",
+    },
     {
       name: "businessEmail", label: "Business email", kind: "email", required: true, from: "email",
       hint: "Microsoft sends the administrator sign-in details here. A personal "
@@ -97,6 +223,17 @@ export const COMPANY_GROUP: OnboardingGroup = {
       placeholder: "name@yourcompany.com",
     },
     { name: "companyWebsite", label: "Company website", kind: "url", required: false, from: "website" },
+    {
+      name: "industry", label: "Industry", kind: "select", required: false,
+      options: INDUSTRIES,
+      hint: "Microsoft asks for your sector when the tenant is created.",
+    },
+    {
+      name: "orgSize", label: "Number of staff", kind: "select", required: false,
+      options: ORG_SIZES,
+      hint: "A rough band is fine. We use it to check the licence count "
+        + "against the size of the company before we build anything.",
+    },
   ],
 };
 
@@ -115,11 +252,30 @@ export const ADDRESS_GROUP: OnboardingGroup = {
       hint: "Your 15-character GSTIN. If you are not registered for GST, write "
         + "\"Not registered\" and we will come back to you.",
     },
+    {
+      name: "gstRegistrationType", label: "GST registration type", kind: "select",
+      required: false, options: GST_REGISTRATION_TYPES,
+      hint: "A regular taxpayer, an SEZ unit and an exporter are not billed "
+        + "the same way. If you are unsure, your accountant will know.",
+    },
     { name: "address1", label: "Address line 1", kind: "text", required: true, from: "address" },
     { name: "address2", label: "Address line 2", kind: "text", required: false },
     { name: "city", label: "City", kind: "text", required: true, from: "city" },
     { name: "state", label: "State / Region", kind: "select", required: true, from: "state" },
-    { name: "country", label: "Country", kind: "select", required: true, from: "country" },
+    {
+      name: "country", label: "Country", kind: "select", required: true, from: "country",
+      /* VERIFIED AGAINST MICROSOFT'S OWN DOCUMENTATION, because it is the
+         one answer on this form that cannot be undone. The tenant's
+         default geography is derived from the country given at creation
+         and cannot be changed afterwards; the only remedy Microsoft
+         offers is building a second tenant and moving everything across.
+         Worth a sentence in front of the customer rather than a surprise
+         in six months. */
+      hint: "PLEASE CHECK THIS ONE. Microsoft decides where your data is "
+        + "stored from the country given here, and it cannot be changed "
+        + "once the tenant exists — correcting it later means a new tenant "
+        + "and moving every user across.",
+    },
     {
       name: "pincode", label: "PIN / ZIP code", kind: "text", required: true, from: "pincode",
     },
@@ -214,12 +370,49 @@ export const EXISTING_GROUP: OnboardingGroup = {
   ],
 };
 
+/**
+ * How the tenant should be set up on the day.
+ *
+ * DELIBERATELY THE LEAST ALARMING GROUP ON THE FORM, and the reason says
+ * so: both of these can be changed afterwards by any administrator, which
+ * is the opposite of the country field above. Saying that plainly is not
+ * padding — a customer who has just been told the country is permanent
+ * will treat every later question as equally fraught unless told
+ * otherwise, and a form people are frightened of is a form that gets
+ * abandoned halfway.
+ */
+export const SETUP_GROUP: OnboardingGroup = {
+  id: "setup",
+  title: "How your tenant should be set up",
+  why:
+    "These are the defaults every new user in your tenant starts with. "
+    + "Unlike the country above, an administrator can change either of them "
+    + "later — we ask now only so that nobody's first morning is spent "
+    + "fixing a calendar that thinks it is in another time zone.",
+  fields: [
+    {
+      name: "tenantLanguage", label: "Default language", kind: "select",
+      required: false, options: TENANT_LANGUAGES,
+    },
+    {
+      name: "tenantTimezone", label: "Time zone", kind: "select",
+      required: false, options: TENANT_TIMEZONES,
+    },
+    {
+      name: "setupNotes", label: "Anything else we should know", kind: "textarea",
+      required: false,
+      hint: "A different language or time zone from the lists above, a date "
+        + "you need this working by, or anything we have not asked about.",
+    },
+  ],
+};
+
 /** Both paths share the company and address groups; only the last differs. */
 export const GROUPS_FOR_NEW_TENANT: readonly OnboardingGroup[] = [
-  COMPANY_GROUP, ADDRESS_GROUP, DOMAIN_GROUP,
+  COMPANY_GROUP, ADDRESS_GROUP, DOMAIN_GROUP, SETUP_GROUP,
 ];
 export const GROUPS_FOR_EXISTING_TENANT: readonly OnboardingGroup[] = [
-  COMPANY_GROUP, ADDRESS_GROUP, EXISTING_GROUP,
+  COMPANY_GROUP, ADDRESS_GROUP, EXISTING_GROUP, SETUP_GROUP,
 ];
 
 export function groupsFor(hasTenant: boolean): readonly OnboardingGroup[] {

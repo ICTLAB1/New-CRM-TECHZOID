@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { TenantOnboarding } from "./TenantOnboarding";
+import { groupsFor } from "../../domain/onboarding/tenantFields";
 
 /**
  * The form a customer meets with no sign-in and no CRM around it.
@@ -64,7 +65,12 @@ describe("the onboarding form", () => {
     render(<TenantOnboarding />);
     await chooseNew();
     const whys = document.querySelectorAll(".onboarding-why");
-    expect(whys).toHaveLength(3);
+    /* COUNTED FROM THE DEFINITION, not written here. The point of this
+       test is "every group explains itself", and a hard-coded 3 tests
+       how many groups there were the day it was written -- it failed
+       when a fourth was added, which is noise, and would have passed
+       silently had a group been added with no reason at all. */
+    expect(whys).toHaveLength(groupsFor(false).length);
     for (const el of whys) expect((el.textContent ?? "").length).toBeGreaterThan(80);
   });
 
