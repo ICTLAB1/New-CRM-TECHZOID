@@ -39,6 +39,31 @@ export function waDate(value) {
  * no paise because an invoice for 1,18,000.00 reads as a machine wrote it.
  * A figure with real paise keeps them.
  */
+/**
+ * An amount with the currency it is actually in.
+ *
+ * WHY THIS EXISTS AND waMoney() IS NOT ENOUGH. waMoney() groups digits
+ * Indian-style and adds no symbol, which is right when the approved
+ * wording already says "INR" -- and wrong for a business that invoices
+ * in INR, USD and AED alike. A customer in Dubai reading "we have
+ * received 1,200" against a dirham invoice has no way to know whether
+ * we mean dirhams or rupees, and the two differ by a factor of 23.
+ *
+ * THE CODE, NOT THE SYMBOL. "AED 1,200", not "د.إ 1,200": Meta counts a
+ * parameter in characters and a symbol that arrives mis-encoded on one
+ * handset is worse than three plain letters that arrive everywhere.
+ */
+export function waAmount(amount, currency) {
+  const code = String(currency ?? "").trim().toUpperCase() || "INR";
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return "";
+  const whole = Math.abs(n % 1) < 0.005;
+  return `${code} ${n.toLocaleString("en-IN", {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  })}`;
+}
+
 export function waMoney(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return String(value ?? "");
@@ -188,7 +213,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "proformaNo", label: "Proforma number" },
-      { key: "amount", label: "Amount", kind: "money" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "validTill", label: "Valid till", kind: "date" },
     ],
   },
@@ -236,7 +261,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "proformaNo", label: "Proforma number" },
-      { key: "amount", label: "Amount", kind: "money" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "sharedOn", label: "Date shared", kind: "date" },
     ],
   },
@@ -354,7 +379,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "invoiceNo", label: "Invoice number" },
-      { key: "amount", label: "Amount with currency" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "dueOn", label: "Due date", kind: "date" },
     ],
   },
@@ -376,7 +401,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "voucherNo", label: "Receipt voucher number" },
-      { key: "amount", label: "Amount with currency" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "against", label: "What it is against" },
     ],
   },
@@ -390,7 +415,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "invoiceNo", label: "Invoice number" },
-      { key: "amount", label: "Amount", kind: "money" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "dueOn", label: "Due date", kind: "date" },
     ],
   },
@@ -404,7 +429,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "invoiceNo", label: "Invoice number" },
-      { key: "amount", label: "Amount", kind: "money" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "dueOn", label: "Due date", kind: "date" },
       { key: "daysOverdue", label: "Days overdue" },
     ],
@@ -418,7 +443,7 @@ export const TEMPLATES = {
     manual: true,
     params: [
       { key: "customer", label: "Customer name" },
-      { key: "amount", label: "Amount", kind: "money" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
       { key: "against", label: "Against" },
     ],
   },
@@ -506,6 +531,18 @@ export function buildParams(templateName, facts = {}) {
     if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
       if (param.kind === "date") text = waText(waDate(raw), 40);
       else if (param.kind === "money") text = waText(waMoney(raw), 40);
+      /* A MONEY BLANK THAT MUST ALREADY CARRY ITS CURRENCY.
+         factsFor() formats these with money(), which puts the code in
+         front: "AED 4,500". A bare number reaching here means a caller
+         skipped that, and sending "4,500" to a customer in Dubai against
+         a dirham invoice is a figure they cannot read -- and against a
+         dollar one it understates by a factor of eighty. So this does
+         not quietly format it: a value with no three-letter code is left
+         empty, which puts the blank in `missing` and stops the send. A
+         refused send is recoverable; a wrong number in writing is not. */
+      else if (param.kind === "amount") {
+        text = /^[A-Z]{3} /.test(String(raw).trim()) ? waText(raw, 40) : "";
+      }
       else if (Array.isArray(raw)) text = waList(raw);
       else text = waText(raw);
     }

@@ -97,7 +97,7 @@ describe("the new _v2 template names", () => {
     await send({ template: "payment_overdue_reminder", recordType: "bill", recordId: "b1", extra: { today: "2026-11-15" } });
     const sent = sendTemplate.mock.calls[0][0];
     expect(sent.templateName).toBe("payment_overdue_reminder_v2");
-    expect(sent.values).toEqual(["Rahul Verma", "TZ/INV/0042", "1,18,000", "10 Nov 2026", "5"]);
+    expect(sent.values).toEqual(["Rahul Verma", "TZ/INV/0042", "INR 1,18,000", "10 Nov 2026", "5"]);
   });
 
   it("write the CRM's own name to the log, not Meta's", async () => {
@@ -232,7 +232,7 @@ describe("the proforma, which carries its own document and its own wording", () 
   it("tells the customer the figure that is printed on the document", async () => {
     await sendPi({ pdf: pdfFrom(PDF) });
     expect(sendTemplate.mock.calls[0][0].values)
-      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "47,200", "30 Nov 2026"]);
+      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "INR 47,200", "30 Nov 2026"]);
   });
 
   /* A PROFORMA IS A REQUEST FOR MONEY AND THE DOCUMENT IS THE REQUEST.
@@ -264,7 +264,7 @@ describe("the proforma, which carries its own document and its own wording", () 
     expect(out.ok).toBe(true);
     expect(sendTemplate.mock.calls[0][0].document).toBeNull();
     expect(sendTemplate.mock.calls[0][0].values)
-      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "23,600", "12 Nov 2026"]);
+      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "INR 23,600", "12 Nov 2026"]);
   });
 
   /* The wording of a proforma message must never be a quotation's. */

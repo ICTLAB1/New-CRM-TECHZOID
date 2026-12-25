@@ -44,7 +44,7 @@ describe("a proforma", () => {
 
   it("names the proforma, not the quotation it came from", () => {
     expect(sent("proforma_sent", { record, customer, extra: { amount: 47200 } }))
-      .toEqual(["Ravi Sharma", "TZ/PI/26-27/0134", "47,200", "22 Nov 2026"]);
+      .toEqual(["Ravi Sharma", "TZ/PI/26-27/0134", "INR 47,200", "22 Nov 2026"]);
   });
 
   it("chases it with the day it was SENT, like a quotation", () => {
@@ -54,7 +54,7 @@ describe("a proforma", () => {
 
   it("asks for the advance by naming the figure on the document", () => {
     expect(sent("proforma_advance_reminder", { record, customer, extra: { amount: 23600 } }))
-      .toEqual(["Ravi Sharma", "TZ/PI/26-27/0134", "23,600", "12 Nov 2026"]);
+      .toEqual(["Ravi Sharma", "TZ/PI/26-27/0134", "INR 23,600", "12 Nov 2026"]);
   });
 
   /* THE FIGURE IS NEVER INVENTED. A document's total is computed where the
@@ -103,12 +103,12 @@ describe("a payment", () => {
   it("asks for what is still owed, not the invoice total", () => {
     /* A customer who has paid half must be chased for the half. */
     const part = { ...bill, amount_paid: 48000 };
-    expect(sent("payment_due_reminder", { record: part, customer })[2]).toBe("70,000");
+    expect(sent("payment_due_reminder", { record: part, customer })[2]).toBe("INR 70,000");
   });
 
   it("writes the amount the Indian way", () => {
     expect(sent("payment_due_reminder", { record: bill, customer }))
-      .toEqual(["Ravi Sharma", "TZ/INV/26-27/0042", "1,18,000", "15 Nov 2026"]);
+      .toEqual(["Ravi Sharma", "TZ/INV/26-27/0042", "INR 1,18,000", "15 Nov 2026"]);
   });
 
   it("counts the days overdue from the due date", () => {
@@ -118,7 +118,7 @@ describe("a payment", () => {
 
   it("thanks them for what they actually paid, against the right invoice", () => {
     expect(sent("payment_received", { record: bill, customer, extra: { amount: 118000 } }))
-      .toEqual(["Ravi Sharma", "1,18,000", "invoice TZ/INV/26-27/0042"]);
+      .toEqual(["Ravi Sharma", "INR 1,18,000", "invoice TZ/INV/26-27/0042"]);
   });
 
   it("can be told it was against an order instead", () => {

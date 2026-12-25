@@ -27,14 +27,14 @@ describe("the WhatsApp reminder a bill sends", () => {
     }
   });
 
-  it("writes money the Indian way, with no currency symbol and no paise", () => {
+  it("writes money the Indian way, with its currency and no paise", () => {
     const wa = whatsappFor(bill, "due", {}, "2026-11-15");
-    expect(wa.bodyValues[2]).toBe("1,18,000");
+    expect(wa.bodyValues[2]).toBe("INR 1,18,000");
   });
 
   it("asks only for what is still owed, not the whole invoice", () => {
     const part = { ...bill, amount_paid: 18000 };
-    expect(whatsappFor(part, "due", {}, "2026-11-15").bodyValues[2]).toBe("1,00,000");
+    expect(whatsappFor(part, "due", {}, "2026-11-15").bodyValues[2]).toBe("INR 1,00,000");
   });
 
   it("writes the due date the way the templates were approved with", () => {

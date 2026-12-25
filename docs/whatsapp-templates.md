@@ -105,17 +105,17 @@ If the pricing or the quantities need adjusting, tell us and we will rework it. 
 ## Stage 3 — Proforma invoice
 
 ### 4. `proforma_sent` — PI issued
-4 blanks · Reply footer · **amount is a bare number, see Money above**
+4 blanks · Reply footer · *amount arrives with its currency*
 
 ```
 Hello {{1}},
 
-Your proforma invoice {{2}} for ₹{{3}} has been emailed to you.
+Your proforma invoice {{2}} for {{3}} has been emailed to you.
 
 It is valid until {{4}}. Once the payment reaches us we will raise the order and send you a receipt.
 ```
 
-`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare · `{{4}}` valid till
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` **amount with currency** · `{{4}}` valid till
 
 ### 5. `proforma_followup` — no answer after three days
 4 blanks · Reply footer
@@ -131,17 +131,17 @@ If you need it reissued in a different name, split across entities, or with a re
 `{{1}}` customer · `{{2}}` proforma no · `{{3}}` product · `{{4}}` date it was shared
 
 ### 6. `proforma_advance_reminder` — asking for the advance
-4 blanks · Reply footer · **amount is a bare number**
+4 blanks · Reply footer · *amount arrives with its currency*
 
 ```
 Hello {{1}},
 
-A reminder about the advance of ₹{{3}} against proforma invoice {{2}}, which we sent on {{4}}.
+A reminder about the advance of {{3}} against proforma invoice {{2}}, which we sent on {{4}}.
 
 We will raise the order as soon as it reaches us. If the payment is already on its way, reply with the reference so we can match it.
 ```
 
-`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare · `{{4}}` date it was shared
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` **amount with currency** · `{{4}}` date it was shared
 
 ---
 
@@ -166,17 +166,17 @@ Thank you.
 `{{1}}` customer · `{{2}}` voucher no · `{{3}}` **amount with currency** · `{{4}}` what it is against
 
 ### 8. `payment_received_v2` — payment recorded
-3 blanks · **Notice** footer · **amount is a bare number**
+3 blanks · **Notice** footer · *amount arrives with its currency*
 
 ```
 Hello {{1}},
 
-We have received ₹{{2}} against {{3}}.
+We have received {{2}} against {{3}}.
 
 Thank you. Your account has been updated and a receipt will follow by email.
 ```
 
-`{{1}}` customer · `{{2}}` amount, bare · `{{3}}` what it is against
+`{{1}}` customer · `{{2}}` **amount with currency** · `{{3}}` what it is against
 
 ---
 
@@ -257,30 +257,30 @@ Thank you for your business.
 `{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date
 
 ### 13. `payment_due_reminder_v2` — due in three days
-4 blanks · Reply footer · **amount is a bare number**
+4 blanks · Reply footer · *amount arrives with its currency*
 
 ```
 Hello {{1}},
 
-A friendly reminder that invoice {{2}} for ₹{{3}} falls due on {{4}}.
+A friendly reminder that invoice {{2}} for {{3}} falls due on {{4}}.
 
 If it is already paid, please ignore this and let us know the reference so we can match it.
 ```
 
-`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare · `{{4}}` due date
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date
 
 ### 14. `payment_overdue_reminder_v2` — overdue
-**5 blanks** · Reply footer · **amount is a bare number**
+**5 blanks** · Reply footer · *amount arrives with its currency*
 
 ```
 Hello {{1}},
 
-Invoice {{2}} for ₹{{3}} was due on {{4}} and is now {{5}} days overdue.
+Invoice {{2}} for {{3}} was due on {{4}} and is now {{5}} days overdue.
 
 If there is a problem with the invoice or the payment is already on its way, reply here and we will sort it out.
 ```
 
-`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare · `{{4}}` due date · `{{5}}` days overdue
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date · `{{5}}` days overdue
 
 ---
 
@@ -351,9 +351,10 @@ stay silent until the send buttons are wired up:
   right order.
 - **Six templates are not wired to any button** (listed above). Wiring
   them is a separate change.
-- **The five bare-number money templates** — `proforma_sent`,
-  `proforma_advance_reminder`, `payment_due_reminder_v2`,
-  `payment_overdue_reminder_v2`, `payment_received_v2` — are rupee-only
-  as written, because their amount blank carries no currency. Moving them
-  onto the currency-carrying pattern would let one template serve INR, USD
-  and AED, but it changes their approved wording and needs resubmission.
+- **Every amount now carries its own currency.** All seven money
+  templates fill their amount blank as `INR 1,18,000` / `AED 4,500` /
+  `USD 1,200`, so one template serves all three currencies. Put NOTHING
+  before an amount blank: a `₹` in the wording would print
+  `₹AED 4,500`. An amount that reaches the sender without a currency
+  code is treated as a missing blank and the send stops, rather than a
+  wrong figure going out in writing.

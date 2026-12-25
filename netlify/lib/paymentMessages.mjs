@@ -5,7 +5,7 @@ import { automatedNotice } from "./automatedNotice.mjs";
 import { publicOrigin } from "../functions/portal-link.mjs";
 import { footerBandHtml, letterheadCompany, letterheadHtml, partnerWallHtml, registrationLine, WIDE } from "./letterhead.mjs";
 import { daysBetween, outstandingOf } from "./paymentRules.mjs";
-import { TEMPLATES, buildParams } from "./whatsappTemplates.mjs";
+import { TEMPLATES, buildParams, waAmount } from "./whatsappTemplates.mjs";
 
 /**
  * The words of a payment reminder — email and WhatsApp.
@@ -405,9 +405,18 @@ export function whatsappFor(row, tone, settings = {}, today = "") {
     const { values } = buildParams(templateName, {
       customer: greetingName(row),
       invoiceNo: String(row.invoice_no ?? ""),
-      /* The number, not a formatted string: the approved definition formats
-         money in the Indian style the templates were approved with. */
-      amount: outstanding,
+      /* WITH ITS CURRENCY, like the fallback below has always done.
+         This branch used to pass the bare number and let the template
+         group the digits, which was right only while every bill was in
+         rupees. The two branches disagreed, and the one that disagreed
+         wrongly was this one -- the branch that reaches real customers
+         through an approved template. A dirham bill went out reading
+         "1,18,000" with nothing to say it was not rupees. */
+      /* waAmount, NOT this file's money(): that one is for the emails,
+         where a symbol and paise belong. On WhatsApp a symbol can arrive
+         mis-encoded on a handset, and paise on a reminder read as noise.
+         "INR 1,18,000", the same shape every other template sends. */
+      amount: waAmount(outstanding, row.currency || "INR"),
       dueOn,
       /* Nothing when the day is not known, so the template's own fallback is
          used rather than a confident "0 days overdue". */

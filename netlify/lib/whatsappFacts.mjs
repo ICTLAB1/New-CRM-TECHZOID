@@ -1,4 +1,4 @@
-import { TEMPLATES } from "./whatsappTemplates.mjs";
+import { TEMPLATES, waAmount as money } from "./whatsappTemplates.mjs";
 
 /**
  * Turning a record in the database into the facts a template needs.
@@ -66,31 +66,6 @@ export const ALSO_FOR = {
 
 const text = (v) => (v === null || v === undefined ? "" : String(v));
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-
-/**
- * An amount with the currency it is actually in.
- *
- * WHY THIS EXISTS AND waMoney() IS NOT ENOUGH. waMoney() groups digits
- * Indian-style and adds no symbol, which is right when the approved
- * wording already says "INR" -- and wrong for a business that invoices
- * in INR, USD and AED alike. A customer in Dubai reading "we have
- * received 1,200" against a dirham invoice has no way to know whether
- * we mean dirhams or rupees, and the two differ by a factor of 23.
- *
- * THE CODE, NOT THE SYMBOL. "AED 1,200", not "د.إ 1,200": Meta counts a
- * parameter in characters and a symbol that arrives mis-encoded on one
- * handset is worse than three plain letters that arrive everywhere.
- */
-const money = (amount, currency) => {
-  const code = text(currency).trim().toUpperCase() || "INR";
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return "";
-  const whole = Math.abs(n % 1) < 0.005;
-  return `${code} ${n.toLocaleString("en-IN", {
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  })}`;
-};
 
 /** The customer's display name, however the record spells it. */
 export const nameOf = (customer) => {
@@ -177,7 +152,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName,
         proformaNo: text(d.number) || text(record?.number),
-        amount: extra.amount,
+        amount: money(extra.amount, text(extra.currency) || text(d.currency) || text(record?.currency)),
         validTill: text(d.validUntil) || text(d.validTill),
       };
 
@@ -193,7 +168,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName,
         proformaNo: text(d.number) || text(record?.number),
-        amount: extra.amount,
+        amount: money(extra.amount, text(extra.currency) || text(d.currency) || text(record?.currency)),
         sharedOn: text(d.sentAt) || text(d.date) || text(record?.created_at)?.slice(0, 10),
       };
 
@@ -228,7 +203,8 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName || text(record?.customer_name),
         invoiceNo: text(record?.invoice_no),
-        amount: outstanding > 0 ? outstanding : num(record?.amount),
+        amount: money(outstanding > 0 ? outstanding : num(record?.amount),
+          text(extra.currency) || text(record?.currency)),
         dueOn: text(record?.due_date),
         daysOverdue: extra.daysOverdue ?? daysBetween(text(record?.due_date), text(extra.today)),
       };
@@ -264,7 +240,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       const paid = num(extra.amount) || num(record?.amount_paid);
       return {
         customer: customerName || text(record?.customer_name) || text(d.billName),
-        amount: paid,
+        amount: money(paid, text(extra.currency) || text(record?.currency)),
         /* "invoice TZ/INV/0042" or "order TZ/SO/0007" — the words are the
            business's, and the approved template expects one phrase. */
         against: text(extra.against)

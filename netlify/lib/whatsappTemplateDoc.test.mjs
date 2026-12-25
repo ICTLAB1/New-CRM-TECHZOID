@@ -136,11 +136,24 @@ describe("the template document and the code", () => {
     }
   });
 
-  /* The bare-number money templates are the mirror image: their blank has no
-     currency, so the wording must supply one or the amount is ambiguous. */
-  it("names a currency in the templates whose amount blank carries none", () => {
-    for (const metaName of ["proforma_sent", "payment_due_reminder_v2", "payment_received_v2"]) {
-      expect(bodyOf(metaName), `${metaName} prints a bare amount`).toMatch(/₹\s*\{\{/);
+  /* EVERY money blank now carries its own currency, so NONE of them may
+     have a symbol in front: the old split between "bare number" and
+     "currency included" is what made five of these rupee-only. */
+  it("puts no currency symbol before any amount blank", () => {
+    for (const [metaName, spec] of named) {
+      if (!spec.params.some((p) => p.kind === "amount")) continue;
+      expect(bodyOf(metaName), `${metaName} double-prints the currency`)
+        .not.toMatch(/[₹$€£]\s*\{\{/);
+    }
+  });
+
+  /* And every one of them is declared as such in the code, so a new money
+     template cannot quietly go out as a bare number. */
+  it("marks every amount blank as carrying its currency", () => {
+    for (const [metaName, spec] of named) {
+      const amount = spec.params.find((p) => p.key === "amount");
+      if (!amount) continue;
+      expect(amount.kind, `${metaName} amount blank`).toBe("amount");
     }
   });
 });

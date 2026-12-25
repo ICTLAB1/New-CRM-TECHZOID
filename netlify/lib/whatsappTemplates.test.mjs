@@ -126,11 +126,12 @@ describe("filling the blanks in order", () => {
     const { values } = buildParams("payment_overdue_reminder", {
       customer: "Acme Industries",
       invoiceNo: "TZ/INV/26-27/0042",
-      amount: 118000,
+      /* Already carries its currency, because factsFor() formats it. */
+      amount: "INR 1,18,000",
       dueOn: "2026-11-15",
       daysOverdue: 8,
     });
-    expect(values).toEqual(["Acme Industries", "TZ/INV/26-27/0042", "1,18,000", "15 Nov 2026", "8"]);
+    expect(values).toEqual(["Acme Industries", "TZ/INV/26-27/0042", "INR 1,18,000", "15 Nov 2026", "8"]);
   });
 
   it("REPORTS an empty blank rather than inventing something to fill it", () => {
@@ -145,13 +146,34 @@ describe("filling the blanks in order", () => {
     }
   });
 
+  /* MONEY MUST ARRIVE WITH ITS CURRENCY, OR NOT AT ALL.
+     This business invoices in INR, USD and AED. "4,500" against a dirham
+     invoice is a figure the customer cannot read, and against a dollar
+     one it understates by a factor of eighty. So a money blank with no
+     three-letter code is treated as empty and the send stops. */
+  it("refuses an amount that does not say which currency it is in", () => {
+    for (const name of ["payment_due_reminder", "payment_overdue_reminder",
+                        "payment_received", "proforma_sent",
+                        "proforma_advance_reminder", "invoice_sent",
+                        "receipt_voucher_sent"]) {
+      const bare = buildParams(name, { amount: 118000 });
+      expect(bare.missing, `${name} let a bare number through`).toContain("amount");
+
+      const grouped = buildParams(name, { amount: "1,18,000" });
+      expect(grouped.missing, `${name} let a grouped number through`).toContain("amount");
+
+      const withCode = buildParams(name, { amount: "AED 4,500" });
+      expect(withCode.missing, `${name} rejected a proper amount`).not.toContain("amount");
+    }
+  });
+
   it("reports only the blanks that are actually empty", () => {
     const { values, missing } = buildParams("payment_received", {
-      customer: "Rahul Verma", amount: 118000,
+      customer: "Rahul Verma", amount: "INR 1,18,000",
     });
     expect(missing).toEqual(["against"]);
     expect(values[0]).toBe("Rahul Verma");
-    expect(values[1]).toBe("1,18,000");
+    expect(values[1]).toBe("INR 1,18,000");
     expect(values[2]).toBe("");
   });
 
