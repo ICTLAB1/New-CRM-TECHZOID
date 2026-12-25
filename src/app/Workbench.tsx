@@ -482,6 +482,7 @@ export function Workbench({
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
           onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
+          onOpenCustomerRecord={(id: string) => request("customers", "open", id)}
           onCreateBankAccount={addBankAccount}
           onCustomerStage={advanceCustomer}
           onDealOutcome={recordDealOutcome}
@@ -507,6 +508,7 @@ export function Workbench({
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
           onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
+          onOpenCustomerRecord={(id: string) => request("customers", "open", id)}
           onCreateBankAccount={addBankAccount}
           onCreateOrder={(order) => { onChange("orders", [order, ...orders]); setView("orders"); }}
           onCustomerStage={advanceCustomer}
@@ -531,6 +533,7 @@ export function Workbench({
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
           onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
+          onOpenCustomerRecord={(id: string) => request("customers", "open", id)}
           onCreateBankAccount={addBankAccount}
         />
       ) : view === "scan" ? (
@@ -613,6 +616,7 @@ export function Workbench({
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
           onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
+          onOpenCustomerRecord={(id: string) => request("customers", "open", id)}
           onCreateBankAccount={addBankAccount}
         />
       ) : view === "orders" ? (

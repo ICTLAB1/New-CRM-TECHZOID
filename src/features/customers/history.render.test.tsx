@@ -68,6 +68,26 @@ describe("the history panel", () => {
     expect(screen.getByText(/TZ\/QT\/2627\/0311/)).toBeTruthy();
   });
 
+  /* A renewal is dated when the TERM ENDS, so it sorts above everything
+     that has actually happened. "Microsoft 365 renews · 28 Feb 2027" at
+     the top of a history reads as the most recent event on the account.
+     It belongs in the list — what is coming matters as much as what is
+     done — but it has to say which it is. */
+  it("marks something that has not happened yet as due", async () => {
+    const future = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    render(<HistoryPanel
+      profile={profile({ renewals: [{ id: "r1", product: "Microsoft 365", expiryDate: future }] })}
+      customerId="c1" companyId="co1"
+    />);
+    await waitFor(() => expect(screen.getByText(/Due /)).toBeTruthy());
+  });
+
+  it("does not call something that already happened due", async () => {
+    render(<HistoryPanel profile={profile({ documents: [aDocument] })} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(screen.getByText(/TZ\/QT\/2627\/0311/)).toBeTruthy());
+    expect(screen.queryByText(/Due /)).toBeNull();
+  });
+
   it("does not claim an empty account while it is still looking", () => {
     loadMessages.mockReturnValue(new Promise(() => {}));
     render(<HistoryPanel profile={profile()} customerId="c1" companyId="co1" />);

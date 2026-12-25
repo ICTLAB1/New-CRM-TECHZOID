@@ -1,3 +1,4 @@
+import { moneyList } from "../currency/format";
 import type { CustomerProfile } from "./profile";
 
 /**
@@ -85,11 +86,21 @@ const dated = (v: unknown): string => {
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s : "";
 };
 
+/**
+ * The money on a row.
+ *
+ * USES THE SAME FORMATTER AS THE REST OF THE CRM, because a document's
+ * amount arrives on this list already formatted by it. Hand-rolling a
+ * second one put "₹1,23,900" and "INR 91,45,000" in the same column, four
+ * rows apart, as though they were different kinds of money.
+ *
+ * Zero returns nothing rather than "₹0": a row whose amount is zero is one
+ * with no amount worth printing, not one worth a figure.
+ */
 const money = (amount: unknown, currency: unknown): string => {
   const n = Number(amount);
   if (!Number.isFinite(n) || n === 0) return "";
-  const code = text(currency) || "INR";
-  return `${code} ${new Intl.NumberFormat(code === "INR" ? "en-IN" : "en-US").format(Math.abs(n))}`;
+  return moneyList(Math.abs(n), text(currency) || "INR");
 };
 
 /**

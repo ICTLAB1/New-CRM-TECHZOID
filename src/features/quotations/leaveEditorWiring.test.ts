@@ -69,11 +69,11 @@ describe("leaving the document editor", () => {
      path, the question would be asked on two ways out of three — which is
      worse than never asking, because it teaches that leaving is safe. */
   it("sends Cancel, Back and Escape through the same guard", () => {
-    const handles = SRC.match(/onClick=\{leave\.ask\}/g) ?? [];
-    expect(handles.length, "Cancel and Back should both call leave.ask").toBeGreaterThanOrEqual(2);
+    const handles = SRC.match(/onClick=\{askToLeave\}/g) ?? [];
+    expect(handles.length, "Cancel and Back should both go through the guard").toBeGreaterThanOrEqual(2);
     const esc = SRC.slice(SRC.indexOf('key: "Escape"'));
     expect(esc.slice(0, esc.indexOf("\n    },")), "Escape should leave by the same door")
-      .toMatch(/leave\.ask\(\)/);
+      .toMatch(/askToLeave\(\)/);
     expect(SRC, "Cancel must not bypass the guard").not.toMatch(/onClick=\{onClose\}>Cancel/);
   });
 
@@ -141,5 +141,49 @@ describe("the customer buttons on a document", () => {
     const block = SRC.slice(SRC.indexOf("const saveLinkedCustomer"));
     expect(block.slice(0, block.indexOf("\n  };")), "must not reuse the create path")
       .not.toMatch(/onCreateCustomer/);
+  });
+});
+
+/**
+ * Going to the customer's account from a document.
+ *
+ * "Open customer" NAVIGATES — it switches the shell to the customers
+ * screen — which unmounts this editor exactly as Cancel does. Sending it
+ * straight there would have thrown away a half-written quotation with no
+ * question asked: the same fault the leave guard was added for, under a
+ * button whose label promises nothing of the kind.
+ *
+ * It opens the account rather than the sheet because the account —
+ * statement, history, renewals — is built where the documents and bills
+ * are loaded. A sheet opened from here has no profile and shows the form
+ * alone, which is the right thing for "Edit customer" and far less than
+ * "Open customer" says.
+ */
+describe("opening the customer's account from a document", () => {
+  it("asks about unsaved work before navigating away", () => {
+    const at = SRC.indexOf("onOpenCustomerRecord) {");
+    expect(at, "the navigation branch should exist").toBeGreaterThan(-1);
+    expect(SRC.slice(at, at + 220)).toMatch(/leaveFor\(/);
+    expect(SRC.slice(at, at + 220), "must not navigate straight out")
+      .not.toMatch(/^\s*onOpenCustomerRecord\(linkedCustomer\.id\);/m);
+  });
+
+  /* The confirm fires later, after the state that chose the destination
+     has re-rendered, so where to go is held in a ref. */
+  it("remembers where it was going across the question", () => {
+    expect(SRC).toMatch(/leavingTo = useRef/);
+    const block = SRC.slice(SRC.indexOf("const leave = useConfirmedAction"));
+    expect(block.slice(0, 700)).toMatch(/leavingTo\.current/);
+  });
+
+  /* A cancelled "Open customer" must not leave its destination behind for
+     the next plain Cancel to walk into. */
+  it("forgets the destination on an ordinary exit", () => {
+    expect(SRC).toMatch(/const askToLeave = \(\) => \{ leavingTo\.current = null;/);
+  });
+
+  it("falls back to the sheet where the shell cannot navigate", () => {
+    const at = SRC.indexOf("onOpenCustomerRecord) {");
+    expect(SRC.slice(at, at + 300)).toMatch(/setOpenCustomer\(\{ customer: linkedCustomer \}\)/);
   });
 });

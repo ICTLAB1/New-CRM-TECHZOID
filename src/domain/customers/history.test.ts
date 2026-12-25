@@ -100,6 +100,30 @@ describe("a customer's history", () => {
     expect(out[0]?.detail).toContain("not delivered");
   });
 
+  /* A document's amount arrives already formatted by the CRM's own money
+     formatter. A second, hand-rolled one here put "₹1,23,900" and
+     "INR 91,45,000" four rows apart in the same column, as though they
+     were different kinds of money. */
+  it("writes every amount the same way, whatever row it is on", () => {
+    const out = customerHistory(profile({
+      documents: [{ id: "q1", number: "Q1", kind: "Quotation", date: "2026-02-02", status: "", amount: "₹1,23,900", source: "quotation" }],
+      statement: { rows: [{ id: "p1", kind: "payment", on: "2026-01-01", label: "Payment", invoiceNo: "", change: -9145000, currency: "INR", balance: 0, writtenOff: false }] },
+    }));
+    const amounts = out.map((e) => e.detail).join(" ");
+    expect(amounts).toContain("₹1,23,900");
+    expect(amounts).toContain("₹91,45,000");
+    expect(amounts, "two notations for rupees in one column").not.toContain("INR ");
+  });
+
+  /* A row whose amount is zero has no amount worth printing. "₹0" beside
+     a renewal reads as a figure somebody should look into. */
+  it("prints nothing rather than a zero", () => {
+    const out = customerHistory(profile({
+      advances: [{ id: "a1", number: "RV-1", receivedOn: "2026-01-01", amount: 0, currency: "INR", status: "issued" }],
+    }));
+    expect(out[0]?.detail).not.toContain("0");
+  });
+
   it("puts the newest first across every source", () => {
     const out = customerHistory(profile({
       documents: [{ id: "q1", number: "Q1", kind: "Quotation", date: "2026-01-05", status: "", amount: "", source: "quotation" }],

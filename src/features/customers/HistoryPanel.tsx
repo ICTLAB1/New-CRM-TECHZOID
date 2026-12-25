@@ -72,6 +72,14 @@ export function HistoryPanel({ profile, customerId, companyId }: Props) {
     return () => { live = false; };
   }, [companyId, customerId]);
 
+  /* TODAY, taken once per mount rather than per row. A renewal is dated
+     when the term ENDS, so it sorts above everything that has actually
+     happened — "Microsoft 365 renews · 28 Feb 2027" at the top of a list
+     of history reads as the most recent event on the account. It belongs
+     here, because what somebody wants from an account is what is coming
+     as well as what is done, but it has to say which it is. */
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
   const events = useMemo(
     () => customerHistory(profile, messages),
     [profile, messages],
@@ -96,14 +104,15 @@ export function HistoryPanel({ profile, customerId, companyId }: Props) {
         </p>
       ) : (
         <ul className="plain-list">
-          {events.map((e) => <Row key={e.id} event={e} />)}
+          {events.map((e) => <Row key={e.id} event={e} today={today} />)}
         </ul>
       )}
     </div>
   );
 }
 
-function Row({ event }: { event: HistoryEvent }) {
+function Row({ event, today }: { event: HistoryEvent; today: string }) {
+  const upcoming = event.at.slice(0, 10) > today;
   const Icon = ICON[event.kind] ?? FileText;
   /* Which way a message went is the thing somebody scans this list for —
      "did they ever reply" — so it gets its own arrow rather than being
@@ -120,7 +129,9 @@ function Row({ event }: { event: HistoryEvent }) {
         </strong>
         {event.detail ? <span className="field-hint">{event.detail}</span> : null}
       </div>
-      <Chip tone="neutral">{day(event.at)}</Chip>
+      <Chip tone={upcoming ? "accent" : "neutral"}>
+        {upcoming ? "Due " : ""}{day(event.at)}
+      </Chip>
     </li>
   );
 }

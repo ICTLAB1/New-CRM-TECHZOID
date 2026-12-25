@@ -106,6 +106,11 @@ export interface DocumentEditorProps {
   /** File it. Returns the document as the workspace filed it — which is
    *  not the one handed in, for a new document the database numbers — or
    *  nothing when the save failed. */
+  /** Go to the customer's own screen, with their account open. Undefined
+   *  where the shell cannot navigate, and then "Open customer" falls back
+   *  to the sheet — which still edits, but cannot show the account,
+   *  because the profile is built where the documents and bills are. */
+  onOpenCustomerRecord?: (customerId: string) => void;
   /** Save a customer that was CORRECTED from inside this editor — not a
    *  new one. Kept apart from onCreateCustomer because that one prepends,
    *  and prepending a correction leaves the stale row behind it. */
@@ -118,7 +123,7 @@ type Tab = "document" | "items" | "terms" | "files";
 
 export function DocumentEditor({
   doc: initial, docType, customers, catalog, settings, docImages, api, currentUser, companyId,
-  team = [], customFields = [], onCreateCustomer, onUpdateCustomer, onCreateBankAccount, saved = false, onSave, onClose,
+  team = [], customFields = [], onCreateCustomer, onUpdateCustomer, onOpenCustomerRecord, onCreateBankAccount, saved = false, onSave, onClose,
 }: DocumentEditorProps) {
   const [doc, setDoc] = useState<SalesDocument>(initial);
   /*
@@ -548,14 +553,41 @@ export function DocumentEditor({
     }
   }, [doc, baseline]);
 
+  /* WHERE LEAVING ENDS UP. Normally back to the list; when somebody has
+     asked for the customer's account, there instead. Held in a ref rather
+     than passed through the dialog because the confirm fires later, after
+     the state that chose the destination would have re-rendered. */
+  const leavingTo = useRef<null | (() => void)>(null);
+
   const leave = useConfirmedAction({
     title: "Leave without saving?",
     body: `${doc.number || "This document"} has changes that have not been filed. Leaving now discards them.`,
     confirmLabel: "Discard changes",
     tone: "danger",
-    onConfirm: onClose,
+    onConfirm: () => {
+      const go = leavingTo.current;
+      leavingTo.current = null;
+      if (go) go(); else onClose();
+    },
     enabled: dirty,
   });
+
+  /* The ordinary way out: back to the list. Clears any destination a
+     previously cancelled "Open customer" left behind — otherwise the next
+     plain Cancel would quietly navigate somewhere nobody asked for. */
+  const askToLeave = () => { leavingTo.current = null; leave.ask(); };
+
+  /* Leaving for somewhere other than the list. The guard still asks, which
+     is the whole point: navigating to the customer unmounts this editor
+     exactly as Cancel does, and losing a half-written quotation to a
+     button marked "Open customer" would be the worse version of the fault
+     the guard was added for. */
+  const leaveFor = (go: () => void) => {
+    leavingTo.current = go;
+    leave.ask();
+    /* `ask` runs `go` itself when there is nothing to confirm, through
+       onConfirm above — so there is nothing to do here on the clean path. */
+  };
 
   /* Ctrl/Cmd+P opens THIS document rather than the browser's print dialog,
      which would print the editor chrome around it. Held here rather than in
@@ -579,7 +611,7 @@ export function DocumentEditor({
            without this the dialog would close AND the editor behind it
            would start asking whether to discard the document. */
         if (anyDialogOpen()) return;
-        leave.ask();
+        askToLeave();
       },
     },
   ]);
@@ -645,7 +677,7 @@ export function DocumentEditor({
               not at the foot of a form that has to be scrolled through to
               reach. Reported missing, and it was. */}
           <div className="row-tight">
-            <Button tone="quiet" size="sm" onClick={leave.ask}>
+            <Button tone="quiet" size="sm" onClick={askToLeave}>
               <ChevronLeft size={14} /> Back
             </Button>
             <span className="field-hint">Esc</span>
@@ -723,9 +755,23 @@ export function DocumentEditor({
                               real state on a purchase order. */}
                           {linkedCustomer ? (
                             <>
+                              {/* OPEN GOES TO THE ACCOUNT, not to this
+                                  sheet. The account — statement, history,
+                                  renewals — is built where the documents
+                                  and bills are loaded, which is the
+                                  customers screen; a sheet opened from
+                                  here has no profile and would show the
+                                  form alone, under a button promising the
+                                  whole record. */}
                               <Button
                                 tone="quiet"
-                                onClick={() => setOpenCustomer({ customer: linkedCustomer })}
+                                onClick={() => {
+                                  if (onOpenCustomerRecord) {
+                                    leaveFor(() => onOpenCustomerRecord(linkedCustomer.id));
+                                    return;
+                                  }
+                                  setOpenCustomer({ customer: linkedCustomer });
+                                }}
                               >
                                 Open customer
                               </Button>
@@ -1088,7 +1134,7 @@ export function DocumentEditor({
                 all go through `leave`, so the question about unsaved work
                 is asked the same way whichever is used — and is asked at
                 all, which it was not before. */}
-            <Button tone="quiet" onClick={leave.ask}>Cancel</Button>
+            <Button tone="quiet" onClick={askToLeave}>Cancel</Button>
             <span className="grow" />
 
             {/* CURRENCY, BESIDE THE TOTAL IT GOVERNS.
