@@ -233,3 +233,25 @@ export function applyCountry(customer: Customer, country: string): Customer {
  */
 export const customerLabel = (c: Customer): string =>
   c.company?.trim() || c.contact?.trim() || "Untitled customer";
+
+/**
+ * Put a saved customer back into the list, wherever it belongs.
+ *
+ * WHY THIS IS NOT `[c, ...list]`. That is right for a customer being
+ * created and wrong for one being corrected: a document screen can now
+ * open the account of the customer it names and fix a GSTIN there, and
+ * prepending the result would leave TWO rows with the same id — the
+ * corrected one at the top and the stale one further down. Every screen
+ * reading the list by id would then get whichever it happened to find
+ * first, which is how a document prints the GSTIN somebody just fixed.
+ *
+ * A customer not already present is prepended, so this still serves the
+ * create path and there is one rule rather than two.
+ */
+export function upsertCustomer(list: readonly Customer[], saved: Customer): Customer[] {
+  const at = list.findIndex((c) => c.id === saved.id);
+  if (at === -1) return [saved, ...list];
+  const next = [...list];
+  next[at] = saved;
+  return next;
+}

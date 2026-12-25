@@ -92,6 +92,9 @@ export interface QuotationsScreenProps {
    *  not own the customer list, so it passes the new record up to whoever
    *  does; it comes back down through `customers`. */
   onCreateCustomer?: (customer: Customer) => void;
+  /** Save a customer corrected from inside the document editor. Separate
+   *  from onCreateCustomer, which prepends — see upsertCustomer. */
+  onUpdateCustomer?: (customer: Customer) => void;
   /** Everybody who could own a customer, and the workspace's extra customer
    *  fields — for that same form. */
   team?: { id: string; name: string }[];
@@ -119,7 +122,7 @@ export interface QuotationsScreenProps {
 export function QuotationsScreen({
   docType, documents, customers, catalog, settings, docImages, api, currentUser, companyId,
   onChange, onCustomerStage, onDealOutcome, onSettingsNote, onCreateBankAccount, onCreateProforma, onCreateInvoice, onCreateOrder,
-  onCreateCustomer, team = [], customFields = [], related, intent,
+  onCreateCustomer, onUpdateCustomer, team = [], customFields = [], related, intent,
 }: QuotationsScreenProps) {
   const toast = useToast();
   const [editing, setEditing] = useState<SalesDocument | null>(null);
@@ -722,6 +725,7 @@ export function QuotationsScreen({
             on a document nobody has sent it is not even news. */}
         <SettlementNotice doc={editing} docType={docType} />
         <DocumentEditor
+          onUpdateCustomer={onUpdateCustomer}
           doc={editing}
           docType={docType}
           customers={customers}

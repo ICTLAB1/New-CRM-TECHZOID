@@ -95,3 +95,51 @@ describe("leaving the document editor", () => {
     expect(SRC).toMatch(/\{leave\.dialog\}/);
   });
 });
+
+/**
+ * Reaching the customer from the document that names them.
+ *
+ * REPORTED: "there must be a edit customer button and open customer
+ * button, in quotation and PI and other panels too." There was neither.
+ * The moment a GSTIN turns out to be wrong is the moment somebody is
+ * raising a document against it, and the only route was to leave a
+ * half-written quotation, find the customer on another screen and come
+ * back to a document still carrying the old snapshot.
+ */
+describe("the customer buttons on a document", () => {
+  it("offers both doors", () => {
+    expect(SRC).toMatch(/>\s*Open customer\s*</);
+    expect(SRC).toMatch(/>\s*Edit customer\s*</);
+  });
+
+  /* Two buttons that open nothing are worse than no buttons, and "not
+     linked to a customer" is a real state on a purchase order. */
+  it("shows them only when a customer is actually named", () => {
+    expect(SRC).toMatch(/\{linkedCustomer \?/);
+  });
+
+  /* The SNAPSHOT on the document is not the record. Editing the snapshot
+     corrects nothing — the record is what the next document reads. */
+  it("edits the workspace's customer, not the document's copy", () => {
+    const block = SRC.slice(SRC.indexOf("const linkedCustomer"));
+    expect(block.slice(0, 200)).toMatch(/customers\.find\(\(c\) => c\.id === doc\.customerId\)/);
+  });
+
+  /* And the correction has to land on the document too, or the CRM is
+     fixed and the printed invoice still shows the old GSTIN. */
+  it("pushes the correction back onto the open document", () => {
+    const block = SRC.slice(SRC.indexOf("const saveLinkedCustomer"));
+    const body = block.slice(0, block.indexOf("\n  };"));
+    expect(body).toMatch(/applyCustomer\(d, c, settings\)/);
+    expect(body).toMatch(/onUpdateCustomer\?\.\(c\)/);
+  });
+
+  /* onCreateCustomer PREPENDS. Saving a correction through it would leave
+     two rows with the same id, and screens reading by id would get
+     whichever they found first. */
+  it("saves a correction through the update path, not the create one", () => {
+    const block = SRC.slice(SRC.indexOf("const saveLinkedCustomer"));
+    expect(block.slice(0, block.indexOf("\n  };")), "must not reuse the create path")
+      .not.toMatch(/onCreateCustomer/);
+  });
+});

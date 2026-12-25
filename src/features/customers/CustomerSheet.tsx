@@ -167,7 +167,10 @@ export interface CustomerSheetProps {
    *  Documents button on the customers list — the panel sits below a long
    *  form, and "it is in there somewhere, scroll" is how a feature stays
    *  unused. */
-  focus?: "files";
+  /** Which part of the sheet to land on. "files" is the paperwork;
+   *  "details" is the form, for somebody who came here from a document to
+   *  correct a GSTIN rather than to read the account. */
+  focus?: "files" | "details";
   /** Orders, invoices, proformas and quotations, so a won deal can be
    *  checked against the paperwork behind it. Optional: without them the
    *  sheet still shows what is counted as revenue, it just cannot say
@@ -644,6 +647,18 @@ export function CustomerSheet({
      and a scroll issued against a panel that is still moving lands
      nowhere. */
   const filesRef = useRef<HTMLDivElement>(null);
+  /* Opened from a document's "Edit customer": put the caret in the form
+     rather than leaving somebody to find it. The account is still right
+     there beside it — this chooses where to start, not what to show. */
+  const formRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus !== "details" || !open) return;
+    const t = setTimeout(() => {
+      formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      formRef.current?.querySelector<HTMLInputElement>("input:not([disabled])")?.focus();
+    }, 220);
+    return () => clearTimeout(t);
+  }, [focus, open]);
   useEffect(() => {
     if (focus !== "files" || !open) return;
     /* The paperwork is a tab now, so it is SELECTED rather than scrolled
@@ -723,7 +738,7 @@ export function CustomerSheet({
         {/* THE FORM IS THE SECOND COLUMN, and on a wide screen it is drawn
             on the right: the account is what the customer rang about, and
             the fields are what somebody occasionally corrects. */}
-        <div className="account-form stack-wide">
+        <div className="account-form stack-wide" ref={formRef}>
         <div className="stack">
           {/* Allocated by the database when the record is first saved, and
               never edited: it prints on every document raised for this

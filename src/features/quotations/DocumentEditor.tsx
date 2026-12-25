@@ -106,6 +106,10 @@ export interface DocumentEditorProps {
   /** File it. Returns the document as the workspace filed it — which is
    *  not the one handed in, for a new document the database numbers — or
    *  nothing when the save failed. */
+  /** Save a customer that was CORRECTED from inside this editor — not a
+   *  new one. Kept apart from onCreateCustomer because that one prepends,
+   *  and prepending a correction leaves the stale row behind it. */
+  onUpdateCustomer?: (customer: Customer) => void;
   onSave: (doc: SalesDocument) => void | SalesDocument | Promise<SalesDocument | undefined | void>;
   onClose: () => void;
 }
@@ -114,7 +118,7 @@ type Tab = "document" | "items" | "terms" | "files";
 
 export function DocumentEditor({
   doc: initial, docType, customers, catalog, settings, docImages, api, currentUser, companyId,
-  team = [], customFields = [], onCreateCustomer, onCreateBankAccount, saved = false, onSave, onClose,
+  team = [], customFields = [], onCreateCustomer, onUpdateCustomer, onCreateBankAccount, saved = false, onSave, onClose,
 }: DocumentEditorProps) {
   const [doc, setDoc] = useState<SalesDocument>(initial);
   /*
@@ -298,6 +302,38 @@ export function DocumentEditor({
        "Choose automatically" would quietly print a different one. */
     setDoc((d) => ({ ...d, bankAccountId: account.id }));
     setNewAccount(null);
+  };
+
+  /*
+   * THE CUSTOMER THIS DOCUMENT IS FOR, opened from the document.
+   *
+   * REPORTED: "there must be a edit customer button and open customer
+   * button, in quotation and PI and other panels too." There was neither.
+   * A quotation names a customer, and the moment their GSTIN turns out to
+   * be wrong is the moment somebody is raising a document against it —
+   * which meant leaving a half-written quotation, finding the customer on
+   * another screen, fixing it, and coming back to a document still
+   * carrying the old snapshot.
+   *
+   * Two doors to one room, which is the honest shape of it here: the sheet
+   * IS the account panel and it IS the edit form. "Open" lands on the
+   * account; "Edit" puts the caret in the details.
+   */
+  const [openCustomer, setOpenCustomer] = useState<{ customer: Customer; focus?: "details" } | null>(null);
+
+  /* The customer as the WORKSPACE holds them, not the snapshot copied onto
+     this document when it was drafted. Editing the snapshot would correct
+     nothing: the record is what the next document reads. */
+  const linkedCustomer = customers.find((c) => c.id === doc.customerId) ?? null;
+
+  const saveLinkedCustomer = (c: Customer) => {
+    onUpdateCustomer?.(c);
+    /* The document carries a COPY of the customer's billing details, so a
+       corrected GSTIN has to be pushed onto it too — otherwise the fix is
+       in the CRM and the printed invoice still shows the old one. The
+       editor already has the function the refresh effect uses. */
+    setDoc((d) => applyCustomer(d, c, settings));
+    setOpenCustomer(null);
   };
 
   const startNewCustomer = () =>
@@ -567,6 +603,25 @@ export function DocumentEditor({
         />
       ) : null}
 
+      {/* The customer this document is for. The same sheet as the new-
+          customer form above, because it is the same form — opening a
+          second one would drift from the first within a month. */}
+      {openCustomer ? (
+        <CustomerSheet
+          open
+          customer={openCustomer.customer}
+          focus={openCustomer.focus}
+          users={team}
+          customFields={customFields}
+          canReassign={false}
+          currentUser={currentUser}
+          settings={settings}
+          companyId={companyId}
+          onSave={saveLinkedCustomer}
+          onClose={() => setOpenCustomer(null)}
+        />
+      ) : null}
+
       {/* Over the document, like the customer form: closing it returns to
           an invoice that never went anywhere. */}
       <Modal
@@ -661,6 +716,26 @@ export function DocumentEditor({
                           />
                           {onCreateCustomer ? (
                             <Button tone="quiet" onClick={startNewCustomer}>+ New</Button>
+                          ) : null}
+                          {/* Only once a customer is actually named: two
+                              buttons that open nothing are worse than no
+                              buttons, and "Not linked to a customer" is a
+                              real state on a purchase order. */}
+                          {linkedCustomer ? (
+                            <>
+                              <Button
+                                tone="quiet"
+                                onClick={() => setOpenCustomer({ customer: linkedCustomer })}
+                              >
+                                Open customer
+                              </Button>
+                              <Button
+                                tone="quiet"
+                                onClick={() => setOpenCustomer({ customer: linkedCustomer, focus: "details" })}
+                              >
+                                Edit customer
+                              </Button>
+                            </>
                           ) : null}
                         </div>
                       </Field>

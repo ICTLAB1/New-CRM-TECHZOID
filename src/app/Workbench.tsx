@@ -60,6 +60,7 @@ import { MailScreen } from "../features/mail/MailScreen";
 import { InboxScreen } from "../features/whatsapp/InboxScreen";
 import { ProfileMailerScreen } from "../features/profile/ProfileMailerScreen";
 import type { WorkspaceData } from "../data/useWorkspace";
+import { upsertCustomer } from "../domain/customers/customer";
 import type { Customer } from "../domain/customers/customer";
 import type { Workspace as OwnershipWorkspace } from "../domain/customers/cascade";
 import { detectCustomerEvents } from "../domain/integrations/webhooks";
@@ -480,6 +481,7 @@ export function Workbench({
           team={team}
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
+          onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
           onCreateBankAccount={addBankAccount}
           onCustomerStage={advanceCustomer}
           onDealOutcome={recordDealOutcome}
@@ -504,6 +506,7 @@ export function Workbench({
           team={team}
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
+          onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
           onCreateBankAccount={addBankAccount}
           onCreateOrder={(order) => { onChange("orders", [order, ...orders]); setView("orders"); }}
           onCustomerStage={advanceCustomer}
@@ -527,6 +530,7 @@ export function Workbench({
           team={team}
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
+          onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
           onCreateBankAccount={addBankAccount}
         />
       ) : view === "scan" ? (
@@ -608,6 +612,7 @@ export function Workbench({
           team={team}
           customFields={customFields}
           onCreateCustomer={(c: Customer) => handleCustomersChange([c, ...customers])}
+          onUpdateCustomer={(c: Customer) => handleCustomersChange(upsertCustomer(customers, c))}
           onCreateBankAccount={addBankAccount}
         />
       ) : view === "orders" ? (
