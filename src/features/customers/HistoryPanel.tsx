@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDownLeft, ArrowUpRight, Banknote, FileText, MessageCircle,
+  RefreshCw, StickyNote, Wallet,
+} from "lucide-react";
+import { Chip } from "../../components/primitives";
+import { customerHistory, type HistoryEvent, type HistoryKind, type HistoryMessage } from "../../domain/customers/history";
+import { loadCustomerMessages } from "../../data/whatsapp";
+import type { CustomerProfile } from "../../domain/customers/profile";
+
+/**
+ * Everything that has happened to this customer, newest first.
+ *
+ * REPORTED: "add all the customer history and conversations in customer
+ * panel. this panel must be like we can get see everything of that
+ * customer."
+ *
+ * The timeline itself is worked out in domain/customers/history.ts, which
+ * explains at length why it is DERIVED from records that already exist
+ * rather than read from a log. The short version: the `activities` table
+ * is read by the loader and written by nothing, so switching on a logged
+ * timeline would have shown every existing customer exactly as blank as
+ * they are now.
+ *
+ * THE CONVERSATION IS LOADED SEPARATELY and folded in when it lands. It
+ * lives in another table, and making the whole history wait on WhatsApp
+ * would mean a customer's documents and payments appear late — or not at
+ * all, on a workspace where WhatsApp has never been set up.
+ */
+
+const ICON: Record<HistoryKind, typeof FileText> = {
+  quotation: FileText, proforma: FileText, invoice: FileText,
+  payment: Banknote, advance: Wallet, renewal: RefreshCw,
+  note: StickyNote, message: MessageCircle, activity: MessageCircle,
+  stage: RefreshCw,
+};
+
+/** The day, as somebody says it. */
+const day = (iso: string): string => {
+  const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
+interface Props {
+  profile: CustomerProfile;
+  customerId: string;
+  companyId: string | null;
+}
+
+export function HistoryPanel({ profile, customerId, companyId }: Props) {
+  const [messages, setMessages] = useState<HistoryMessage[]>([]);
+  /* Three states again, for the same reason as everywhere else here: "no
+     messages" and "the conversation could not be read" look identical as
+     an empty list and mean opposite things. */
+  const [chat, setChat] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    if (!companyId || !customerId) { setChat("ready"); setMessages([]); return; }
+    let live = true;
+    setChat("loading");
+    loadCustomerMessages(companyId, customerId, 200)
+      .then((got) => {
+        if (!live) return;
+        setMessages(got.map((m) => ({
+          id: m.id, direction: m.direction, at: m.at, body: m.body,
+          template: m.template, status: m.status, documentName: m.documentName,
+        })));
+        setChat("ready");
+      })
+      .catch(() => { if (live) { setMessages([]); setChat("failed"); } });
+    return () => { live = false; };
+  }, [companyId, customerId]);
+
+  const events = useMemo(
+    () => customerHistory(profile, messages),
+    [profile, messages],
+  );
+
+  return (
+    <div className="stack">
+      {chat === "failed" ? (
+        <div className="notice notice-warn">
+          <span>
+            The WhatsApp conversation could not be read, so it is missing from this list.
+            Everything else below is complete.
+          </span>
+        </div>
+      ) : null}
+
+      {events.length === 0 ? (
+        <p className="field-hint">
+          {chat === "loading"
+            ? "Looking…"
+            : "Nothing has happened on this account yet. Quotations, invoices, payments, renewals, notes and WhatsApp messages all appear here as they happen."}
+        </p>
+      ) : (
+        <ul className="plain-list">
+          {events.map((e) => <Row key={e.id} event={e} />)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Row({ event }: { event: HistoryEvent }) {
+  const Icon = ICON[event.kind] ?? FileText;
+  /* Which way a message went is the thing somebody scans this list for —
+     "did they ever reply" — so it gets its own arrow rather than being
+     buried in the wording. */
+  const Arrow = event.direction === "in" ? ArrowDownLeft : event.direction === "out" ? ArrowUpRight : null;
+
+  return (
+    <li className="due-row">
+      <div className="due-row-text">
+        <strong>
+          <Icon size={14} />{" "}
+          {Arrow ? <Arrow size={12} /> : null}{" "}
+          {event.title}
+        </strong>
+        {event.detail ? <span className="field-hint">{event.detail}</span> : null}
+      </div>
+      <Chip tone="neutral">{day(event.at)}</Chip>
+    </li>
+  );
+}

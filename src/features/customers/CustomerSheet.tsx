@@ -8,6 +8,7 @@ import type { PaymentBill } from "../../data/paymentTracker";
 import type { IntegrationsApi } from "../../integrations/api";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { BillFilesPanel } from "./BillFilesPanel";
+import { HistoryPanel } from "./HistoryPanel";
 import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
@@ -96,7 +97,12 @@ function tabsFor(profile: CustomerProfile): { id: TabId; label: string; count?: 
     { id: "documents", label: "Quotes & invoices", count: profile.documents.length },
     { id: "products", label: "Products", count: profile.licences.length },
     { id: "renewals", label: "Renewals", count: profile.renewals.length },
-    { id: "activity", label: "Activity", count: profile.activities.length },
+    /* NO COUNT. It used to show profile.activities.length, which is the
+       number of rows in a table NOTHING WRITES — so every customer, however
+       much had happened to them, was labelled "Activity 0". The history is
+       now worked out from the records themselves and has no single number
+       behind it worth printing. */
+    { id: "activity", label: "History" },
     { id: "people", label: "Contacts", count: profile.contacts.length },
     { id: "files", label: "Documents" },
     { id: "notes", label: "Notes", count: profile.notes.length },
@@ -1204,6 +1210,19 @@ export function CustomerSheet({
               invoiceNo: row.invoiceNo,
             }) : undefined}
             sendingAdvanceId={sendingAdvance}
+          />
+        ) : null}
+
+        {/* EVERYTHING THAT HAS HAPPENED, in one list. Above the
+            conversation because it is the wider answer: the conversation
+            below is one strand of it, kept separate because it carries
+            what a timeline cannot — whether the 24-hour reply window is
+            open, and what failed to arrive. */}
+        {!isNew && profile && on("activity") ? (
+          <HistoryPanel
+            profile={profile}
+            customerId={customer.id}
+            companyId={companyId ?? null}
           />
         ) : null}
 
