@@ -58,7 +58,7 @@ The two footers, verbatim:
 ## Stage 1 — Before they have bought anything
 
 ### 1. `company_profile` — introducing ourselves
-2 blanks · Reply footer · *sent by hand, carries the profile PDF*
+2 blanks · Reply footer · **DOCUMENT header, required** · *sent by hand, carries the profile PDF*
 
 ```
 Hello {{1}},
@@ -75,12 +75,12 @@ If you would like pricing on anything in it, tell me what you need and roughly h
 ## Stage 2 — Quotation
 
 ### 2. `quotation_sent_v2` — quotation issued
-4 blanks · Reply footer
+4 blanks · Reply footer · **DOCUMENT header, required**
 
 ```
 Hello {{1}},
 
-Your quotation {{2}} for {{3}} has been emailed to you.
+Your quotation {{2}} for ₹{{3}} has been emailed to you.
 
 It holds good until {{4}}. If you would like anything changed — quantities, a different plan, a longer term — reply here and we will revise it.
 ```
@@ -105,17 +105,17 @@ If the pricing or the quantities need adjusting, tell us and we will rework it. 
 ## Stage 3 — Proforma invoice
 
 ### 4. `proforma_sent` — PI issued
-4 blanks · Reply footer · *amount arrives with its currency*
+4 blanks · Reply footer · **DOCUMENT header, required** · rupee-only
 
 ```
 Hello {{1}},
 
-Your proforma invoice {{2}} for {{3}} has been emailed to you.
+Your proforma invoice {{2}} for ₹{{3}} has been emailed to you.
 
 It is valid until {{4}}. Once the payment reaches us we will raise the order and send you a receipt.
 ```
 
-`{{1}}` customer · `{{2}}` proforma no · `{{3}}` **amount with currency** · `{{4}}` valid till
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare (INR only) · `{{4}}` valid till
 
 ### 5. `proforma_followup` — no answer after three days
 4 blanks · Reply footer
@@ -136,19 +136,19 @@ If you need it reissued in a different name, split across entities, or with a re
 ```
 Hello {{1}},
 
-A reminder about the advance of {{3}} against proforma invoice {{2}}, which we sent on {{4}}.
+A reminder about the advance of ₹{{3}} against proforma invoice {{2}}, which we sent on {{4}}.
 
 We will raise the order as soon as it reaches us. If the payment is already on its way, reply with the reference so we can match it.
 ```
 
-`{{1}}` customer · `{{2}}` proforma no · `{{3}}` **amount with currency** · `{{4}}` date it was shared
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare (INR only) · `{{4}}` date it was shared
 
 ---
 
 ## Stage 4 — Money in
 
 ### 7. `receipt_voucher_sent` — payment receipt
-4 blanks · **Notice** footer · *amount arrives with its currency*
+4 blanks · **Notice** footer · **DOCUMENT header, required** · *amount arrives with its currency*
 
 A receipt is the end of a conversation about money, not the start of one,
 which is why it gets the notice footer.
@@ -171,12 +171,12 @@ Thank you.
 ```
 Hello {{1}},
 
-We have received {{2}} against {{3}}.
+We have received ₹{{2}} against {{3}}.
 
 Thank you. Your account has been updated and a receipt will follow by email.
 ```
 
-`{{1}}` customer · `{{2}}` **amount with currency** · `{{3}}` what it is against
+`{{1}}` customer · `{{2}}` amount, bare (INR only) · `{{3}}` what it is against
 
 ---
 
@@ -241,6 +241,27 @@ The activation details and the steps to redeem them have been emailed to {{4}}. 
 
 ## Stage 6 — Invoice and collection
 
+### 12a. `tax_invoice_notification` — rupee tax invoice
+**5 blanks** · Reply footer · **DOCUMENT header, required** · rupee-only
+
+USE THIS for every INR tax invoice. `INR` is already written before
+`{{4}}`, so that blank takes a bare grouped number. Its "Call accounts"
+button is fixed in the approved wording — send no button parameters.
+
+```
+Hello {{1}},
+
+Your tax invoice {{2}} dated {{3}} is attached.
+
+Amount payable: INR {{4}}
+Due by: {{5}}
+
+If anything on it needs correcting, tell us before you pay and we will raise a revised invoice.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` invoice date · `{{4}}` amount, bare · `{{5}}` due date
+
+
 ### 12. `invoice_sent` — tax invoice issued
 4 blanks · Reply footer · *amount arrives with its currency*
 
@@ -262,12 +283,12 @@ Thank you for your business.
 ```
 Hello {{1}},
 
-A friendly reminder that invoice {{2}} for {{3}} falls due on {{4}}.
+A friendly reminder that invoice {{2}} for ₹{{3}} falls due on {{4}}.
 
 If it is already paid, please ignore this and let us know the reference so we can match it.
 ```
 
-`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare (INR only) · `{{4}}` due date
 
 ### 14. `payment_overdue_reminder_v2` — overdue
 **5 blanks** · Reply footer · *amount arrives with its currency*
@@ -275,12 +296,12 @@ If it is already paid, please ignore this and let us know the reference so we ca
 ```
 Hello {{1}},
 
-Invoice {{2}} for {{3}} was due on {{4}} and is now {{5}} days overdue.
+Invoice {{2}} for ₹{{3}} was due on {{4}} and is now {{5}} days overdue.
 
 If there is a problem with the invoice or the payment is already on its way, reply here and we will sort it out.
 ```
 
-`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date · `{{5}}` days overdue
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare (INR only) · `{{4}}` due date · `{{5}}` days overdue
 
 ---
 
@@ -318,6 +339,56 @@ If you have two minutes, a short review would help other businesses find us. The
 `{{1}}` customer
 
 ---
+
+---
+
+## The foreign-currency halves
+
+Three rupee messages have a second approved template for the documents
+their wording cannot describe. **The document's currency picks which one
+goes** — INR uses the rupee template, USD and AED use the `_fx` one, and
+never both for the same document. Nothing is written before the amount
+blank in any of these.
+
+### 18. `payment_due_reminder_fx` — due in three days (USD/AED)
+4 blanks · Reply footer · no header
+
+```
+Hello {{1}},
+
+A friendly reminder that invoice {{2}} for {{3}} falls due on {{4}}.
+
+If it is already paid, please ignore this and let us know the reference so we can match it.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date
+
+### 19. `payment_overdue_reminder_fx` — overdue (USD/AED)
+**5 blanks** · Reply footer · no header
+
+```
+Hello {{1}},
+
+Invoice {{2}} for {{3}} was due on {{4}} and is now {{5}} days overdue.
+
+If there is a problem with the invoice or the payment is already on its way, reply here and we will sort it out.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date · `{{5}}` days overdue
+
+### 20. `proforma_advance_reminder_fx` — advance pending (USD/AED)
+4 blanks · Reply footer · no header
+
+```
+Hello {{1}},
+
+A reminder about the advance of {{3}} against proforma invoice {{2}}, which we sent on {{4}}.
+
+We will raise the order as soon as it reaches us. If the payment is already on its way, reply with the reference so we can match it.
+```
+
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` **amount with currency** · `{{4}}` date it was shared
+
 
 # Which of these actually send today
 

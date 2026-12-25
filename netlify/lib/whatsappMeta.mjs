@@ -312,11 +312,23 @@ export async function markRead({ messageId }, opts = {}) {
  * templates, and a closed 24-hour window is nobody's fault at all and must
  * not read like an error.
  */
-function whyRefused(status, code, result) {
+export function whyRefused(status, code, result) {
   const detail = metaError(result).toLowerCase();
 
   if (status === 401 || code === 190) {
     return `WhatsApp rejected the access token. Check WHATSAPP_TOKEN in ${whereSettingsLive()} — a temporary token expires after 24 hours.`;
+  }
+  /* AWAITING APPROVAL IS NOT A BROKEN TEMPLATE, and saying so matters:
+     a template that has just been submitted or edited at Meta is
+     refused in exactly the same shape as one that was never created,
+     and telling somebody to "check Settings → WhatsApp" sends them
+     looking for a fault that is not theirs and cannot be fixed from
+     here. The only thing to do is wait, so the message says to wait.
+     Matched on Meta's own wording rather than a code, because the
+     pending state arrives under more than one of them. */
+  if (detail.includes("not approved") || detail.includes("pending")
+      || detail.includes("approval") || detail.includes("in review")) {
+    return "Awaiting Meta approval — this template has been submitted or edited and Meta has not approved it yet. Nothing to fix here; try again once it is approved.";
   }
   if (code === 132000 || code === 132001 || detail.includes("template")) {
     return "WhatsApp does not have that template approved, or its wording now needs a different number of blanks. Check Settings → WhatsApp.";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WHATSAPP_FOR, WHATSAPP_LABELS, whatsappLabel } from "./whatsapp";
+import { FX_HALF_OF, WHATSAPP_FOR, WHATSAPP_LABELS, whatsappLabel } from "./whatsapp";
 /* The server's own definitions. Imported so that the screens and the sender
    cannot drift apart: a template renamed on the server fails this. They are
    plain JavaScript on purpose — they run in the Function App, which has no
@@ -60,7 +60,11 @@ describe("the name each message is sent as at Meta", () => {
   it("is the CRM's own name with _v2 on the end, for the eight that were resubmitted", () => {
     for (const name of RESUBMITTED) {
       expect(TEMPLATES[name]?.metaName, name).toBe(`${name}_v2`);
-      expect(TEMPLATES[name]?.legacyName, name).toBe(name);
+      /* NOTHING TO FALL BACK TO, by design: the name without the suffix
+         holds superseded wording whose blanks no longer match what this
+         table sends, so a retry under it would fill the right values
+         into the wrong sentence and report success. */
+      expect(TEMPLATES[name]?.legacyName, name).toBe("");
     }
   });
 
@@ -79,30 +83,36 @@ describe("the name each message is sent as at Meta", () => {
        every message ever logged. */
     expect(Object.keys(WHATSAPP_LABELS).sort()).toEqual([
       "company_profile",
-      /* Added for the review request. Unlike every other name here it is
-         MANUAL ONLY — no daily job may fire it — because asking a customer
-         for a favour is a judgement about that customer, not a schedule. */
       "customer_review_request",
-      /* Sending a document rather than chasing one. Both are MANUAL ONLY
-         too: nothing fires an invoice or a receipt on a timer, somebody
-         presses Send on the document itself. Listed in sorted order
-         because the assertion sorts the keys. */
       "invoice_sent",
       "licence_delivered",
-      /* The step that had no message: an order accepted and under way. */
       "order_confirmed",
-      "order_delivered", "payment_due_reminder",
-      "payment_overdue_reminder", "payment_received", "proforma_advance_reminder",
-      "proforma_followup", "proforma_sent", "quotation_followup",
+      "order_delivered",
+      "payment_due_reminder",
+      "payment_due_reminder_fx",
+      "payment_overdue_reminder",
+      "payment_overdue_reminder_fx",
+      "payment_received",
+      "proforma_advance_reminder",
+      "proforma_advance_reminder_fx",
+      "proforma_followup",
+      "proforma_sent",
+      "quotation_followup",
       "quotation_sent",
       "receipt_voucher_sent",
       "renewal_reminder",
+      "tax_invoice_notification",
     ]);
   });
 
   it("marks the messages that carry their document, and no others", () => {
     const carriers = Object.keys(TEMPLATES).filter((n) => TEMPLATES[n]?.document);
-    expect(carriers).toEqual(["quotation_sent", "proforma_sent", "company_profile"]);
+    expect(carriers).toEqual([
+      "quotation_sent", "proforma_sent", "company_profile",
+      /* Added when Meta gave them document headers: the tax invoice
+         carries the invoice, the voucher carries the receipt. */
+      "tax_invoice_notification", "receipt_voucher_sent",
+    ]);
   });
 
   /* The file the customer keeps must not contradict the message. A
@@ -114,5 +124,29 @@ describe("the name each message is sent as at Meta", () => {
       .toBe("Quotation_TZ-QT-2627-0117.pdf");
     expect(documentFor("proforma_sent", { proformaNo: "TZ/PI/2627/0134" }))
       .toBe("Proforma_TZ-PI-2627-0134.pdf");
+  });
+});
+
+/* THE MIRROR MUST MATCH THE ORIGINAL. The browser cannot import the
+   server's table, so this pairing is copied; a pair added at Meta and
+   wired server-side but forgotten here would quietly leave the dirham
+   button showing rupee wording. */
+describe("the screens' copy of which template is which currency's half", () => {
+  it("names exactly the pairs the server declares", () => {
+    const fromServer = Object.fromEntries(
+      Object.entries(TEMPLATES)
+        .filter(([, spec]) => (spec as { fxFor?: string }).fxFor)
+        .map(([name, spec]) => [name, (spec as { fxFor?: string }).fxFor]),
+    );
+    expect(FX_HALF_OF).toEqual(fromServer);
+  });
+
+  it("points every half at a template that exists and carries its currency", () => {
+    for (const [fx, rupee] of Object.entries(FX_HALF_OF)) {
+      expect(TEMPLATES[fx], fx).toBeTruthy();
+      expect(TEMPLATES[rupee], rupee).toBeTruthy();
+      expect((TEMPLATES[fx] as { money?: string }).money, fx).toBe("currency");
+      expect((TEMPLATES[rupee] as { money?: string }).money, rupee).toBe("rupee");
+    }
   });
 });

@@ -40,6 +40,13 @@ export const RECORD_FOR = {
   payment_due_reminder: "bill",
   payment_overdue_reminder: "bill",
   payment_received: "bill",
+  /* The foreign halves are built from the same records as their rupee
+     twins -- the currency changes the template, not where the facts
+     come from. */
+  payment_due_reminder_fx: "bill",
+  payment_overdue_reminder_fx: "bill",
+  proforma_advance_reminder_fx: "proforma",
+  tax_invoice_notification: "invoice",
   invoice_sent: "invoice",
   receipt_voucher_sent: "receipt",
   renewal_reminder: "subscription",
@@ -112,6 +119,20 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
   const d = record?.data ?? {};
   const customerName = nameOf(customer) || text(record?.customer_name) || text(d.billName);
 
+  /* THE FOREIGN HALF OF A PAIR ASKS THE SAME QUESTIONS of the record as
+     its rupee half -- same invoice number, same dates, same figure --
+     and differs only in that its amount blank carries the currency
+     code. So it borrows the parent's lookups rather than repeating
+     them, which is also what stops the two drifting apart later. */
+  const spec = TEMPLATES[templateName];
+  if (spec?.fxFor) {
+    const base = factsFor(spec.fxFor, { record, customer, extra });
+    return {
+      ...base,
+      amount: money(base.amount, text(extra.currency) || text(d.currency) || text(record?.currency)),
+    };
+  }
+
   switch (templateName) {
     case "quotation_sent":
       return {
@@ -152,7 +173,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName,
         proformaNo: text(d.number) || text(record?.number),
-        amount: money(extra.amount, text(extra.currency) || text(d.currency) || text(record?.currency)),
+        amount: extra.amount,
         validTill: text(d.validUntil) || text(d.validTill),
       };
 
@@ -168,7 +189,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName,
         proformaNo: text(d.number) || text(record?.number),
-        amount: money(extra.amount, text(extra.currency) || text(d.currency) || text(record?.currency)),
+        amount: extra.amount,
         sharedOn: text(d.sentAt) || text(d.date) || text(record?.created_at)?.slice(0, 10),
       };
 
@@ -203,12 +224,24 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       return {
         customer: customerName || text(record?.customer_name),
         invoiceNo: text(record?.invoice_no),
-        amount: money(outstanding > 0 ? outstanding : num(record?.amount),
-          text(extra.currency) || text(record?.currency)),
+        /* A bare number: this template's approved wording already says
+           ₹, and its foreign half formats the figure itself. */
+        amount: outstanding > 0 ? outstanding : num(record?.amount),
         dueOn: text(record?.due_date),
         daysOverdue: extra.daysOverdue ?? daysBetween(text(record?.due_date), text(extra.today)),
       };
     }
+
+    /* THE RUPEE TAX INVOICE. Its wording already says INR, so the
+       amount goes in bare -- see the money note on the template. */
+    case "tax_invoice_notification":
+      return {
+        customer: customerName,
+        invoiceNo: text(d.number) || text(record?.invoice_no) || text(record?.number),
+        invoiceDate: text(d.date) || text(record?.date) || text(record?.invoice_date),
+        amount: num(d.grand) || num(d.total) || num(record?.amount),
+        dueOn: text(d.dueDate) || text(record?.due_date),
+      };
 
     case "invoice_sent":
       return {
@@ -240,7 +273,7 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
       const paid = num(extra.amount) || num(record?.amount_paid);
       return {
         customer: customerName || text(record?.customer_name) || text(d.billName),
-        amount: money(paid, text(extra.currency) || text(record?.currency)),
+        amount: paid,
         /* "invoice TZ/INV/0042" or "order TZ/SO/0007" — the words are the
            business's, and the approved template expects one phrase. */
         against: text(extra.against)

@@ -32,7 +32,7 @@ const DOC = readFileSync(new URL("../../docs/whatsapp-templates.md", import.meta
  * so the section ends at whichever comes sooner.
  */
 function sectionOf(metaName) {
-  const head = DOC.search(new RegExp(`^### \\d+\\. \`${metaName}\``, "m"));
+  const head = DOC.search(new RegExp(`^### \\d+[a-z]?\\. \`${metaName}\``, "m"));
   if (head < 0) return null;
   const next = DOC.indexOf("\n### ", head + 1);
   const end = next === -1 ? DOC.length : next;
@@ -139,21 +139,47 @@ describe("the template document and the code", () => {
   /* EVERY money blank now carries its own currency, so NONE of them may
      have a symbol in front: the old split between "bare number" and
      "currency included" is what made five of these rupee-only. */
-  it("puts no currency symbol before any amount blank", () => {
+  it("puts no currency symbol before a blank that carries its own", () => {
     for (const [metaName, spec] of named) {
-      if (!spec.params.some((p) => p.kind === "amount")) continue;
+      if (spec.money !== "currency") continue;
       expect(bodyOf(metaName), `${metaName} double-prints the currency`)
-        .not.toMatch(/[₹$€£]\s*\{\{/);
+        .not.toMatch(/[₹$€£]\s*\{\{|INR\s*\{\{/);
     }
   });
 
-  /* And every one of them is declared as such in the code, so a new money
-     template cannot quietly go out as a bare number. */
-  it("marks every amount blank as carrying its currency", () => {
+  it("names the currency in the wording of every rupee-only template", () => {
+    for (const [metaName, spec] of named) {
+      if (spec.money !== "rupee") continue;
+      expect(bodyOf(metaName), `${metaName} prints a bare amount`)
+        .toMatch(/(₹|INR)\s*\{\{/);
+    }
+  });
+
+  /* THE TWO MONEY STYLES, each declared in the table and each matching
+     what the approved wording actually says. A rupee template has the
+     symbol in the sentence, so its blank takes a bare grouped number; a
+     currency-carrying one has nothing before the blank, so the value
+     brings its own code. Getting these the wrong way round prints
+     either "₹INR 4,500" or a dirham sum with a rupee sign. */
+  it("fills each amount blank in the style its wording needs", () => {
     for (const [metaName, spec] of named) {
       const amount = spec.params.find((p) => p.key === "amount");
       if (!amount) continue;
-      expect(amount.kind, `${metaName} amount blank`).toBe("amount");
+      expect(spec.money, `${metaName} declares no money style`).toBeTruthy();
+      expect(amount.kind, `${metaName} amount blank`)
+        .toBe(spec.money === "currency" ? "amount" : "money");
+    }
+  });
+
+  /* A rupee template's section must SAY it is rupee-only, because the
+     person submitting it is also the person who will later wonder why
+     the dirham invoice has no button. */
+  it("tells the reader which templates only serve rupee documents", () => {
+    for (const [metaName, spec] of named) {
+      if (spec.money !== "rupee") continue;
+      const section = (sectionOf(metaName) ?? "").toLowerCase();
+      expect(section, `${metaName} does not say it is rupee-only`)
+        .toMatch(/rupee-only|inr only|rupee documents/);
     }
   });
 });

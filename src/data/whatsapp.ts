@@ -327,26 +327,54 @@ export const WHATSAPP_LABELS: Record<string, string> = {
   order_confirmed: "Order confirmed",
   order_delivered: "Order delivered",
   licence_delivered: "Licence keys sent",
-  invoice_sent: "Invoice sent",
+  tax_invoice_notification: "Tax invoice (INR)",
+  invoice_sent: "Invoice sent (USD/AED)",
   receipt_voucher_sent: "Payment receipt sent",
   payment_due_reminder: "Payment due in 3 days",
   payment_overdue_reminder: "Payment overdue",
   payment_received: "Payment received",
+  /* The foreign-currency halves. The document's currency picks which
+     of each pair goes out -- never both for one document. */
+  payment_due_reminder_fx: "Payment due in 3 days (USD/AED)",
+  payment_overdue_reminder_fx: "Payment overdue (USD/AED)",
+  proforma_advance_reminder_fx: "Advance reminder (USD/AED)",
   renewal_reminder: "Renewal reminder",
   customer_review_request: "Review request",
 };
 
 /** Which messages can be sent about each kind of record. */
+/**
+ * Which template is the foreign-currency half of which.
+ *
+ * MIRRORED FROM THE SERVER, deliberately, like every other rule in this
+ * file: the browser cannot import netlify/lib. `fxFor` in
+ * whatsappTemplates.mjs is the original, and whatsapp.labels.test.ts
+ * fails if the two ever disagree, so a pair added at Meta and wired on
+ * the server cannot be left half-wired here.
+ */
+export const FX_HALF_OF: Readonly<Record<string, string>> = {
+  payment_due_reminder_fx: "payment_due_reminder",
+  payment_overdue_reminder_fx: "payment_overdue_reminder",
+  proforma_advance_reminder_fx: "proforma_advance_reminder",
+
+};
+
 export const WHATSAPP_FOR: Record<string, readonly string[]> = {
   quote: ["quotation_sent", "quotation_followup"],
   /* Sending it comes first because that is what the button is pressed for;
      the two chasers are below it in the chooser, where somebody looking for
      one will find them. */
-  proforma: ["proforma_sent", "proforma_followup", "proforma_advance_reminder"],
+  proforma: [
+    "proforma_sent", "proforma_followup", "proforma_advance_reminder",
+    "proforma_advance_reminder_fx",
+  ],
   order: ["order_confirmed", "order_delivered", "licence_delivered"],
-  invoice: ["invoice_sent"],
+  invoice: ["tax_invoice_notification", "invoice_sent"],
   receipt: ["receipt_voucher_sent"],
-  bill: ["payment_due_reminder", "payment_overdue_reminder", "payment_received"],
+  bill: [
+    "payment_due_reminder", "payment_overdue_reminder", "payment_received",
+    "payment_due_reminder_fx", "payment_overdue_reminder_fx",
+  ],
   subscription: ["renewal_reminder"],
   /* Not offered from a record screen at all — an introduction is sent to
      people, not about a document — so it is listed here only so that the

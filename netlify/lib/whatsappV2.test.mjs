@@ -97,7 +97,7 @@ describe("the new _v2 template names", () => {
     await send({ template: "payment_overdue_reminder", recordType: "bill", recordId: "b1", extra: { today: "2026-11-15" } });
     const sent = sendTemplate.mock.calls[0][0];
     expect(sent.templateName).toBe("payment_overdue_reminder_v2");
-    expect(sent.values).toEqual(["Rahul Verma", "TZ/INV/0042", "INR 1,18,000", "10 Nov 2026", "5"]);
+    expect(sent.values).toEqual(["Rahul Verma", "TZ/INV/0042", "1,18,000", "10 Nov 2026", "5"]);
   });
 
   it("write the CRM's own name to the log, not Meta's", async () => {
@@ -108,39 +108,33 @@ describe("the new _v2 template names", () => {
   });
 });
 
-describe("while the _v2 templates are still in review", () => {
-  it("falls back to the old name, once, when Meta has not got the new one", async () => {
-    sendTemplate.mockResolvedValueOnce(notFound);
-    const out = await send({ template: "payment_received", recordType: "bill", recordId: "b1" });
-
-    expect(out.ok).toBe(true);
-    expect(names()).toEqual(["payment_received_v2", "payment_received"]);
-    expect(DB.whatsapp_messages[0].meta_template).toBe("payment_received");
-  });
-
-  it("does not try a third time when the old one fails too", async () => {
+/* THE FALLBACK IS GONE, DELIBERATELY, and these tests hold it gone.
+   The _v2 wording is what Meta has approved. The name without the
+   suffix is either withdrawn or still holds the older wording, whose
+   blanks no longer match what this table sends -- so a retry under it
+   put the right values into the wrong sentence and reported success.
+   A refusal is visible on a screen; a message filled from superseded
+   wording reaches the customer and nobody ever learns. */
+describe("when Meta does not recognise the name", () => {
+  it("tries the approved name once and stops", async () => {
     sendTemplate.mockResolvedValue(notFound);
     const out = await send({ template: "payment_received", recordType: "bill", recordId: "b1" });
-    expect(out.ok).toBe(false);
-    expect(sendTemplate).toHaveBeenCalledTimes(2);
-    expect(DB.whatsapp_messages[0].status).toBe("failed");
-  });
 
-  it("DOES NOT fall back for an error that is not a missing template", async () => {
-    sendTemplate.mockResolvedValue({ ok: false, code: 131026, error: "Not a WhatsApp user" });
-    await send({ template: "payment_received", recordType: "bill", recordId: "b1" });
+    expect(out.ok).toBe(false);
+    expect(names()).toEqual(["payment_received_v2"]);
     expect(sendTemplate).toHaveBeenCalledTimes(1);
   });
 
-  it("switches over on its own once Meta has it — nothing to edit", async () => {
-    sendTemplate.mockResolvedValueOnce(notFound);
+  it("writes the failure down rather than reporting a send", async () => {
+    sendTemplate.mockResolvedValue(notFound);
     await send({ template: "payment_received", recordType: "bill", recordId: "b1" });
-    expect(DB.whatsapp_messages[0].meta_template).toBe("payment_received");
+    expect(DB.whatsapp_messages[0].status).toBe("failed");
+  });
 
-    DB.whatsapp_messages = [];
-    sendTemplate.mockClear();
+  it("never tries a second name for an error that is not a missing template", async () => {
+    sendTemplate.mockResolvedValue({ ok: false, code: 131026, error: "Not a WhatsApp user" });
     await send({ template: "payment_received", recordType: "bill", recordId: "b1" });
-    expect(DB.whatsapp_messages[0].meta_template).toBe("payment_received_v2");
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -161,22 +155,23 @@ describe("the quotation, which carries the PDF", () => {
     expect(row.meta_template).toBe("quotation_sent_v2");
   });
 
-  it("falls back to the old text-only template WITHOUT the file", async () => {
-    sendTemplate.mockResolvedValueOnce(notFound);
+  it("does not quietly send a different template when Meta refuses this one", async () => {
+    sendTemplate.mockResolvedValue(notFound);
     const out = await send({ pdf: pdfFrom(PDF) });
 
-    expect(out.ok).toBe(true);
-    expect(names()).toEqual(["quotation_sent_v2", "quotation_sent"]);
-    /* The old template has no header; sending a file to it is refused. */
-    expect(sendTemplate.mock.calls[1][0].document).toBeNull();
-    /* And the history must not claim an attachment that did not go. */
-    expect(DB.whatsapp_messages[0].document_name).toBe("");
+    expect(out.ok).toBe(false);
+    expect(names()).toEqual(["quotation_sent_v2"]);
+    expect(DB.whatsapp_messages[0].status).toBe("failed");
   });
 
-  it("uses the old template directly when there is no PDF to attach", async () => {
+  /* A template created at Meta WITH a document header cannot be sent
+     without one, and there is no text-only twin left to use instead.
+     So the answer is to say the PDF is missing, not to send something
+     that no longer carries the thing the message is about. */
+  it("refuses to send at all when there is no PDF to attach", async () => {
     const out = await send();
-    expect(out.ok).toBe(true);
-    expect(names()).toEqual(["quotation_sent"]);
+    expect(out.ok).toBe(false);
+    expect(sendTemplate).not.toHaveBeenCalled();
     expect(uploadDocument).not.toHaveBeenCalled();
   });
 
@@ -232,7 +227,7 @@ describe("the proforma, which carries its own document and its own wording", () 
   it("tells the customer the figure that is printed on the document", async () => {
     await sendPi({ pdf: pdfFrom(PDF) });
     expect(sendTemplate.mock.calls[0][0].values)
-      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "INR 47,200", "30 Nov 2026"]);
+      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "47,200", "30 Nov 2026"]);
   });
 
   /* A PROFORMA IS A REQUEST FOR MONEY AND THE DOCUMENT IS THE REQUEST.
@@ -264,7 +259,7 @@ describe("the proforma, which carries its own document and its own wording", () 
     expect(out.ok).toBe(true);
     expect(sendTemplate.mock.calls[0][0].document).toBeNull();
     expect(sendTemplate.mock.calls[0][0].values)
-      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "INR 23,600", "12 Nov 2026"]);
+      .toEqual(["Rahul Verma", "TZ/PI/26-27/0134", "23,600", "12 Nov 2026"]);
   });
 
   /* The wording of a proforma message must never be a quotation's. */
@@ -305,7 +300,9 @@ describe("a value the record does not have", () => {
 
   it("names every missing field, not just the first", async () => {
     DB.quotes = [{ ...FULL_QUOTE, data: {} }];
-    const out = await send();
+    /* With the PDF, so the header check passes and the blanks are what
+       is actually being tested here. */
+    const out = await send({ pdf: pdfFrom(PDF) });
     expect(out.reason).toContain("Quotation number");
     expect(out.reason).toContain("Product");
     expect(out.reason).toContain("Valid till");
@@ -313,11 +310,11 @@ describe("a value the record does not have", () => {
 
   it("a skipped message does not block the real one later", async () => {
     strip("number");
-    await send();
+    await send({ pdf: pdfFrom(PDF) });
     expect(DB.whatsapp_messages[0].status).toBe("failed");
 
     DB.quotes = [{ ...FULL_QUOTE }];
-    const out = await send();
+    const out = await send({ pdf: pdfFrom(PDF) });
     expect(out.ok).toBe(true);
   });
 
@@ -344,9 +341,14 @@ describe("the preview", () => {
     expect(out.missing).toContain("Product");
   });
 
-  it("says there is no attachment when the PDF could not be built", async () => {
+  /* THE PREVIEW SAYS WHY, rather than offering a send that cannot work.
+     quotation_sent_v2 is created at Meta with the quotation as its
+     header and has no text-only twin, so there is no second template to
+     name here -- only a reason to show the person at the screen. */
+  it("says the PDF is missing rather than naming a template it cannot send", async () => {
     const out = await preview();
     expect(out.documentName).toBe("");
-    expect(out.metaTemplate).toBe("quotation_sent");
+    expect(out.metaTemplate).toBe("");
+    expect(out.documentNote).toContain("without one");
   });
 });

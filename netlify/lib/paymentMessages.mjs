@@ -412,11 +412,11 @@ export function whatsappFor(row, tone, settings = {}, today = "") {
          wrongly was this one -- the branch that reaches real customers
          through an approved template. A dirham bill went out reading
          "1,18,000" with nothing to say it was not rupees. */
-      /* waAmount, NOT this file's money(): that one is for the emails,
-         where a symbol and paise belong. On WhatsApp a symbol can arrive
-         mis-encoded on a handset, and paise on a reminder read as noise.
-         "INR 1,18,000", the same shape every other template sends. */
-      amount: waAmount(outstanding, row.currency || "INR"),
+      /* A BARE NUMBER, because these reminders' approved wording
+         already says ₹ -- see the money note on the template. The
+         foreign-currency half is a different template, chosen by
+         pickByCurrency, not a different format here. */
+      amount: outstanding,
       dueOn,
       /* Nothing when the day is not known, so the template's own fallback is
          used rather than a confident "0 days overdue". */

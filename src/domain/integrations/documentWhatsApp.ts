@@ -1,4 +1,4 @@
-import { WHATSAPP_FOR } from "../../data/whatsapp";
+import { WHATSAPP_FOR, FX_HALF_OF } from "../../data/whatsapp";
 
 /**
  * Which approved WhatsApp messages a document screen may send.
@@ -32,12 +32,31 @@ export interface DocumentMessages {
   needsAmount: boolean;
 }
 
-export function approvedMessagesFor(docType: string): DocumentMessages {
+/* ONE HALF OF A CURRENCY PAIR, NEVER BOTH. Some messages exist twice at
+   Meta -- once with ₹ in the approved sentence and once taking the code
+   in the blank -- because one wording cannot describe both a rupee and a
+   dirham document. Offering the screen both would put two buttons there
+   that differ in nothing a person can see, and the wrong one states the
+   wrong money to somebody being asked to pay. So the document's own
+   currency picks, here, once. */
+const forCurrency = (names: readonly string[], currency: string): readonly string[] => {
+  const code = String(currency ?? "").trim().toUpperCase() || "INR";
+  const rupee = code === "INR";
+  return names.filter((n) => (FX_HALF_OF[n] ? !rupee : !Object.values(FX_HALF_OF).includes(n) || rupee));
+};
+
+export function approvedMessagesFor(docType: string, currency = "INR"): DocumentMessages {
   if (docType === "quotation") {
-    return { templates: WHATSAPP_FOR["quote"] ?? [], recordType: "quote", needsAmount: false };
+    return {
+      templates: forCurrency(WHATSAPP_FOR["quote"] ?? [], currency),
+      recordType: "quote", needsAmount: false,
+    };
   }
   if (docType === "proforma") {
-    return { templates: WHATSAPP_FOR["proforma"] ?? [], recordType: "proforma", needsAmount: true };
+    return {
+      templates: forCurrency(WHATSAPP_FOR["proforma"] ?? [], currency),
+      recordType: "proforma", needsAmount: true,
+    };
   }
 
   /* An invoice's reminders are sent from the Payment tracker, which knows

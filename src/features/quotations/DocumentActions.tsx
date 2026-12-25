@@ -186,7 +186,7 @@ export function DocumentActions({
     templates: approvedTemplates,
     recordType: approvedRecordType,
     needsAmount,
-  } = approvedMessagesFor(docType);
+  } = approvedMessagesFor(docType, doc.currency);
 
   /* THE FIGURE, taken from what this screen has just drawn on the document
      rather than recomputed anywhere else — which is what stops the message

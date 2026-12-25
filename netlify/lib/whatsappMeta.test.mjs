@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { looksSendable, markRead, metaConfigured, sendTemplate, sendText, waNumber } from "./whatsappMeta.mjs";
+import { looksSendable, markRead, metaConfigured, sendTemplate, sendText, waNumber, whyRefused } from "./whatsappMeta.mjs";
 
 /**
  * The transport, against a stand-in for Meta.
@@ -223,5 +223,33 @@ describe("the error a first test run meets", () => {
       } }), { status: 400 }),
     });
     expect(out.error).toContain("test list");
+  });
+});
+
+/* A TEMPLATE WAITING ON META IS NOT A FAULT TO GO AND FIX. Three of
+   these were submitted on 25 Dec 2026 and receipt_voucher_sent was
+   edited to add its PDF header, so this is the state the screens will
+   actually meet first. */
+describe("a template Meta has not approved yet", () => {
+  const refuse = (error, code = 132000) =>
+    whyRefused(400, code, { error: { message: error, code } });
+
+  it("says to wait, rather than sending somebody to Settings", () => {
+    for (const wording of [
+      "Template is not approved",
+      "(#132000) Template is pending approval",
+      "The template is in review",
+      "template approval is still required",
+    ]) {
+      const out = refuse(wording);
+      expect(out, wording).toContain("Awaiting Meta approval");
+      expect(out, wording).not.toContain("Settings");
+    }
+  });
+
+  it("still sends a genuinely missing template to Settings", () => {
+    const out = refuse("(#132001) Template name does not exist in the translation", 132001);
+    expect(out).toContain("Settings");
+    expect(out).not.toContain("Awaiting Meta approval");
   });
 });

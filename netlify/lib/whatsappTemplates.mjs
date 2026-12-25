@@ -170,6 +170,7 @@ export const FOOTER_REPLY = "Automated message. Reply here or ask your salespers
 export const TEMPLATES = {
   quotation_sent: {
     name: "quotation_sent",
+    document: true,
     footer: FOOTER_REPLY,
     label: "Quotation sent",
     when: "A quotation is emailed to the customer",
@@ -204,6 +205,11 @@ export const TEMPLATES = {
      and their own number, and none of them reuses the quotation's. */
   proforma_sent: {
     name: "proforma_sent",
+    document: true,
+    /* RUPEE-ONLY: the approved wording already prints ₹ (or INR) before
+       the blank, so the blank takes a bare Indian-grouped number and the
+       template may only describe an INR document. */
+    money: "rupee",
     footer: FOOTER_REPLY,
     fresh: true,
     label: "Proforma invoice sent",
@@ -213,7 +219,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "proformaNo", label: "Proforma number" },
-      { key: "amount", label: "Amount with currency", kind: "amount" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
       { key: "validTill", label: "Valid till", kind: "date" },
     ],
   },
@@ -241,6 +247,10 @@ export const TEMPLATES = {
   },
   proforma_advance_reminder: {
     name: "proforma_advance_reminder",
+    /* RUPEE-ONLY: the approved wording already prints ₹ (or INR) before
+       the blank, so the blank takes a bare Indian-grouped number and the
+       template may only describe an INR document. */
+    money: "rupee",
     footer: FOOTER_REPLY,
     fresh: true,
     label: "Advance payment reminder",
@@ -261,7 +271,7 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "proformaNo", label: "Proforma number" },
-      { key: "amount", label: "Amount with currency", kind: "amount" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
       { key: "sharedOn", label: "Date shared", kind: "date" },
     ],
   },
@@ -284,6 +294,7 @@ export const TEMPLATES = {
      purpose, so like the proforma it refuses rather than going bare. */
   company_profile: {
     name: "company_profile",
+    document: true,
     footer: FOOTER_REPLY,
     fresh: true,
     label: "Company profile",
@@ -361,15 +372,43 @@ export const TEMPLATES = {
      So these build the whole phrase ("INR 1,20,000") in factsFor and
      pass it as plain text. The approved wording must therefore NOT put a
      currency symbol before the blank. */
+  /* ── the rupee tax invoice ──────────────────────────────────────────
+     USED FOR EVERY INR TAX INVOICE, and invoice_sent is used for none of
+     them. Meta approved this one with "INR" written into the sentence
+     and with the invoice attached as a header, which is what a customer
+     actually wants: the document, not a line saying one exists. Its
+     "Call accounts" button is part of the approved wording, so no button
+     parameters are ever sent with it. */
+  tax_invoice_notification: {
+    name: "tax_invoice_notification",
+    fresh: true,
+    document: true,
+    money: "rupee",
+    footer: FOOTER_REPLY,
+    label: "Tax invoice (INR)",
+    when: "A rupee tax invoice is issued to the customer",
+    /* No `auto` key: a person issues an invoice. */
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "invoiceNo", label: "Invoice number" },
+      { key: "invoiceDate", label: "Invoice date", kind: "date" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
+      { key: "dueOn", label: "Due date", kind: "date" },
+    ],
+  },
   invoice_sent: {
     name: "invoice_sent",
+    /* CURRENCY-INCLUDED: nothing precedes the blank in the approved
+       wording, so the value brings its own code -- "AED 4,500.00". */
+    money: "currency",
     /* Never submitted under any earlier name, so it goes to Meta as
        itself. Without this the loop below would ask for "invoice_sent_v2",
        which nobody has created, and every send would cost a failed
        round trip before falling back. */
     fresh: true,
     footer: FOOTER_REPLY,
-    label: "Invoice sent",
+    label: "Invoice sent (USD/AED)",
     when: "A tax invoice is emailed to the customer",
     /* NO `auto` KEY, DELIBERATELY. Nothing sends an invoice on a timer --
        a person presses Send on a document. Giving this a switch would put
@@ -385,6 +424,10 @@ export const TEMPLATES = {
   },
   receipt_voucher_sent: {
     name: "receipt_voucher_sent",
+    document: true,
+    /* CURRENCY-INCLUDED: nothing precedes the blank in the approved
+       wording, so the value brings its own code -- "AED 4,500.00". */
+    money: "currency",
     /* Never submitted under any earlier name, so it goes to Meta as
        itself. Without this the loop below would ask for "receipt_voucher_sent_v2",
        which nobody has created, and every send would cost a failed
@@ -407,6 +450,10 @@ export const TEMPLATES = {
   },
   payment_due_reminder: {
     name: "payment_due_reminder",
+    /* RUPEE-ONLY: the approved wording already prints ₹ (or INR) before
+       the blank, so the blank takes a bare Indian-grouped number and the
+       template may only describe an INR document. */
+    money: "rupee",
     footer: FOOTER_REPLY,
     label: "Payment due in 3 days",
     when: "Three days before an invoice falls due",
@@ -415,16 +462,83 @@ export const TEMPLATES = {
     params: [
       { key: "customer", label: "Customer name" },
       { key: "invoiceNo", label: "Invoice number" },
-      { key: "amount", label: "Amount with currency", kind: "amount" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
       { key: "dueOn", label: "Due date", kind: "date" },
     ],
   },
   payment_overdue_reminder: {
     name: "payment_overdue_reminder",
+    /* RUPEE-ONLY: the approved wording already prints ₹ (or INR) before
+       the blank, so the blank takes a bare Indian-grouped number and the
+       template may only describe an INR document. */
+    money: "rupee",
     footer: FOOTER_REPLY,
     label: "Payment overdue",
     when: "The day after the due date, then every seven days until paid",
     auto: "paymentOverdue",
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "invoiceNo", label: "Invoice number" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
+      { key: "dueOn", label: "Due date", kind: "date" },
+      { key: "daysOverdue", label: "Days overdue" },
+    ],
+  },
+  payment_received: {
+    name: "payment_received",
+    /* RUPEE-ONLY: the approved wording already prints ₹ (or INR) before
+       the blank, so the blank takes a bare Indian-grouped number and the
+       template may only describe an INR document. */
+    money: "rupee",
+    footer: FOOTER_NOTICE,
+    label: "Payment received",
+    when: "A payment is recorded",
+    auto: "paymentReceived",
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "amount", label: "Amount, bare", kind: "money" },
+      { key: "against", label: "Against" },
+    ],
+  },
+  /* ── the foreign-currency halves ────────────────────────────────────
+     THREE MESSAGES THAT EXIST TWICE AT META. A rupee template cannot
+     describe a dirham invoice: ₹ is in the sentence Meta approved, so
+     the figure would be stated in the wrong money to somebody being
+     asked to pay it. These are the same messages with nothing before
+     the amount blank. `fxFor` names the rupee half, and pickByCurrency
+     chooses between them from the document's own currency -- never
+     both for one document.
+
+     EACH SHARES ITS PARENT'S SWITCH. Turning on "payment due reminders"
+     is one decision; which half goes out is the invoice's business. */
+  payment_due_reminder_fx: {
+    name: "payment_due_reminder_fx",
+    fresh: true,
+    money: "currency",
+    fxFor: "payment_due_reminder",
+    auto: "paymentDue",
+    footer: FOOTER_REPLY,
+    label: "Payment due in 3 days (USD/AED)",
+    when: "Three days before a dollar or dirham invoice falls due",
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "invoiceNo", label: "Invoice number" },
+      { key: "amount", label: "Amount with currency", kind: "amount" },
+      { key: "dueOn", label: "Due date", kind: "date" },
+    ],
+  },
+  payment_overdue_reminder_fx: {
+    name: "payment_overdue_reminder_fx",
+    fresh: true,
+    money: "currency",
+    fxFor: "payment_overdue_reminder",
+    auto: "paymentOverdue",
+    footer: FOOTER_REPLY,
+    label: "Payment overdue (USD/AED)",
+    when: "A dollar or dirham invoice is past its due date",
     manual: true,
     params: [
       { key: "customer", label: "Customer name" },
@@ -434,17 +548,21 @@ export const TEMPLATES = {
       { key: "daysOverdue", label: "Days overdue" },
     ],
   },
-  payment_received: {
-    name: "payment_received",
-    footer: FOOTER_NOTICE,
-    label: "Payment received",
-    when: "A payment is recorded",
-    auto: "paymentReceived",
+  proforma_advance_reminder_fx: {
+    name: "proforma_advance_reminder_fx",
+    fresh: true,
+    money: "currency",
+    fxFor: "proforma_advance_reminder",
+    footer: FOOTER_REPLY,
+    label: "Advance reminder (USD/AED)",
+    when: "Sent by hand from a dollar or dirham proforma",
+    /* By hand only, like its rupee half. */
     manual: true,
     params: [
       { key: "customer", label: "Customer name" },
+      { key: "proformaNo", label: "Proforma number" },
       { key: "amount", label: "Amount with currency", kind: "amount" },
-      { key: "against", label: "Against" },
+      { key: "sharedOn", label: "Date shared", kind: "date" },
     ],
   },
   renewal_reminder: {
@@ -509,6 +627,76 @@ export const TEMPLATE_NAMES = Object.keys(TEMPLATES);
 
 /** The settings key for a template's automatic switch. */
 export const autoKeyOf = (name) => TEMPLATES[name]?.auto ?? "";
+
+
+/**
+ * Which half of a currency pair this document gets.
+ *
+ * Returns the template to actually send: the rupee half for an INR
+ * document, the `_fx` half for anything else, and the name unchanged
+ * for a template that has no second half. Either name can be passed in
+ * -- the caller asks for the message, and this decides the half.
+ */
+export function pickByCurrency(templateName, currency) {
+  const code = String(currency ?? "").trim().toUpperCase() || "INR";
+  const spec = TEMPLATES[templateName];
+  if (!spec) return templateName;
+  if (spec.fxFor) return code === "INR" ? spec.fxFor : templateName;
+  if (code === "INR") return templateName;
+  const fx = Object.entries(TEMPLATES).find(([, t]) => t.fxFor === templateName);
+  return fx ? fx[0] : templateName;
+}
+
+/** Whether this template may describe a document in this currency. */
+export function currencyFits(templateName, currency) {
+  const spec = TEMPLATES[templateName];
+  if (!spec || !spec.money) return { ok: true, why: "" };
+  const code = String(currency ?? "").trim().toUpperCase() || "INR";
+  if (spec.money === "currency" || code === "INR") return { ok: true, why: "" };
+  return { ok: false, why: "This template is for rupee documents only" };
+}
+
+/**
+ * Everything that must be true before a send is attempted.
+ *
+ * WHY A SINGLE GATE. Meta refuses a wrong blank count, an empty blank
+ * and a newline, each with a developer's error message, and a template
+ * with a document header sent without its file arrives as a message
+ * about a PDF that is not there. Checking here means the screen can say
+ * what is wrong in words the person can act on, before anything leaves.
+ */
+export function checkSend(templateName, values = [], opts = {}) {
+  const spec = TEMPLATES[templateName];
+  if (!spec) return { ok: false, why: `There is no template called ${templateName}.` };
+  if (values.length !== spec.params.length) {
+    return {
+      ok: false,
+      why: `“${spec.label}” takes ${spec.params.length} values and was given ${values.length}.`,
+    };
+  }
+  for (let i = 0; i < values.length; i += 1) {
+    const v = String(values[i] ?? "");
+    if (v.trim() === "") return { ok: false, why: `${spec.params[i].label} is empty, and Meta refuses an empty value.` };
+    if (/[\n\r\t]/.test(v)) return { ok: false, why: `${spec.params[i].label} runs onto a second line.` };
+  }
+  if (spec.document && !opts.document) return { ok: false, why: "PDF missing" };
+  const fits = currencyFits(templateName, opts.currency);
+  if (!fits.ok) return fits;
+  return { ok: true, why: "" };
+}
+
+/**
+ * A phone number as Meta wants it: digits only, country code included.
+ *
+ * A ten-digit number is Indian and gets 91; anything longer is already
+ * international and only loses its punctuation. A leading zero is a
+ * domestic trunk prefix and is never part of the number Meta wants.
+ */
+export function waPhone(raw) {
+  const digits = String(raw ?? "").replace(/[^0-9]/g, "").replace(/^0+/, "");
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
 
 /**
  * Turn named facts into the ordered list of strings Meta wants.
@@ -737,7 +925,12 @@ export function checkTemplate(templateName, approved) {
 for (const [key, spec] of Object.entries(TEMPLATES)) {
   const resubmitted = !spec.fresh;
   spec.metaName = resubmitted ? `${key}_v2` : key;
-  spec.legacyName = resubmitted ? key : "";
+  /* NEVER A FALLBACK. The _v2 wording is what is approved at Meta; the
+     name without the suffix is either gone or holds older wording whose
+     blanks no longer match what this table sends. Retrying under it
+     would fill the right values into the wrong sentence and report
+     success, which is worse than the refusal it replaced. */
+  spec.legacyName = "";
 }
 
 /* THE QUOTATION MESSAGE CARRIES THE QUOTATION. `quotation_sent_v2` is

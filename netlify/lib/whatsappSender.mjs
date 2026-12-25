@@ -109,7 +109,13 @@ export async function previewMessage(admin, {
        empty when nothing is, which is what the screen reads. */
     documentName: filename,
     /* Why there is no attachment, when the caller offered one. */
-    documentNote: pick.wantsPdf ? "" : (pdf?.bytes?.byteLength ? pick.why : ""),
+    /* THE REASON SURVIVES A MISSING FILE. This used to show pick.why only
+       when some bytes had arrived, so the one case that most needs
+       explaining -- a template that carries its document, opened with no
+       document -- previewed as a blank note and an empty template name,
+       which reads like the CRM is broken rather than like the PDF is
+       missing. */
+    documentNote: pick.wantsPdf ? "" : pick.why,
     /* WHAT THE RECORD DOES NOT HAVE. Not a warning any more — the send is
        refused outright rather than a vague message going to a customer. */
     willNotSend: missing.length > 0,

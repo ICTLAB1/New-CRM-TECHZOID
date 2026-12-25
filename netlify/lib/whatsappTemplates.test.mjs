@@ -152,10 +152,12 @@ describe("filling the blanks in order", () => {
      one it understates by a factor of eighty. So a money blank with no
      three-letter code is treated as empty and the send stops. */
   it("refuses an amount that does not say which currency it is in", () => {
-    for (const name of ["payment_due_reminder", "payment_overdue_reminder",
-                        "payment_received", "proforma_sent",
-                        "proforma_advance_reminder", "invoice_sent",
-                        "receipt_voucher_sent"]) {
+    /* THE CURRENCY-INCLUDED ONES ONLY. The rupee templates have the
+       symbol in the wording Meta approved, so their blank takes a bare
+       grouped number -- putting a code in it would print "₹INR 4,500". */
+    for (const name of ["invoice_sent", "receipt_voucher_sent",
+                        "payment_due_reminder_fx", "payment_overdue_reminder_fx",
+                        "proforma_advance_reminder_fx"]) {
       const bare = buildParams(name, { amount: 118000 });
       expect(bare.missing, `${name} let a bare number through`).toContain("amount");
 
@@ -210,10 +212,17 @@ describe("the templates, as a set", () => {
       "proforma_sent", "proforma_followup", "proforma_advance_reminder",
       "company_profile",
       "order_confirmed", "order_delivered", "licence_delivered",
-      /* Sending a document, as opposed to chasing one. Both carry their
-         own currency in the amount blank -- see whatsappTemplates.mjs. */
+      /* The rupee tax invoice, which every INR invoice uses, and the
+         currency-carrying one for the invoices it cannot serve. */
+      "tax_invoice_notification",
       "invoice_sent", "receipt_voucher_sent",
-      "payment_due_reminder", "payment_overdue_reminder", "payment_received", "renewal_reminder",
+      "payment_due_reminder", "payment_overdue_reminder", "payment_received",
+      /* The foreign-currency halves of three rupee messages. Separate
+         approved templates, not a formatting switch -- the rupee wording
+         has the symbol in the sentence Meta approved. */
+      "payment_due_reminder_fx", "payment_overdue_reminder_fx",
+      "proforma_advance_reminder_fx",
+      "renewal_reminder",
       /* The review request, added last and deliberately at the end: it is
          the only template here that no automatic job may fire. */
       "customer_review_request",
@@ -238,20 +247,24 @@ describe("the templates, as a set", () => {
     );
     expect(wire).toEqual({
       /* Resubmitted as _v2, with the original kept to fall back to. */
-      quotation_sent: ["quotation_sent_v2", "quotation_sent"],
-      quotation_followup: ["quotation_followup_v2", "quotation_followup"],
+      quotation_sent: ["quotation_sent_v2", ""],
+      quotation_followup: ["quotation_followup_v2", ""],
       /* Never submitted before, so no _v2 and nothing to fall back to. */
       order_confirmed: ["order_confirmed", ""],
-      order_delivered: ["order_delivered_v2", "order_delivered"],
-      licence_delivered: ["licence_delivered_v2", "licence_delivered"],
+      tax_invoice_notification: ["tax_invoice_notification", ""],
+      payment_due_reminder_fx: ["payment_due_reminder_fx", ""],
+      payment_overdue_reminder_fx: ["payment_overdue_reminder_fx", ""],
+      proforma_advance_reminder_fx: ["proforma_advance_reminder_fx", ""],
+      order_delivered: ["order_delivered_v2", ""],
+      licence_delivered: ["licence_delivered_v2", ""],
       /* Never submitted before, so there is nothing to fall back to and
          no _v2: these go to Meta under their own names. */
       invoice_sent: ["invoice_sent", ""],
       receipt_voucher_sent: ["receipt_voucher_sent", ""],
-      payment_due_reminder: ["payment_due_reminder_v2", "payment_due_reminder"],
-      payment_overdue_reminder: ["payment_overdue_reminder_v2", "payment_overdue_reminder"],
-      payment_received: ["payment_received_v2", "payment_received"],
-      renewal_reminder: ["renewal_reminder_v2", "renewal_reminder"],
+      payment_due_reminder: ["payment_due_reminder_v2", ""],
+      payment_overdue_reminder: ["payment_overdue_reminder_v2", ""],
+      payment_received: ["payment_received_v2", ""],
+      renewal_reminder: ["renewal_reminder_v2", ""],
       /* Created once, under their own names: no _v2 exists to prefer and
          no older name to fall back to. */
       proforma_sent: ["proforma_sent", ""],
@@ -289,8 +302,25 @@ describe("the templates, as a set", () => {
   });
 
   it("gives every message that can send itself its own switch", () => {
-    const keys = TEMPLATE_NAMES.map((n) => TEMPLATES[n].auto).filter(Boolean);
+    /* A CURRENCY PAIR IS ONE MESSAGE, so it has one switch. The rule
+       below exists because two DIFFERENT messages sharing a key would
+       silently stop one nobody meant to stop; the rupee and foreign
+       halves of "payment overdue" are not two messages, and stopping
+       both together is the only sane reading of turning it off. Making
+       them separate switches would mean somebody could turn off
+       overdue chasing and still chase a dirham invoice. */
+    const own = TEMPLATE_NAMES.filter((n) => !TEMPLATES[n].fxFor);
+    const keys = own.map((n) => TEMPLATES[n].auto).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
+
+    /* And a foreign half shares ITS OWN parent's switch, not some
+       other message's. */
+    for (const name of TEMPLATE_NAMES) {
+      const spec = TEMPLATES[name];
+      if (!spec.fxFor) continue;
+      expect(spec.auto ?? "", `${name} does not follow ${spec.fxFor}`)
+        .toBe(TEMPLATES[spec.fxFor].auto ?? "");
+    }
     /* Every one that is not sent by hand alone has a switch to turn it off
        with. Two switches sharing a key would silently turn off a message
        nobody meant to stop, which is what the uniqueness above is for. */
