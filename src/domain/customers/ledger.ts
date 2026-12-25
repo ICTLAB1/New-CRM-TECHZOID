@@ -161,6 +161,17 @@ export interface LedgerRow {
   /** This invoice has been written off: it is history, not a debt. */
   writtenOff: boolean;
   /**
+   * The bill this line came from, on the invoice line only.
+   *
+   * CARRIED RATHER THAN PARSED BACK OUT OF `id`. The id is
+   * `invoice:<bill id>` and a caller could slice the prefix off, but then
+   * every caller owns a copy of that format and the day the prefix changes
+   * they all break quietly. The screen that needs this wants the invoice's
+   * uploaded file, and showing the wrong customer's invoice is not a
+   * failure anybody would notice from the screen.
+   */
+  billId?: string;
+  /**
    * The document this line bills, on the invoice line only.
    *
    * REPORTED: "Everything must be interconnected." A statement that
@@ -304,6 +315,7 @@ export function buildStatement(
 
     rows.push({
       id: `invoice:${bill.id}`,
+      billId: bill.id,
       kind: "invoice",
       on: day(bill.invoiceDate),
       label: `Invoice ${bill.invoiceNo || "(no number)"}`,

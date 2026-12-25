@@ -82,6 +82,41 @@ export async function listAttachments(
 }
 
 /**
+ * Everything attached to any of several records of one type, newest first.
+ *
+ * WHY THIS EXISTS. An invoice uploaded from a customer's account is
+ * attached to the BILL it raises, not to the customer — which is right,
+ * because the file is that bill's evidence and follows it to the Payment
+ * Tracker. But it meant the customer's own panel, which lists attachments
+ * for `customer`, never showed the invoice somebody had just uploaded
+ * there. The file was stored and was findable only by leaving the customer
+ * and hunting through the tracker for the bill.
+ *
+ * One query rather than one per bill: a customer with forty invoices is
+ * forty round trips to fill one list, and the list is drawn on open.
+ *
+ * An empty `recordIds` short-circuits. Postgres would accept `in ()` but
+ * returns everything of that type for the company, which on this table is
+ * every bill's file in the business — exactly the wrong answer, and one
+ * that would look plausible on a screen.
+ */
+export async function listAttachmentsForMany(
+  recordType: AttachableType,
+  recordIds: readonly string[],
+): Promise<Attachment[]> {
+  const ids = [...new Set(recordIds.filter((id) => typeof id === "string" && id !== ""))];
+  if (ids.length === 0) return [];
+  const { data, error } = await getDb()
+    .from("attachments")
+    .select("*")
+    .eq("record_type", recordType)
+    .in("record_id", ids)
+    .order("created_at", { ascending: false });
+  if (error) throw new AttachmentError(error.message);
+  return ((data as AttachmentRow[] | null) ?? []).map(rowToAttachment);
+}
+
+/**
  * Put a file against a record.
  *
  * `checkFile` runs first so an oversized or disallowed file is refused

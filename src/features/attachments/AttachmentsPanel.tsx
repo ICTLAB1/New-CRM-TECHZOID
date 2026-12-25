@@ -397,7 +397,7 @@ export function AttachmentsPanel({
  * "Open in a new tab" stays, because a PDF in a full browser tab is a better
  * reader than any frame — this is for the glance, not for the read.
  */
-function AttachmentPreview({ attachment, open = true, onClose }: { attachment: Attachment; open?: boolean; onClose: () => void }) {
+export function AttachmentPreview({ attachment, open = true, onClose }: { attachment: Attachment; open?: boolean; onClose: () => void }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
 

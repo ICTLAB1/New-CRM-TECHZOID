@@ -7,6 +7,7 @@ import { SendInvoiceWhatsAppDialog } from "./SendInvoiceWhatsAppDialog";
 import type { PaymentBill } from "../../data/paymentTracker";
 import type { IntegrationsApi } from "../../integrations/api";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
+import { BillFilesPanel } from "./BillFilesPanel";
 import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
@@ -39,7 +40,7 @@ import { CustomerWhatsApp } from "../whatsapp/CustomerWhatsApp";
 import type { CustomerProfile } from "../../domain/customers/profile";
 import { addNote } from "../../domain/customers/notes";
 import { askBeforeSave, useConfirmedAction } from "../../components/useConfirmedAction";
-import { Button, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
+import { Button, Card, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { applyCountry, applyGstin, customerLabel, type Customer } from "../../domain/customers/customer";
 import { agoLabel, lastRequest, type FeedbackRequest } from "../../domain/feedback/history";
@@ -382,6 +383,16 @@ export function CustomerSheet({
   /* Worked out once: the dialog's title, its body, its button and what
      the confirm then does all have to be the same decision. */
   const retractPlan = retracting ? retraction(retracting, profile?.statement) : null;
+
+  /* EVERY BILL OF THIS CUSTOMER'S, so their uploaded invoices can be found
+     from their own account. Taken from the statement because the statement
+     is built from all of them — the outstanding list holds only the unpaid,
+     and a settled invoice is exactly what somebody comes back for months
+     later. No reload counter is needed: an upload raises a bill, the bill
+     changes this list, and the list is what the panel watches. */
+  const billIds = (profile?.statement.rows ?? [])
+    .map((r) => r.billId)
+    .filter((id): id is string => typeof id === "string" && id !== "");
 
   const doRetract = async (row: LedgerRow) => {
     const plan = retraction(row, profile?.statement);
@@ -1257,6 +1268,15 @@ export function CustomerSheet({
           currentUser={{ id: currentUser?.id ?? "", name: currentUser?.name ?? "", role: currentUser?.role }}
           title="Documents"
         />
+        {/* THE INVOICES THEMSELVES, which live on their bills rather than
+            on the customer — see BillFilesPanel for why that is right and
+            why they still have to be reachable from here. Below the
+            customer's own files because those are what somebody attached
+            deliberately to the account; these arrived as a side-effect of
+            billing. */}
+        <Card title="Invoices uploaded for this customer">
+          <BillFilesPanel billIds={billIds} />
+        </Card>
         </div>
         ) : null}
 

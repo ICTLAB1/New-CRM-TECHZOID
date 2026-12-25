@@ -504,3 +504,36 @@ describe("an allocation that only half landed", () => {
     expect(s.unmarkedAdvance).toBe(121250);
   });
 });
+
+/**
+ * The bill behind an invoice line.
+ *
+ * Carried on the row so the account panel can find that invoice's uploaded
+ * file. Parsed back out of `id` by a caller it would be one copy of the id
+ * format per caller, and showing one customer's invoice under another's
+ * name is not a failure anybody would spot from the screen.
+ */
+describe("an invoice line names its bill", () => {
+  const bill = (over: Record<string, unknown> = {}) => ({
+    id: "b-77", invoiceNo: "TZ/INV/2627/0042", invoiceDate: "2026-12-11",
+    dueOn: "2026-12-26", amount: 118000, balance: 118000, currency: "INR",
+    daysOverdue: 0, status: "open", payments: [], ...over,
+  });
+
+  it("carries the bill id on the invoice row", () => {
+    const st = buildStatement([bill()] as never);
+    const row = st.rows.find((r) => r.kind === "invoice");
+    expect(row?.billId).toBe("b-77");
+  });
+
+  /* A payment is not a bill, and a payment row claiming one would put a
+     file under the wrong line. */
+  it("leaves it off a payment row", () => {
+    const st = buildStatement(
+      [bill({ payments: [{ id: "p1", date: "2026-12-20", amount: 118000, method: "NEFT" }] })] as never,
+    );
+    const paid = st.rows.find((r) => r.kind === "payment");
+    expect(paid).toBeTruthy();
+    expect(paid?.billId).toBeUndefined();
+  });
+});
