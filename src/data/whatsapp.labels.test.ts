@@ -88,7 +88,10 @@ describe("the name each message is sent as at Meta", () => {
          presses Send on the document itself. Listed in sorted order
          because the assertion sorts the keys. */
       "invoice_sent",
-      "licence_delivered", "order_delivered", "payment_due_reminder",
+      "licence_delivered",
+      /* The step that had no message: an order accepted and under way. */
+      "order_confirmed",
+      "order_delivered", "payment_due_reminder",
       "payment_overdue_reminder", "payment_received", "proforma_advance_reminder",
       "proforma_followup", "proforma_sent", "quotation_followup",
       "quotation_sent",

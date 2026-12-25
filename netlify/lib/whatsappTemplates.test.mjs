@@ -187,7 +187,7 @@ describe("the templates, as a set", () => {
       "quotation_sent", "quotation_followup",
       "proforma_sent", "proforma_followup", "proforma_advance_reminder",
       "company_profile",
-      "order_delivered", "licence_delivered",
+      "order_confirmed", "order_delivered", "licence_delivered",
       /* Sending a document, as opposed to chasing one. Both carry their
          own currency in the amount blank -- see whatsappTemplates.mjs. */
       "invoice_sent", "receipt_voucher_sent",
@@ -218,6 +218,8 @@ describe("the templates, as a set", () => {
       /* Resubmitted as _v2, with the original kept to fall back to. */
       quotation_sent: ["quotation_sent_v2", "quotation_sent"],
       quotation_followup: ["quotation_followup_v2", "quotation_followup"],
+      /* Never submitted before, so no _v2 and nothing to fall back to. */
+      order_confirmed: ["order_confirmed", ""],
       order_delivered: ["order_delivered_v2", "order_delivered"],
       licence_delivered: ["licence_delivered_v2", "licence_delivered"],
       /* Never submitted before, so there is nothing to fall back to and

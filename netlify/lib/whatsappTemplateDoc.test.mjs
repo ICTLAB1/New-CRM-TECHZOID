@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { TEMPLATES, FOOTER_NOTICE, FOOTER_REPLY, SEND_LANGUAGE } from "./whatsappTemplates.mjs";
 
 /**
- * The submission document and the code must agree.
+ * The submission document and the code must agree, FOR EVERY TEMPLATE.
  *
  * WHY THIS TEST EXISTS. docs/whatsapp-templates.md is pasted into Meta's
  * WhatsApp Manager by a person, and what they paste becomes the approved
@@ -12,54 +12,96 @@ import { TEMPLATES, FOOTER_NOTICE, FOOTER_REPLY, SEND_LANGUAGE } from "./whatsap
  * customer does not get their invoice, and the log says the blank count
  * disagrees. That has happened once already, to customer_review_request.
  *
- * So the document's blank tables are checked against TEMPLATES here. It
- * cannot check what is actually live in Meta; it can make sure we never
- * hand somebody instructions that were already wrong on paper.
+ * It used to spot-check four templates, because only four had their wording
+ * written out. Every template has a body now, so every template is checked:
+ * a spot check is a test of which sections somebody had written the day it
+ * was put there, which is not the thing worth holding still.
+ *
+ * It cannot check what is live at Meta. It can make sure we never hand
+ * somebody instructions that were already wrong on paper.
  */
 const DOC = readFileSync(new URL("../../docs/whatsapp-templates.md", import.meta.url), "utf8");
 
+/**
+ * The section for one template, found by its NUMBERED HEADING.
+ *
+ * Anchored on "### 7. `receipt_voucher_sent`" rather than on the bare name,
+ * because several names also appear in the prose and in the "which of these
+ * actually send" lists, and splitting on the name lands on whichever came
+ * first. A stage heading ("## Stage 4") can fall before the next template,
+ * so the section ends at whichever comes sooner.
+ */
+function sectionOf(metaName) {
+  const head = DOC.search(new RegExp(`^### \\d+\\. \`${metaName}\``, "m"));
+  if (head < 0) return null;
+  const next = DOC.indexOf("\n### ", head + 1);
+  const end = next === -1 ? DOC.length : next;
+  const stage = DOC.indexOf("\n## ", head + 1);
+  return DOC.slice(head, stage !== -1 && stage < end ? stage : end);
+}
+
+/* The body a person pastes, taken out of the first fenced block. */
+const bodyOf = (metaName) => (sectionOf(metaName)?.split("```")[1] ?? "").trim();
+
+const named = Object.values(TEMPLATES).map((t) => [t.metaName, t]);
+
 describe("the template document and the code", () => {
-  const detailed = ["invoice_sent", "receipt_voucher_sent", "order_delivered", "licence_delivered"];
+  it("writes out a section for every template the CRM can send", () => {
+    for (const [metaName] of named) {
+      expect(sectionOf(metaName), `${metaName} has no section`).toBeTruthy();
+    }
+  });
 
-  /* ANCHOR ON THE HEADING, NOT THE FIRST MENTION. Several of these names
-     appear in prose above their own section ("order_delivered and
-     licence_delivered have been defined..."), and splitting on the bare
-     name lands on that sentence instead of the template's body. */
-  const sectionOf = (name) => {
-    /* Match the numbered heading itself ("## 3. `order_delivered`"), so a
-       mention of the name in the prose above cannot be mistaken for the
-       start of its section. */
-    const head = DOC.search(new RegExp(`^## \\d+\\. \\\`${name}\\\``, "m"));
-    expect(head, `${name} has no section of its own`).toBeGreaterThan(-1);
-    const next = DOC.indexOf("\n## ", head + 1);
-    return DOC.slice(head, next === -1 ? undefined : next);
-  };
-
-
-  it("writes out every template that has a full body", () => {
-    for (const name of detailed) expect(DOC, name).toContain(`\`${name}\``);
+  it("gives every template a body to paste", () => {
+    for (const [metaName] of named) {
+      expect(bodyOf(metaName), `${metaName} has no body`).not.toBe("");
+    }
   });
 
   it("promises the blank count the code actually fills", () => {
-    for (const name of detailed) {
-      const section = sectionOf(name);
-      const stated = section.match(/\*\*Blanks:\*\* (\d+)/)?.[1];
-      expect(Number(stated), `${name} blank count`).toBe(TEMPLATES[name].params.length);
+    for (const [metaName, spec] of named) {
+      const stated = sectionOf(metaName)?.match(/(\d+) blanks?/)?.[1];
+      expect(Number(stated), `${metaName} blank count`).toBe(spec.params.length);
     }
   });
 
-  /* The body a person pastes must use every blank the CRM fills, and no
-     others: {{5}} in the wording with four params is a rejected send. */
-  it("uses exactly the blanks the body is given", () => {
-    for (const name of detailed) {
-      const body = sectionOf(name).split("```")[1] ?? "";
-      const used = [...new Set([...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort();
-      const expected = TEMPLATES[name].params.map((_, i) => i + 1);
-      expect(used, `${name} body blanks`).toEqual(expected);
+  /* The body must use every blank the CRM fills and no others: a {{5}} in
+     wording the CRM fills with four values is a refused send. */
+  it("uses exactly the blanks each template is given", () => {
+    for (const [metaName, spec] of named) {
+      const used = [...new Set([...bodyOf(metaName).matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))]
+        .sort((a, b) => a - b);
+      expect(used, `${metaName} body blanks`).toEqual(spec.params.map((_, i) => i + 1));
     }
   });
 
-  it("quotes the footers word for word", () => {
+  /* Meta rejects a body that opens or closes on a blank. */
+  it("never opens or closes a body on a blank", () => {
+    for (const [metaName] of named) {
+      const body = bodyOf(metaName);
+      expect(body.startsWith("{{"), `${metaName} opens on a blank`).toBe(false);
+      expect(body.endsWith("}}"), `${metaName} closes on a blank`).toBe(false);
+    }
+  });
+
+  /* Two adjacent blanks are also refused. */
+  it("puts words between neighbouring blanks", () => {
+    for (const [metaName] of named) {
+      expect(bodyOf(metaName), `${metaName} has two blanks running together`)
+        .not.toMatch(/\}\}[ \t]*\{\{/);
+    }
+  });
+
+  it("names the right footer for each template", () => {
+    for (const [metaName, spec] of named) {
+      const notice = spec.footer === FOOTER_NOTICE;
+      const saysNotice = /\*\*Notice\*\* footer/.test(sectionOf(metaName) ?? "");
+      expect(saysNotice, `${metaName} should be the ${notice ? "notice" : "reply"} footer`)
+        .toBe(notice);
+    }
+  });
+
+  it("quotes both footers word for word", () => {
     expect(DOC).toContain(FOOTER_NOTICE);
     expect(DOC).toContain(FOOTER_REPLY);
   });
@@ -68,16 +110,37 @@ describe("the template document and the code", () => {
     expect(DOC).toContain(`\`${SEND_LANGUAGE}\``);
   });
 
-  /* The key never rides on WhatsApp. The document is where somebody
+  /* THE KEY NEVER RIDES ON WHATSAPP. The document is exactly where somebody
      creating the template would get the idea to add a blank for one. */
   it("tells whoever creates licence_delivered not to add a key blank", () => {
-    /* Collapse the wrapping first: the sentence is split across two lines
-       in the file, and a contains() on the raw text would miss it. */
-    const prose = sectionOf("licence_delivered").replace(/\s+/g, " ").toLowerCase();
-    expect(prose).toContain("never be added to it");
+    const prose = (sectionOf("licence_delivered_v2") ?? "").replace(/\s+/g, " ").toLowerCase();
+    expect(prose).toContain("never add a blank for the key");
   });
 
-  it("lists every template somewhere, so none is forgotten at submission", () => {
-    for (const name of Object.keys(TEMPLATES)) expect(DOC, name).toContain(name);
+  /* The CRM stores no auto-renew flag, so the renewal wording must not claim
+     a subscription renews by itself: for one the customer has already
+     stopped, "there is nothing to do" would be badly wrong. */
+  it("does not promise an automatic renewal the CRM cannot know about", () => {
+    expect(bodyOf("renewal_reminder_v2").toLowerCase())
+      .not.toMatch(/renews automatically|automatic(ally)? renew/);
+    expect((sectionOf("renewal_reminder_v2") ?? "").replace(/\s+/g, " ").toLowerCase())
+      .toContain("no auto-renew flag");
+  });
+
+  /* A currency symbol in front of a blank that already carries its own
+     currency renders as "₹INR 1,18,000". */
+  it("puts no currency symbol before the blanks that carry their own", () => {
+    for (const metaName of ["invoice_sent", "receipt_voucher_sent"]) {
+      expect(bodyOf(metaName), `${metaName} double-prints the currency`)
+        .not.toMatch(/[₹$€£]\s*\{\{/);
+    }
+  });
+
+  /* The bare-number money templates are the mirror image: their blank has no
+     currency, so the wording must supply one or the amount is ambiguous. */
+  it("names a currency in the templates whose amount blank carries none", () => {
+    for (const metaName of ["proforma_sent", "payment_due_reminder_v2", "payment_received_v2"]) {
+      expect(bodyOf(metaName), `${metaName} prints a bare amount`).toMatch(/₹\s*\{\{/);
+    }
   });
 });

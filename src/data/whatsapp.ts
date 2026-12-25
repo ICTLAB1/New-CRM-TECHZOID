@@ -324,6 +324,7 @@ export const WHATSAPP_LABELS: Record<string, string> = {
   proforma_followup: "Proforma follow-up",
   proforma_advance_reminder: "Advance payment reminder",
   company_profile: "Company profile",
+  order_confirmed: "Order confirmed",
   order_delivered: "Order delivered",
   licence_delivered: "Licence keys sent",
   invoice_sent: "Invoice sent",
@@ -342,7 +343,7 @@ export const WHATSAPP_FOR: Record<string, readonly string[]> = {
      the two chasers are below it in the chooser, where somebody looking for
      one will find them. */
   proforma: ["proforma_sent", "proforma_followup", "proforma_advance_reminder"],
-  order: ["order_delivered", "licence_delivered"],
+  order: ["order_confirmed", "order_delivered", "licence_delivered"],
   invoice: ["invoice_sent"],
   receipt: ["receipt_voucher_sent"],
   bill: ["payment_due_reminder", "payment_overdue_reminder", "payment_received"],

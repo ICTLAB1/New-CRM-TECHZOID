@@ -36,46 +36,122 @@ This is the pattern worth moving the others to; see *What is still open*.
 
 ---
 
-# The two new ones
+# Every step of the journey, in order
 
-These are what you asked for, and neither existed before. Both are marked
-`fresh: true` in code, meaning they go to Meta **under their own name** — do
-not add a `_v2` suffix.
+Sixteen templates. Each one is a point where the CRM already knows
+something the customer is waiting to hear. Create them all, or create the
+ones you will actually use — but create each one under the **exact name in
+its heading**: several carry a `_v2` suffix and the CRM asks Meta for that
+name first.
 
-## 1. `invoice_sent` — sending a tax invoice
+Every template below is **Category: Utility** and **Language: `en`**.
 
-- **Category:** Utility · **Language:** `en` · **Blanks:** 4
-- **Footer:** `Automated message. Reply here or ask your salesperson.`
+The two footers, verbatim:
 
-**Body — paste this:**
+| | |
+|---|---|
+| **Notice** | `Automated message. No reply needed — ask your salesperson.` |
+| **Reply** | `Automated message. Reply here or ask your salesperson.` |
+
+---
+
+## Stage 1 — Before they have bought anything
+
+### 1. `company_profile` — introducing ourselves
+2 blanks · Reply footer · *sent by hand, carries the profile PDF*
 
 ```
 Hello {{1}},
 
-Your invoice {{2}} for {{3}} is on its way to you by email.
+Thank you for your time today. I have attached {{2}}'s company profile, which sets out the products we supply and the certifications we hold.
 
-Payment is due by {{4}}. If anything on it needs correcting, tell us before you pay and we will raise a revised invoice.
-
-Thank you for your business.
+If you would like pricing on anything in it, tell me what you need and roughly how many users, and I will send a quotation.
 ```
 
-| Blank | Filled with | Example |
-|---|---|---|
-| `{{1}}` | Customer name | `Acme Industries` |
-| `{{2}}` | Invoice number | `TZ/INV/26-27/0042` |
-| `{{3}}` | **Amount, currency included** | `INR 1,18,000` |
-| `{{4}}` | Due date | `10 Dec 2026` |
+`{{1}}` customer · `{{2}}` our company name
 
-## 2. `receipt_voucher_sent` — the payment receipt
+---
 
-- **Category:** Utility · **Language:** `en` · **Blanks:** 4
-- **Footer:** `Automated message. No reply needed — ask your salesperson.`
+## Stage 2 — Quotation
 
-It gets the *no reply needed* footer because a receipt is the **end** of a
-conversation about money — it confirms what already happened and asks for
-nothing. An invoice is the start of one, and keeps the reply footer.
+### 2. `quotation_sent_v2` — quotation issued
+4 blanks · Reply footer
 
-**Body — paste this:**
+```
+Hello {{1}},
+
+Your quotation {{2}} for {{3}} has been emailed to you.
+
+It holds good until {{4}}. If you would like anything changed — quantities, a different plan, a longer term — reply here and we will revise it.
+```
+
+`{{1}}` customer · `{{2}}` quote no · `{{3}}` product · `{{4}}` valid till
+
+### 3. `quotation_followup_v2` — no answer after three days
+4 blanks · Reply footer
+
+```
+Hello {{1}},
+
+Just checking you received quotation {{2}} for {{3}}, which we sent on {{4}}.
+
+If the pricing or the quantities need adjusting, tell us and we will rework it. If the timing is wrong, let us know roughly when to come back to you.
+```
+
+`{{1}}` customer · `{{2}}` quote no · `{{3}}` product · `{{4}}` date it was shared
+
+---
+
+## Stage 3 — Proforma invoice
+
+### 4. `proforma_sent` — PI issued
+4 blanks · Reply footer · **amount is a bare number, see Money above**
+
+```
+Hello {{1}},
+
+Your proforma invoice {{2}} for ₹{{3}} has been emailed to you.
+
+It is valid until {{4}}. Once the payment reaches us we will raise the order and send you a receipt.
+```
+
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare · `{{4}}` valid till
+
+### 5. `proforma_followup` — no answer after three days
+4 blanks · Reply footer
+
+```
+Hello {{1}},
+
+Checking in on proforma invoice {{2}} for {{3}}, sent on {{4}}.
+
+If you need it reissued in a different name, split across entities, or with a revised quantity, reply here and we will sort it out.
+```
+
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` product · `{{4}}` date it was shared
+
+### 6. `proforma_advance_reminder` — asking for the advance
+4 blanks · Reply footer · **amount is a bare number**
+
+```
+Hello {{1}},
+
+A reminder about the advance of ₹{{3}} against proforma invoice {{2}}, which we sent on {{4}}.
+
+We will raise the order as soon as it reaches us. If the payment is already on its way, reply with the reference so we can match it.
+```
+
+`{{1}}` customer · `{{2}}` proforma no · `{{3}}` amount, bare · `{{4}}` date it was shared
+
+---
+
+## Stage 4 — Money in
+
+### 7. `receipt_voucher_sent` — payment receipt
+4 blanks · **Notice** footer · *amount arrives with its currency*
+
+A receipt is the end of a conversation about money, not the start of one,
+which is why it gets the notice footer.
 
 ```
 Hello {{1}},
@@ -87,26 +163,50 @@ Your receipt voucher {{2}} is attached and has also been emailed to you. Please 
 Thank you.
 ```
 
-| Blank | Filled with | Example |
-|---|---|---|
-| `{{1}}` | Customer name | `Acme Industries` |
-| `{{2}}` | Voucher number | `RV/26-27/0006` |
-| `{{3}}` | **Amount, currency included** | `AED 4,500` |
-| `{{4}}` | What it is against | `advance on proforma TZ/PI/0007` |
+`{{1}}` customer · `{{2}}` voucher no · `{{3}}` **amount with currency** · `{{4}}` what it is against
+
+### 8. `payment_received_v2` — payment recorded
+3 blanks · **Notice** footer · **amount is a bare number**
+
+```
+Hello {{1}},
+
+We have received ₹{{2}} against {{3}}.
+
+Thank you. Your account has been updated and a receipt will follow by email.
+```
+
+`{{1}}` customer · `{{2}}` amount, bare · `{{3}}` what it is against
 
 ---
 
-# The order-status pair (already defined, never wired)
+## Stage 5 — The order
 
-`order_delivered` and `licence_delivered` have been defined in code for some
-time. `order_delivered` is sent from the Orders screen. **`licence_delivered`
-is defined but no code has ever called it** — create it anyway, because it is
-what the new Order update dialog should use.
+### 9. `order_confirmed` — order accepted and under way
+3 blanks · Reply footer
 
-## 3. `order_delivered`
+**This step had no message at all until now.** "We have your order and are
+working on it" is the single update a waiting customer most wants, and
+nothing could send it.
 
-- **Category:** Utility · **Language:** `en` · **Blanks:** 4
-- **Footer:** `Automated message. No reply needed — ask your salesperson.`
+It gets the reply footer on purpose: a confirmation is exactly when
+somebody notices the quantity is wrong, and that correction needs to
+arrive before the licences are bought, not after.
+
+```
+Hello {{1}},
+
+Thank you — we have your order {{2}} and work on it has started.
+
+Ordered: {{3}}
+
+Please check that is right. If anything needs changing, reply here today and we will amend it before we buy.
+```
+
+`{{1}}` customer · `{{2}}` order no · `{{3}}` items
+
+### 10. `order_delivered_v2` — order completed
+4 blanks · **Notice** footer
 
 ```
 Hello {{1}},
@@ -119,16 +219,13 @@ Completed on: {{4}}
 The full details are in the email we have sent you.
 ```
 
-`{{1}}` customer · `{{2}}` order number · `{{3}}` items · `{{4}}` date
+`{{1}}` customer · `{{2}}` order no · `{{3}}` items · `{{4}}` date
 
-## 4. `licence_delivered`
+### 11. `licence_delivered_v2` — activation keys issued
+4 blanks · **Notice** footer
 
-- **Category:** Utility · **Language:** `en` · **Blanks:** 4
-- **Footer:** `Automated message. No reply needed — ask your salesperson.`
-
-**The activation key is deliberately not in this message, and must never be
-added to it.** WhatsApp is the nudge; the key travels by email only. If a blank
-for a key is ever added here, the CRM will refuse to fill it.
+> **Never add a blank for the key itself.** Keys travel by email only. A
+> fifth blank here makes the counts disagree and the CRM refuses to send.
 
 ```
 Hello {{1}},
@@ -138,51 +235,125 @@ The licences for {{2}} on order {{3}} have been issued.
 The activation details and the steps to redeem them have been emailed to {{4}}. Please check that inbox, including the spam folder.
 ```
 
-`{{1}}` customer · `{{2}}` product · `{{3}}` order number · `{{4}}` email it went to
+`{{1}}` customer · `{{2}}` product · `{{3}}` order no · `{{4}}` email it went to
 
 ---
 
-# The rest, for completeness
+## Stage 6 — Invoice and collection
 
-These already exist in code. If they are **already approved in WhatsApp
-Manager, leave their wording alone** — only the blank count has to agree with
-this table. Recreate from this list only if a template is missing or rejected.
+### 12. `invoice_sent` — tax invoice issued
+4 blanks · Reply footer · *amount arrives with its currency*
 
-| Template | Blanks, in order | Footer |
-|---|---|---|
-| `quotation_sent` | customer, quote no, product, valid till | reply |
-| `quotation_followup` | customer, quote no, product, shared on | reply |
-| `proforma_sent` | customer, proforma no, **amount**, valid till | reply |
-| `proforma_followup` | customer, proforma no, product, shared on | reply |
-| `proforma_advance_reminder` | customer, proforma no, **amount**, shared on | reply |
-| `company_profile` | customer, our company name | reply |
-| `payment_due_reminder` | customer, invoice no, **amount**, due on | reply |
-| `payment_overdue_reminder` | customer, invoice no, **amount**, due on, days overdue | reply |
-| `payment_received` | customer, **amount**, what it is against | notice |
-| `renewal_reminder` | customer, product, renews on | reply |
-| `customer_review_request` | customer | reply |
+```
+Hello {{1}},
 
-**Bold amount** = fills with a bare number, no currency. Its wording must name
-the currency, and it is then rupee-only.
+Your invoice {{2}} for {{3}} is on its way to you by email.
 
-Several of these go to Meta as `<name>_v2` with the original kept as a
-fallback. `netlify/lib/whatsappTemplates.mjs` is the authority on which; do not
-guess from this table.
+Payment is due by {{4}}. If anything on it needs correcting, tell us before you pay and we will raise a revised invoice.
+
+Thank you for your business.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` **amount with currency** · `{{4}}` due date
+
+### 13. `payment_due_reminder_v2` — due in three days
+4 blanks · Reply footer · **amount is a bare number**
+
+```
+Hello {{1}},
+
+A friendly reminder that invoice {{2}} for ₹{{3}} falls due on {{4}}.
+
+If it is already paid, please ignore this and let us know the reference so we can match it.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare · `{{4}}` due date
+
+### 14. `payment_overdue_reminder_v2` — overdue
+**5 blanks** · Reply footer · **amount is a bare number**
+
+```
+Hello {{1}},
+
+Invoice {{2}} for ₹{{3}} was due on {{4}} and is now {{5}} days overdue.
+
+If there is a problem with the invoice or the payment is already on its way, reply here and we will sort it out.
+```
+
+`{{1}}` customer · `{{2}}` invoice no · `{{3}}` amount, bare · `{{4}}` due date · `{{5}}` days overdue
 
 ---
+
+## Stage 7 — Afterwards
+
+### 15. `renewal_reminder_v2` — subscription coming up for renewal
+3 blanks · Reply footer · *fires at 60, 30 and 7 days, so the wording must
+suit all three — never write "in 30 days"*
+
+The CRM stores no auto-renew flag, so this must not promise that the
+subscription renews by itself. For one the customer has already stopped,
+"there is nothing to do" would be badly wrong.
+
+```
+Hello {{1}},
+
+Your {{2}} subscription is due for renewal on {{3}}.
+
+If you would like to continue as you are, there is nothing to do. To cancel, or to add or remove seats, please tell us before that date so we can make the change in time.
+```
+
+`{{1}}` customer · `{{2}}` product · `{{3}}` renewal date
+
+### 16. `customer_review_request` — asking for a review
+1 blank · Reply footer · *manual only — no job may ever fire this*
+
+```
+Hello {{1}},
+
+Thank you for your business this year — it has been a pleasure working with you.
+
+If you have two minutes, a short review would help other businesses find us. The link is in the email we have just sent. If anything has fallen short instead, tell us here and we will put it right.
+```
+
+`{{1}}` customer
+
+---
+
+# Which of these actually send today
+
+Defined in code and **already wired**, so they send as soon as
+`WHATSAPP_API_TOKEN` is set:
+
+`quotation_sent_v2`, `quotation_followup_v2`, `proforma_followup`,
+`company_profile`, `order_delivered_v2`, `payment_due_reminder_v2`,
+`payment_overdue_reminder_v2`, `payment_received_v2`,
+`renewal_reminder_v2`, `customer_review_request`
+
+Defined but **no screen calls them yet** — create them at Meta, but they
+stay silent until the send buttons are wired up:
+
+`order_confirmed`, `invoice_sent`, `receipt_voucher_sent`,
+`licence_delivered_v2`, `proforma_sent`, `proforma_advance_reminder`
+
+---
+
+# The three things that break a send
+
+1. **Blank count must match exactly.** This is what silently stopped
+   `customer_review_request` once before.
+2. **Language must be `en`** — not `en_US`, not `en_GB`.
+3. **Use the `_v2` name where shown.** The CRM asks Meta for that first.
 
 # What is still open
 
-- **None of this sends until `WHATSAPP_API_TOKEN` is set** on the Azure
-  Function App, or an approved Meta template name is supplied. The email path
-  works today regardless.
-- **`invoice_sent` and `receipt_voucher_sent` are defined but not yet called
-  from any screen.** Creating them in Meta is step one; wiring the Send buttons
-  to them is a separate change, not yet made.
-- **`licence_delivered` is still not wired.** The Order update dialog currently
-  sends free text, which only reaches a customer inside the 24-hour window.
-  Moving it onto this template is what makes it work outside that window.
-- **The five bare-number money templates.** Moving them onto the
-  currency-carrying pattern would let one template serve all three currencies,
-  but it changes their approved wording and so needs resubmission to Meta.
-  Worth doing; not done here.
+- **Nothing sends until `WHATSAPP_API_TOKEN` is set** on the Azure
+  Function App. Approval at Meta takes time, so submitting first is the
+  right order.
+- **Six templates are not wired to any button** (listed above). Wiring
+  them is a separate change.
+- **The five bare-number money templates** — `proforma_sent`,
+  `proforma_advance_reminder`, `payment_due_reminder_v2`,
+  `payment_overdue_reminder_v2`, `payment_received_v2` — are rupee-only
+  as written, because their amount blank carries no currency. Moving them
+  onto the currency-carrying pattern would let one template serve INR, USD
+  and AED, but it changes their approved wording and needs resubmission.

@@ -275,6 +275,28 @@ export const TEMPLATES = {
       { key: "senderCompany", label: "Your company name" },
     ],
   },
+  /* THE STEP THAT HAD NO MESSAGE. The customer panel's Order update
+     dialog has two stages, processing and completed, and only the second
+     had a template -- so "we have your order and are working on it", the
+     one update a waiting customer most wants, could not be sent at all.
+
+     REPLY, not notice. An order confirmation is precisely when somebody
+     reads it and says "that is the wrong quantity", and telling them no
+     reply is needed is how that correction arrives after the licences
+     have been bought instead of before. */
+  order_confirmed: {
+    name: "order_confirmed",
+    fresh: true,
+    footer: FOOTER_REPLY,
+    label: "Order confirmed",
+    when: "An order is accepted and work on it starts",
+    manual: true,
+    params: [
+      { key: "customer", label: "Customer name" },
+      { key: "orderNo", label: "Order number" },
+      { key: "items", label: "Items" },
+    ],
+  },
   order_delivered: {
     name: "order_delivered",
     footer: FOOTER_NOTICE,

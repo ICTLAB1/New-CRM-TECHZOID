@@ -34,6 +34,7 @@ export const RECORD_FOR = {
   proforma_sent: "proforma",
   proforma_followup: "proforma",
   proforma_advance_reminder: "proforma",
+  order_confirmed: "order",
   order_delivered: "order",
   licence_delivered: "order",
   payment_due_reminder: "bill",
@@ -194,6 +195,13 @@ export function factsFor(templateName, { record, customer, extra = {} }) {
         proformaNo: text(d.number) || text(record?.number),
         amount: extra.amount,
         sharedOn: text(d.sentAt) || text(d.date) || text(record?.created_at)?.slice(0, 10),
+      };
+
+    case "order_confirmed":
+      return {
+        customer: customerName,
+        orderNo: text(d.number) || text(record?.number),
+        items: productOf(d),
       };
 
     case "order_delivered":
