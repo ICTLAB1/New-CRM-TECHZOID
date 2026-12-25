@@ -352,3 +352,80 @@ describe("the preview", () => {
     expect(out.documentNote).toContain("without one");
   });
 });
+
+/* ── the gate, on the path that actually sends ───────────────────────────
+   These drive sendMessage itself rather than checkSend directly. A rule
+   that holds in the helper but is never reached from the daily job or a
+   button is not a rule, and the first version of this gate was exactly
+   that: written, tested in isolation, and skipped by every real caller. */
+describe("what the sender refuses before anything leaves", () => {
+  it("will not put a dirham invoice through the rupee reminder", async () => {
+    DB.payment_bills = [{
+      id: "b2", company_id: "c1", customer_id: "cu1", invoice_no: "TZ/INV/0051",
+      customer_name: "Acme", amount: 4500, amount_paid: 0,
+      due_date: "2026-12-30", currency: "AED",
+    }];
+    const out = await send({
+      template: "payment_due_reminder", recordType: "bill", recordId: "b2",
+    });
+    /* Not refused — redirected. The message the customer is owed still
+       goes, in the wording that can state their currency. */
+    expect(out.ok).toBe(true);
+    expect(names()).toEqual(["payment_overdue_reminder_fx"].slice(0, 0)
+      .concat(["payment_due_reminder_fx"]));
+  });
+
+  it("keeps a rupee invoice on the rupee reminder", async () => {
+    DB.payment_bills = [{
+      id: "b3", company_id: "c1", customer_id: "cu1", invoice_no: "TZ/INV/0052",
+      customer_name: "Acme", amount: 118000, amount_paid: 0,
+      due_date: "2026-12-30", currency: "INR",
+    }];
+    await send({ template: "payment_due_reminder", recordType: "bill", recordId: "b3" });
+    expect(names()).toEqual(["payment_due_reminder_v2"]);
+  });
+
+  it("sends the rupee half when the record names no currency at all", async () => {
+    DB.payment_bills = [{
+      id: "b4", company_id: "c1", customer_id: "cu1", invoice_no: "TZ/INV/0053",
+      customer_name: "Acme", amount: 118000, amount_paid: 0, due_date: "2026-12-30",
+    }];
+    await send({ template: "payment_due_reminder", recordType: "bill", recordId: "b4" });
+    expect(names()).toEqual(["payment_due_reminder_v2"]);
+  });
+
+  /* A BLANK THAT WOULD RUN ONTO A SECOND LINE.
+
+     Meta refuses a newline in a blank, so the brief says to collapse
+     whitespace -- and waText does, joining the pieces with ", " rather
+     than refusing the send. That is the better answer: a stray line
+     break in a quotation number should not stop a customer being told
+     their quotation is ready. checkSend's newline branch stays as a
+     guard for anything that builds values without buildParams; nothing
+     in the CRM does, which is why this asserts the collapsing instead. */
+  it("flattens a value that would have run onto a second line", async () => {
+    DB.quotes = [{
+      ...FULL_QUOTE,
+      data: { ...FULL_QUOTE.data, number: "TZ/26-27/0311\nrevised" },
+    }];
+    const out = await send({ pdf: pdfFrom(PDF) });
+    expect(out.ok).toBe(true);
+    const sent = sendTemplate.mock.calls.at(-1)[0];
+    const values = (sent.params ?? sent.values ?? []).map(String);
+    expect(values.join(" ")).toContain("TZ/26-27/0311, revised");
+    for (const v of values) expect(v, `“${v}” has a line break`).not.toMatch(/[\n\r\t]/);
+  });
+
+  it("never lets a line break reach Meta in any blank", async () => {
+    DB.payment_bills = [{
+      id: "b5", company_id: "c1", customer_id: "cu1",
+      invoice_no: "TZ/INV/0054\nduplicate", customer_name: "Acme",
+      amount: 118000, amount_paid: 0, due_date: "2026-12-30", currency: "INR",
+    }];
+    await send({ template: "payment_due_reminder", recordType: "bill", recordId: "b5" });
+    const sent = sendTemplate.mock.calls.at(-1)[0];
+    for (const v of (sent.params ?? sent.values ?? []).map(String)) {
+      expect(v).not.toMatch(/[\n\r\t]/);
+    }
+  });
+});

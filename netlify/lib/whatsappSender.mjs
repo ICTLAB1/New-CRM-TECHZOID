@@ -1,5 +1,6 @@
 import {
-  approvedTemplates, buildParams, checkTemplate, documentFor, fillBody, nameFor, TEMPLATES,
+  approvedTemplates, buildParams, checkSend, checkTemplate, documentFor, fillBody, nameFor,
+  pickByCurrency, TEMPLATES,
 } from "./whatsappTemplates.mjs";
 import {
   metaAccount, sendMedia, sendTemplate, sendText, templateMissing, uploadDocument, uploadMedia,
@@ -61,7 +62,7 @@ export function pdfFrom(input) {
 export async function previewMessage(admin, {
   companyId, template, recordType, recordId, customerId, extra = {}, pdf = null, documentId = "",
 }) {
-  const spec = TEMPLATES[template];
+  let spec = TEMPLATES[template];
   if (!spec) return refused(`There is no WhatsApp template called ${template}.`);
 
   const loaded = recordId
@@ -73,6 +74,24 @@ export async function previewMessage(admin, {
   if (!customer && customerId) {
     const { data } = await admin.from("customers").select("*").eq("id", customerId).maybeSingle();
     customer = data ?? null;
+  }
+
+  /* THE DOCUMENT'S CURRENCY PICKS WHICH HALF GOES.
+
+     Three of these messages exist twice at Meta, because a wording with
+     ₹ in the sentence cannot describe a dirham invoice. Every caller --
+     the daily job, the payment sender, a button -- names the message it
+     wants, not which half; deciding here means none of them can get it
+     wrong, and none of them has to know the pairing exists. Only the
+     name changes: the facts, the blanks and the record are the same
+     either way. */
+  const docCurrency = String(
+    extra.currency ?? loaded.record?.currency ?? loaded.record?.data?.currency ?? "",
+  ).trim();
+  const chosen = pickByCurrency(template, docCurrency);
+  if (chosen !== template) {
+    template = chosen;
+    spec = TEMPLATES[template];
   }
 
   const settings = await settingsOf(admin, companyId);
@@ -144,7 +163,7 @@ export async function sendMessage(admin, {
      `mayMessage`. Only consulted when there is no customer to judge. */
   declared = null,
 }) {
-  const spec = TEMPLATES[template];
+  let spec = TEMPLATES[template];
   if (!spec) return refused(`There is no WhatsApp template called ${template}.`);
   if (!companyId) return refused("No company was named for this message.");
 
@@ -169,6 +188,20 @@ export async function sendMessage(admin, {
   if (!customer && customerId) {
     const { data } = await admin.from("customers").select("*").eq("id", customerId).maybeSingle();
     customer = data ?? null;
+  }
+
+  /* THE DOCUMENT'S CURRENCY PICKS WHICH HALF GOES -- see previewMessage
+     above, which decides it the same way so that the preview a person
+     approves is the message that actually leaves. Every caller names the
+     message it wants, not which half; none of them has to know the
+     pairing exists. */
+  const docCurrency = String(
+    extra.currency ?? loaded.record?.currency ?? loaded.record?.data?.currency ?? "",
+  ).trim();
+  const chosen = pickByCurrency(template, docCurrency);
+  if (chosen !== template) {
+    template = chosen;
+    spec = TEMPLATES[template];
   }
 
   const settings = await settingsOf(admin, companyId);
@@ -223,6 +256,27 @@ export async function sendMessage(admin, {
       reason, trigger: why, recordType, recordId, sentBy,
     });
     return refused(reason, { missing: names });
+  }
+
+  /* THE WHOLE TABLE'S RULES, IN ONE PLACE, ON EVERY PATH.
+
+     The checks above catch an empty blank and a missing name. This
+     catches what they do not: a value that runs onto a second line,
+     which Meta refuses with a developer's error; and a rupee template
+     pointed at a dollar document, which Meta would accept and deliver
+     with the wrong currency stated to somebody being asked to pay. It
+     repeats the PDF and count rules deliberately -- a gate that only
+     some callers pass through is not a gate. */
+  const ok = checkSend(template, values, {
+    document: pick.wantsPdf ? (pdf || documentId || null) : true,
+    currency: docCurrency,
+  });
+  if (!ok.ok) {
+    await logSkipped(admin, {
+      companyId, customer, customerId, phone: allowed.to, template, values,
+      reason: ok.why, trigger: why, recordType, recordId, sentBy,
+    });
+    return refused(ok.why);
   }
 
   /* ALREADY GONE TODAY? ASKED BEFORE UPLOADING, not after.
