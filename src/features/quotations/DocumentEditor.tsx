@@ -17,7 +17,8 @@ import {
   type BankAccount,
 } from "../../domain/banking/accounts";
 import { BankAccountFields } from "../settings/BankAccountForm";
-import { documentMargin, marginNote, marginTone } from "../../domain/margin/margin";
+import { CostPanel } from "./CostPanel";
+import type { CostDocType } from "../../data/lineCosts";
 import { effectiveCost } from "../../domain/catalog/vendors";
 import type { DocImages } from "../../documents/pdf/render";
 import type { IntegrationsApi } from "../../integrations/api";
@@ -171,7 +172,14 @@ export function DocumentEditor({
      for a product nobody has described is an empty box. */
   const aiSpecsOn = settings["aiProductSpecs"] !== false;
   /* What this deal earns, from the costs captured on its own lines. */
-  const margin = documentMargin(doc.items);
+  /* WHICH TABLE THIS DOCUMENT'S COSTS LIVE UNDER. A purchase order gets
+     none: it is a document we SEND a vendor, so the price on it IS the
+     cost, and "profit on a purchase order" is not a thing. */
+  const costDocType: CostDocType | null =
+    docType === "quotation" ? "quote"
+      : docType === "proforma" ? "proforma"
+        : docType === "invoice" ? "invoice"
+          : null;
   const bankAccounts = readAccounts(settings);
   const autoAccount = pickBankAccount(bankAccounts, "", doc.currency);
 
@@ -1169,28 +1177,34 @@ export function DocumentEditor({
                   takes the formatted string, so the currency symbol and the
                   Indian grouping are exactly what they were. */}
               <strong><AnimatedNumber value={moneyList(totals.grand, doc.currency)} duration={420} /></strong> grand total
-              {/* INTERNAL. Cost and margin are on this screen and on the
-                  record; they are not in the model the PDF is built from,
-                  and a test asserts that. */}
-              {margin.known ? (
-                <>
-                  {" · "}
-                  <span style={{ color: `var(--${marginTone(margin) === "good" ? "good" : marginTone(margin) === "bad" ? "bad" : "warn"})` }}>
-                    <AnimatedNumber value={moneyList(margin.amount, doc.currency)} duration={420} /> margin
-                    {margin.percent !== null ? ` (${margin.percent.toFixed(1)}%)` : ""}
-                  </span>
-                </>
-              ) : null}
-              {/* What the figure does NOT cover, and when it should worry
-                  somebody. A percentage that quietly treats uncosted lines
-                  as pure profit is worse than no percentage at all. */}
-              {marginNote(margin) ? (
-                <div className={marginTone(margin) === "bad" ? "field-msg" : "field-hint"}>
-                  {marginNote(margin)}
-                </div>
-              ) : null}
+              {/* THE PROFIT FIGURE USED TO BE HERE, shown to everyone who
+                  could open the document. It has moved to the Cost and
+                  profit panel below, which only an Admin sees.
+
+                  Removed rather than wrapped in a role check, because of
+                  what fed it: the line's `cost`, which the catalog still
+                  attaches in the browser when a product is picked, for
+                  anyone the catalog serves costs to — Managers included.
+                  A role check here would have hidden the stored figure and
+                  gone on quietly rendering that one, which is the same
+                  secret arriving by a different door. Nothing on this
+                  footer reads cost now. */}
             </span>
           </div>
+
+          {/* CONFIDENTIAL, AND BELOW THE DOCUMENT rather than inside it:
+              what we paid is not part of what the customer is being told,
+              it is stored in another table, and it is seen by another set
+              of eyes. Renders nothing at all for anyone but an Admin. */}
+          {costDocType && doc.id ? (
+            <CostPanel
+              docType={costDocType}
+              docId={doc.id}
+              items={doc.items}
+              currency={doc.currency}
+              role={currentUser.role}
+            />
+          ) : null}
 
           {/* Sending is separated from saving by a rule, because these leave
               the building: a PDF on someone's disk, an email a customer
