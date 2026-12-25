@@ -701,7 +701,14 @@ export function CustomerSheet({
       }
     >
       {save.dialog}
-      <div className="account-grid">
+      {/* ONE COLUMN WHEN THERE IS NO ACCOUNT TO PUT BESIDE THE FIELDS.
+          The grid reserves 1fr for the account and 380px for the form, and
+          the account column is empty until a profile has loaded — on a new
+          record, or on a sheet opened before its documents arrive. That
+          left half of the dialog was being held open for nothing, which
+          squeezed every field into a 380px rail beside an expanse of
+          white and read as a screen that had failed to load. */}
+      <div className="account-grid" data-solo={profile ? undefined : "form"}>
         {/* THE FORM IS THE SECOND COLUMN, and on a wide screen it is drawn
             on the right: the account is what the customer rang about, and
             the fields are what somebody occasionally corrects. */}

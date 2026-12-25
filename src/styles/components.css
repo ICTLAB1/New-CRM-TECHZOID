@@ -2429,3 +2429,9 @@ button.path-hit { cursor: pointer; }
    note, which is a different thing entirely. */
 .msg-bad  { color: var(--bad);  font-size: var(--t-small); }
 .msg-warn { color: var(--warn); font-size: var(--t-small); }
+
+/* THE FORM ON ITS OWN TAKES THE WHOLE WIDTH. Without this the empty
+   account column still claims its 1fr at every width above 1000px, so a
+   customer whose profile has not loaded shows a narrow strip of fields
+   against half a dialog of nothing. */
+.account-grid[data-solo="form"] { grid-template-columns: minmax(0, 1fr); }
