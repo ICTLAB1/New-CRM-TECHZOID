@@ -547,6 +547,12 @@ button.tile:active { transform: none; }
   /* The account first, the fields beside it. 380px holds a label and a
      field without the inputs becoming letterboxes. */
   .account-grid { grid-template-columns: minmax(0, 1fr) 380px; }
+}
+/* WIDER WHERE THERE IS ROOM. At 380px the Cc field truncates its own
+   placeholder and every hint sets as a narrow column of three-word
+   lines. Past 1360px the account column can spare the 60px. */
+@media (min-width: 1360px) {
+  .account-grid { grid-template-columns: minmax(0, 1fr) 440px; }
   .account-main { order: 1; }
   .account-form { order: 2; }
 }
@@ -629,10 +635,20 @@ a.acct-contact-line:hover { color: var(--accent); text-decoration: underline; }
 }
 .acct-tile-under { margin-top: 2px; font-size: var(--t-small); color: var(--ink-3); overflow-wrap: anywhere; }
 
+/* ONE ROW THAT SCROLLS, NOT TWO THAT WRAP. Nine tabs do not fit beside
+   a 380px form column, and wrapping put four of them on a second line
+   with the underline running beneath only that line — which reads as a
+   broken rule rather than as a tab strip. Scrolling keeps the rule
+   continuous and the selected tab anchored where the eye expects it. */
 .acct-tabs {
-  display: flex; flex-wrap: wrap; gap: var(--gap-hair);
+  display: flex; flex-wrap: nowrap; gap: var(--gap-hair);
   border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  /* The strip scrolls; the tabs keep their own width rather than being
+     squeezed into illegible slivers. */
+  scrollbar-width: thin;
 }
+.acct-tab { flex: 0 0 auto; white-space: nowrap; }
 .acct-tab {
   appearance: none; background: none; border: 0; cursor: pointer;
   padding: 8px 10px; margin-bottom: -1px;
