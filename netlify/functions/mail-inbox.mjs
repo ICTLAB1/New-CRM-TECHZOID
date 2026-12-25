@@ -6,6 +6,7 @@ import {
   listAttachments, listFolders, listMessages, moveMessage, readToken,
   sendDraft, sendNew, setRead, updateDraft,
 } from "../lib/mailbox.mjs";
+import { addressesFor, customerThreads } from "../lib/customerThreads.mjs";
 
 /**
  * One person's mailbox: folders, messages, drafts, sending.
@@ -23,6 +24,7 @@ import {
 const ACTIONS = new Set([
   "folders", "list", "read", "markRead", "draft", "saveDraft", "send", "sendNew", "delete", "move",
   "attachments", "attachment", "attach", "attachSession",
+  "customer",
 ]);
 
 export async function handler(event) {
@@ -136,6 +138,45 @@ export async function handler(event) {
       if (!id || !body.folderId) return fail(event, 400, "Which message, and where to?");
       const moved = await moveMessage(token, id, String(body.folderId));
       return moved.ok ? json(event, 200, { ok: true }) : fail(event, 502, moved.error);
+    }
+    /* THE EMAIL ON ONE CUSTOMER'S ACCOUNT.
+       Here rather than in its own function for the reason at the top of
+       this file: this is the one place that has already proved the token
+       and pinned the mailbox to the signed-in person.
+
+       The browser sends a CUSTOMER ID, never an address and never a search
+       term. The addresses are read here from that customer's own record,
+       so this answers "my mail with this customer" and cannot be turned
+       into "my mail containing anything". */
+    case "customer": {
+      const customerId = String(body.customerId ?? "");
+      if (!customerId) return fail(event, 400, "Which customer?");
+
+      const [{ data: customer }, { data: contacts }] = await Promise.all([
+        admin.from("customers").select("id, data").eq("id", customerId).maybeSingle(),
+        admin.from("contacts").select("email, data").eq("customer_id", customerId),
+      ]);
+      if (!customer) return fail(event, 404, "No such customer.");
+
+      const addresses = addressesFor(customer.data ?? {}, contacts ?? []);
+      if (!addresses.length) {
+        /* Not a failure, and it must not read as one: a customer with no
+           email address written down has no email to show, and the screen
+           needs to say that rather than "could not be read". */
+        return json(event, 200, { messages: [], addresses: [], mailbox: access.email });
+      }
+
+      const got = await customerThreads(
+        (opts) => listMessages(token, opts),
+        addresses,
+        { top: Math.min(Number(body.top) || 25, 50) },
+      );
+      return json(event, 200, {
+        messages: got.messages,
+        addresses: got.searched,
+        partial: got.partial,
+        mailbox: access.email,
+      });
     }
     default: {
       const page = await listMessages(token, {

@@ -15,6 +15,11 @@ vi.mock("../../data/whatsapp", () => ({
   loadCustomerMessages: (...a: unknown[]) => loadMessages(...a),
 }));
 
+const loadEmails = vi.fn();
+vi.mock("../../data/customerEmails", () => ({
+  loadCustomerEmails: (...a: unknown[]) => loadEmails(...a),
+}));
+
 import { HistoryPanel } from "./HistoryPanel";
 
 const profile = (over: Record<string, unknown> = {}) => ({
@@ -29,7 +34,10 @@ const aDocument = {
   date: "2026-12-18", status: "Sent", amount: "₹1,23,900", source: "quotation",
 };
 
-beforeEach(() => { loadMessages.mockReset(); loadMessages.mockResolvedValue([]); });
+beforeEach(() => {
+  loadMessages.mockReset(); loadMessages.mockResolvedValue([]);
+  loadEmails.mockReset(); loadEmails.mockResolvedValue({ messages: [], addresses: [] });
+});
 afterEach(cleanup);
 
 describe("the history panel", () => {
@@ -97,5 +105,76 @@ describe("the history panel", () => {
   it("says the account is empty once it has looked and found nothing", async () => {
     render(<HistoryPanel profile={profile()} customerId="c1" companyId="co1" />);
     await waitFor(() => expect(screen.getByText(/Nothing has happened/)).toBeTruthy());
+  });
+});
+
+/**
+ * The email half of the conversation.
+ *
+ * It is read from the signed-in person's own Microsoft mailbox, which is
+ * a third system that can be unavailable on its own — so the three ways
+ * it can fail have to be told apart on the screen, not merged into one
+ * empty list.
+ */
+describe("email on the history panel", () => {
+  const anEmail = {
+    id: "e1", conversationId: "c1", direction: "out" as const,
+    subject: "Your quotation TZ/QT/2627/0311", preview: "Please find attached",
+    at: "2026-12-19T10:00:00Z", from: "me@example.com", hasAttachments: true,
+  };
+
+  it("shows the email beside everything else", async () => {
+    loadEmails.mockResolvedValue({ messages: [anEmail], addresses: ["buyer@example.com"] });
+    render(<HistoryPanel profile={profile({ documents: [aDocument] })} customerId="c1" companyId="co1" />);
+    /* Two rows, not one: the email about the quotation and the quotation
+       itself are different events on the same account. */
+    await waitFor(() => expect(screen.getByText(/^Your quotation/)).toBeTruthy());
+    expect(screen.getAllByText(/TZ\/QT\/2627\/0311/).length).toBe(2);
+  });
+
+  /* A mailbox nobody has connected yet is a thing to DO, not a thing that
+     went wrong, and saying "could not be read" sends somebody looking for
+     a fault that does not exist. */
+  it("tells a missing mailbox apart from a broken one", async () => {
+    loadEmails.mockResolvedValue({ messages: [], addresses: [], needsMailbox: true });
+    render(<HistoryPanel profile={profile({ documents: [aDocument] })} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(screen.getByText(/no Microsoft mailbox is connected/)).toBeTruthy());
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+
+  it("says so when the mailbox could not be read", async () => {
+    loadEmails.mockRejectedValue(new Error("network"));
+    render(<HistoryPanel profile={profile({ documents: [aDocument] })} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(screen.getByText(/email with this customer could not be read/)).toBeTruthy());
+    /* And the rest of the history is still there. */
+    expect(screen.getByText(/TZ\/QT\/2627\/0311/)).toBeTruthy();
+  });
+
+  /* Half a correspondence that looks whole is worse than one that admits
+     the gap, because nobody can tell by looking. */
+  it("admits when only part of the mailbox was readable", async () => {
+    loadEmails.mockResolvedValue({ messages: [anEmail], addresses: ["buyer@example.com"], partial: "Sent Items refused" });
+    render(<HistoryPanel profile={profile()} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(screen.getByText(/some email may be missing/)).toBeTruthy());
+  });
+
+  /* The history must not wait on the mailbox: a slow or hanging mail read
+     would otherwise hold back the documents and payments entirely. */
+  it("draws the rest of the history while the mailbox is still answering", async () => {
+    loadEmails.mockReturnValue(new Promise(() => {}));
+    render(<HistoryPanel profile={profile({ documents: [aDocument] })} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(screen.getByText(/TZ\/QT\/2627\/0311/)).toBeTruthy());
+  });
+
+  it("does not claim an empty account while the mailbox is still answering", () => {
+    loadEmails.mockReturnValue(new Promise(() => {}));
+    render(<HistoryPanel profile={profile()} customerId="c1" companyId="co1" />);
+    expect(screen.queryByText(/Nothing has happened/)).toBeNull();
+  });
+
+  it("sends only the customer id, never a search term", async () => {
+    render(<HistoryPanel profile={profile()} customerId="c1" companyId="co1" />);
+    await waitFor(() => expect(loadEmails).toHaveBeenCalled());
+    expect(loadEmails).toHaveBeenCalledWith("c1");
   });
 });

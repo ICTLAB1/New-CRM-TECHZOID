@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft, ArrowUpRight, Banknote, FileText, MessageCircle,
+  ArrowDownLeft, ArrowUpRight, Banknote, FileText, Mail, MessageCircle,
   RefreshCw, StickyNote, Wallet,
 } from "lucide-react";
 import { Chip } from "../../components/primitives";
-import { customerHistory, type HistoryEvent, type HistoryKind, type HistoryMessage } from "../../domain/customers/history";
+import {
+  customerHistory,
+  type HistoryEmail, type HistoryEvent, type HistoryKind, type HistoryMessage,
+} from "../../domain/customers/history";
 import { loadCustomerMessages } from "../../data/whatsapp";
+import { loadCustomerEmails } from "../../data/customerEmails";
 import type { CustomerProfile } from "../../domain/customers/profile";
 
 /**
@@ -31,7 +35,7 @@ import type { CustomerProfile } from "../../domain/customers/profile";
 const ICON: Record<HistoryKind, typeof FileText> = {
   quotation: FileText, proforma: FileText, invoice: FileText,
   payment: Banknote, advance: Wallet, renewal: RefreshCw,
-  note: StickyNote, message: MessageCircle, activity: MessageCircle,
+  note: StickyNote, message: MessageCircle, email: Mail, activity: MessageCircle,
   stage: RefreshCw,
 };
 
@@ -54,6 +58,16 @@ export function HistoryPanel({ profile, customerId, companyId }: Props) {
      messages" and "the conversation could not be read" look identical as
      an empty list and mean opposite things. */
   const [chat, setChat] = useState<"loading" | "ready" | "failed">("loading");
+
+  /* EMAIL IS LOADED SEPARATELY FROM WHATSAPP, and both separately from the
+     history itself. They are three different systems with three different
+     ways of being unavailable — a workspace with no WhatsApp, a mailbox
+     nobody has connected, a network that dropped one call — and making any
+     of them wait on the others means a customer's documents and payments
+     appear late or not at all because of something unrelated. */
+  const [emails, setEmails] = useState<HistoryEmail[]>([]);
+  const [mail, setMail] = useState<"loading" | "ready" | "failed" | "not-connected">("loading");
+  const [mailPartial, setMailPartial] = useState("");
 
   useEffect(() => {
     if (!companyId || !customerId) { setChat("ready"); setMessages([]); return; }
@@ -80,9 +94,28 @@ export function HistoryPanel({ profile, customerId, companyId }: Props) {
      as well as what is done, but it has to say which it is. */
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
+  useEffect(() => {
+    if (!customerId) { setMail("ready"); setEmails([]); return; }
+    let live = true;
+    setMail("loading");
+    loadCustomerEmails(customerId)
+      .then((got) => {
+        if (!live) return;
+        if (got.needsMailbox) { setEmails([]); setMail("not-connected"); return; }
+        setEmails(got.messages.map((m) => ({
+          id: m.id, direction: m.direction, at: m.at,
+          subject: m.subject, preview: m.preview, hasAttachments: m.hasAttachments,
+        })));
+        setMailPartial(got.partial ?? "");
+        setMail("ready");
+      })
+      .catch(() => { if (live) { setEmails([]); setMail("failed"); } });
+    return () => { live = false; };
+  }, [customerId]);
+
   const events = useMemo(
-    () => customerHistory(profile, messages),
-    [profile, messages],
+    () => customerHistory(profile, messages, emails),
+    [profile, messages, emails],
   );
 
   return (
@@ -96,11 +129,36 @@ export function HistoryPanel({ profile, customerId, companyId }: Props) {
         </div>
       ) : null}
 
+      {mail === "failed" ? (
+        <div className="notice notice-warn">
+          <span>
+            The email with this customer could not be read, so it is missing from this list.
+            Everything else below is complete.
+          </span>
+        </div>
+      ) : null}
+
+      {/* NOT A FAULT — nobody has connected a mailbox yet, which is a thing
+          to do rather than a thing that went wrong, so it says so quietly
+          and points at where it is done. */}
+      {mail === "not-connected" ? (
+        <p className="field-hint">
+          Email is not shown because no Microsoft mailbox is connected. Connect one in
+          Settings → Integrations and the correspondence with this customer appears here.
+        </p>
+      ) : null}
+
+      {mailPartial ? (
+        <div className="notice notice-warn">
+          <span>Part of the mailbox could not be read, so some email may be missing.</span>
+        </div>
+      ) : null}
+
       {events.length === 0 ? (
         <p className="field-hint">
-          {chat === "loading"
+          {chat === "loading" || mail === "loading"
             ? "Looking…"
-            : "Nothing has happened on this account yet. Quotations, invoices, payments, renewals, notes and WhatsApp messages all appear here as they happen."}
+            : "Nothing has happened on this account yet. Quotations, invoices, payments, renewals, notes, email and WhatsApp messages all appear here as they happen."}
         </p>
       ) : (
         <ul className="plain-list">

@@ -182,3 +182,71 @@ describe("a customer's history", () => {
     expect(out[0]?.detail).toContain("Discussed renewal");
   });
 });
+
+/**
+ * Email, folded in beside everything else.
+ *
+ * Read live from the mailbox rather than from a send log — see
+ * netlify/lib/customerThreads.mjs. The panel loads it separately from
+ * WhatsApp and from the history itself, because three systems have three
+ * different ways of being unavailable.
+ */
+describe("the email on an account", () => {
+  const mail = (over = {}) => ({
+    id: "e1", direction: "out" as const, at: "2026-12-19T10:00:00Z",
+    subject: "Your quotation TZ/QT/2627/0311", preview: "Please find attached",
+    hasAttachments: true, ...over,
+  });
+
+  it("puts an email in the timeline", () => {
+    const out = customerHistory(profile(), [], [mail()]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.kind).toBe("email");
+    expect(out[0]?.direction).toBe("out");
+  });
+
+  /* On an account with forty emails, forty titles reading "we emailed
+     them" is a list nobody can read. The subject is the only part that
+     says which email this was. */
+  it("titles the row with the subject, not with a verb", () => {
+    expect(customerHistory(profile(), [], [mail()])[0]?.title)
+      .toBe("Your quotation TZ/QT/2627/0311");
+  });
+
+  it("still says which way it went", () => {
+    const out = customerHistory(profile(), [], [mail({ direction: "in" as const })]);
+    expect(out[0]?.detail).toContain("They emailed");
+  });
+
+  it("names a subject-less email rather than showing a blank row", () => {
+    expect(customerHistory(profile(), [], [mail({ subject: "" })])[0]?.title).toBe("(no subject)");
+  });
+
+  it("says when there was an attachment", () => {
+    expect(customerHistory(profile(), [], [mail()])[0]?.detail).toContain("attachment");
+    expect(customerHistory(profile(), [], [mail({ hasAttachments: false })])[0]?.detail)
+      .not.toContain("attachment");
+  });
+
+  it("sorts email in among the documents by date", () => {
+    const out = customerHistory(
+      profile({ documents: [{ id: "q1", number: "Q1", kind: "Quotation", date: "2026-12-18", status: "", amount: "", source: "quotation" }] }),
+      [],
+      [mail({ at: "2026-12-19T10:00:00Z" }), mail({ id: "e2", at: "2026-12-01T10:00:00Z" })],
+    );
+    expect(out.map((e) => e.kind)).toEqual(["email", "quotation", "email"]);
+  });
+
+  it("drops an email with no readable date", () => {
+    expect(customerHistory(profile(), [], [mail({ at: "" })])).toHaveLength(0);
+  });
+
+  /* An account with no email read is not an account with no history. */
+  it("leaves the rest of the history alone when there is no email", () => {
+    const out = customerHistory(
+      profile({ documents: [{ id: "q1", number: "Q1", kind: "Quotation", date: "2026-12-18", status: "", amount: "", source: "quotation" }] }),
+      [], [],
+    );
+    expect(out).toHaveLength(1);
+  });
+});

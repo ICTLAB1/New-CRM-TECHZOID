@@ -37,7 +37,7 @@ import type { CustomerProfile } from "./profile";
 
 export type HistoryKind =
   | "quotation" | "proforma" | "invoice" | "payment" | "advance"
-  | "renewal" | "note" | "message" | "activity" | "stage";
+  | "renewal" | "note" | "message" | "email" | "activity" | "stage";
 
 export interface HistoryEvent {
   id: string;
@@ -50,7 +50,7 @@ export interface HistoryEvent {
   /** The money, the product, who sent it — whatever the line needs under
    *  it. Empty where there is nothing to add. */
   detail: string;
-  /** Which way a message went. Only ever set on `kind: "message"`. */
+  /** Which way a message went. Set on `kind: "message"` and `"email"`. */
   direction?: "in" | "out";
   /** Lets a row open the thing it describes, where there is one. */
   ref?: { kind: "document" | "bill"; id: string };
@@ -66,6 +66,23 @@ export interface HistoryMessage {
   template: string;
   status: string;
   documentName: string;
+}
+
+/**
+ * One email, from the salesperson's own mailbox.
+ *
+ * Read live rather than from a log — netlify/lib/customerThreads.mjs says
+ * why. A preview only: the body never leaves the server, because shipping
+ * whole message bodies to the browser for a list nobody has opened is a
+ * lot of private mail in a lot of places.
+ */
+export interface HistoryEmail {
+  id: string;
+  direction: "in" | "out";
+  at: string;
+  subject: string;
+  preview: string;
+  hasAttachments: boolean;
 }
 
 const text = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
@@ -114,6 +131,7 @@ const money = (amount: unknown, currency: unknown): string => {
 export function customerHistory(
   profile: Pick<CustomerProfile, "documents" | "statement" | "advances" | "renewals" | "notes" | "activities">,
   messages: readonly HistoryMessage[] = [],
+  emails: readonly HistoryEmail[] = [],
 ): HistoryEvent[] {
   const out: HistoryEvent[] = [];
 
@@ -240,6 +258,27 @@ export function customerHistory(
          would be telling on every open. */
       detail: [m.body, m.documentName, m.status === "failed" ? "not delivered" : ""]
         .filter(Boolean).join(" · "),
+    });
+  }
+
+  /* ── the email ───────────────────────────────────────────────────── */
+  for (const e of emails) {
+    const at = dated(e.at);
+    if (!at) continue;
+    out.push({
+      id: `mail:${e.id}`,
+      kind: "email",
+      at,
+      direction: e.direction,
+      /* THE SUBJECT IS THE TITLE, not "we emailed them". On an account with
+         forty emails, forty identical titles is a list nobody can read; the
+         subject is the only part that says which email this was. */
+      title: e.subject || "(no subject)",
+      detail: [
+        e.direction === "in" ? "They emailed" : "We emailed",
+        e.preview,
+        e.hasAttachments ? "with an attachment" : "",
+      ].filter(Boolean).join(" · "),
     });
   }
 
