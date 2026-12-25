@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { SearchSelect } from "../../components/SearchSelect";
@@ -8,6 +9,7 @@ import { FollowUpStrip } from "./FollowUpStrip";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { askBeforeSave, useConfirmedAction } from "../../components/useConfirmedAction";
 import { useHotkeys } from "../../components/hotkeys";
+import { anyDialogOpen } from "../../components/scrollLock";
 import { previewPdf } from "../../documents/pdf/deliver";
 import { AnimatedNumber } from "../../components/AnimatedNumber";
 import {
@@ -478,6 +480,47 @@ export function DocumentEditor({
     enabled: askBeforeSave(settings),
   });
 
+  /*
+   * LEAVING THE EDITOR, by whichever of the three doors.
+   *
+   * REPORTED: "in quotation there is no back button make it. also esc
+   * means cancel that screen." Both were true. This editor is drawn into
+   * the screen rather than into a Modal, so it inherited none of the
+   * Modal's keyboard manners: Escape did nothing at all, and the only way
+   * out was a Cancel button at the foot of a form long enough to need
+   * scrolling back up to.
+   *
+   * It also left WITHOUT ASKING, however much had been typed. A dialog in
+   * this app asks before discarding unsaved edits; a screen holding the
+   * same work should not be the exception just because of what it is drawn
+   * into. `enabled: dirty` makes the question appear only when there is
+   * something to lose — confirming the discard of nothing is the kind of
+   * prompt people learn to dismiss without reading.
+   */
+  const dirty = useMemo(() => {
+    /* A SHAPE COMPARISON, and deliberately a conservative one. Two objects
+       that differ only in key order read as different here, so this can say
+       "dirty" when nothing really changed — which costs one extra question.
+       It cannot say "clean" about a document that changed, which would cost
+       somebody their work. That asymmetry is the whole reason it is sound
+       enough. */
+    try {
+      return JSON.stringify(doc) !== JSON.stringify(baseline);
+    } catch {
+      /* A document that will not serialise is not one to claim is clean. */
+      return true;
+    }
+  }, [doc, baseline]);
+
+  const leave = useConfirmedAction({
+    title: "Leave without saving?",
+    body: `${doc.number || "This document"} has changes that have not been filed. Leaving now discards them.`,
+    confirmLabel: "Discard changes",
+    tone: "danger",
+    onConfirm: onClose,
+    enabled: dirty,
+  });
+
   /* Ctrl/Cmd+P opens THIS document rather than the browser's print dialog,
      which would print the editor chrome around it. Held here rather than in
      the actions row so it works from anywhere in the editor. */
@@ -485,6 +528,24 @@ export function DocumentEditor({
     { key: "p", mod: true, run: () => previewPdf({ model, rows: totals.rows, images: docImages }) },
     { key: "s", mod: true, run: save.ask },
     { key: "Enter", mod: true, run: save.ask },
+    {
+      key: "Escape",
+      /* ESCAPE WORKS FROM INSIDE A FIELD, unlike the bare letters this hook
+         suppresses while typing. Escape has never meant a character; it is
+         pressed precisely when somebody is halfway through a line they have
+         decided against, and refusing it there would be refusing it in the
+         one place it is used. */
+      whileTyping: true,
+      run: () => {
+        /* STAND ASIDE FOR ANYTHING OPEN OVER THIS. The catalog, the price
+           book, the new-customer sheet and every SearchSelect are dialogs
+           with their own Escape. Both handlers see the same keypress, so
+           without this the dialog would close AND the editor behind it
+           would start asking whether to discard the document. */
+        if (anyDialogOpen()) return;
+        leave.ask();
+      },
+    },
   ]);
 
   return (
@@ -525,6 +586,15 @@ export function DocumentEditor({
 
       <div className="split">
         <div className="stack-wide">
+          {/* BACK, WHERE A BACK BUTTON IS LOOKED FOR: above the document,
+              not at the foot of a form that has to be scrolled through to
+              reach. Reported missing, and it was. */}
+          <div className="row-tight">
+            <Button tone="quiet" size="sm" onClick={leave.ask}>
+              <ChevronLeft size={14} /> Back
+            </Button>
+            <span className="field-hint">Esc</span>
+          </div>
           <Card padded={false}>
             <div style={{ padding: "0 var(--gap-wide)" }}>
               <Tabs
@@ -937,8 +1007,13 @@ export function DocumentEditor({
 
           <div className="row-tight wrap">
             {save.dialog}
+            {leave.dialog}
             <Button tone="primary" onClick={save.ask}>Save</Button>
-            <Button tone="quiet" onClick={onClose}>Cancel</Button>
+            {/* ONE DOOR, THREE HANDLES. Cancel, the back button and Escape
+                all go through `leave`, so the question about unsaved work
+                is asked the same way whichever is used — and is asked at
+                all, which it was not before. */}
+            <Button tone="quiet" onClick={leave.ask}>Cancel</Button>
             <span className="grow" />
 
             {/* CURRENCY, BESIDE THE TOTAL IT GOVERNS.

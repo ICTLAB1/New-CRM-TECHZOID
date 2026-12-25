@@ -91,6 +91,6 @@ export const SHORTCUTS: ReadonlyArray<{ keys: string; what: string; where: strin
   /* One row, because they do the same thing. Two rows implying otherwise is
      the kind of small lie that makes people stop trusting the whole list. */
   { keys: `${MOD_LABEL} + S  ·  ${MOD_LABEL} + Enter`, what: "Save what is open", where: "Any form" },
-  { keys: "Esc", what: "Close — asks first if you have unsaved edits", where: "Any panel" },
+  { keys: "Esc", what: "Go back — asks first if you have unsaved edits", where: "Any panel or editor" },
   { keys: `${MOD_LABEL} + P`, what: "Open the PDF", where: "A quotation, PO or invoice" },
 ];

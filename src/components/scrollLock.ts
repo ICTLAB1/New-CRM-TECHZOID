@@ -25,17 +25,23 @@
  * mattering, which is the point — a dialog cannot know what else is open.
  */
 
+/** The lock, plus the question "is anything holding it". */
+export interface ScrollLock {
+  (): () => void;
+  anyOpen(): boolean;
+}
+
 export interface ScrollLockTarget {
   get(): string;
   set(value: string): void;
 }
 
 /** The counting, with the page injected — so it can be tested without one. */
-export function makeScrollLock(target: ScrollLockTarget): () => () => void {
+export function makeScrollLock(target: ScrollLockTarget): ScrollLock {
   let held = 0;
   let saved = "";
 
-  return function lock(): () => void {
+  const lock = function lock(): () => void {
     if (held === 0) {
       saved = target.get();
       target.set("hidden");
@@ -55,6 +61,14 @@ export function makeScrollLock(target: ScrollLockTarget): () => () => void {
       if (held === 0) target.set(saved);
     };
   };
+
+  /* WHAT ELSE IS ON SCREEN, asked from the same count that already knows.
+     A screen with its own Escape key has to stand aside while a dialog is
+     open over it, or both handlers fire and the dialog's Escape closes the
+     screen behind it as well. The alternative — a second register of open
+     dialogs — would be a second truth to keep in step with this one. */
+  lock.anyOpen = (): boolean => held > 0;
+  return lock;
 }
 
 const body: ScrollLockTarget = {
@@ -69,3 +83,6 @@ const body: ScrollLockTarget = {
  * gone, and the page comes back only once nothing else is holding it.
  */
 export const lockBodyScroll = makeScrollLock(body);
+
+/** True while any dialog is open anywhere in the app. */
+export const anyDialogOpen = (): boolean => lockBodyScroll.anyOpen();

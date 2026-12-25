@@ -67,3 +67,63 @@ describe("locking the page behind a dialog", () => {
     expect(p.value).toBe("");
   });
 });
+
+/**
+ * "Is anything open over me?"
+ *
+ * The document editor is drawn into the screen, not into a dialog, and it
+ * answers Escape itself. Every dialog answers Escape too, and both see the
+ * same keypress — so the editor has to stand aside while one is open, or a
+ * single Escape closes the catalog AND sets the editor behind it asking
+ * whether to discard the quotation.
+ *
+ * Asked from the lock's own count rather than a second register of open
+ * dialogs, which would be a second truth to keep in step with this one.
+ */
+describe("whether anything is holding the page", () => {
+  const target = () => {
+    let v = "";
+    return { get: () => v, set: (next: string) => { v = next; } };
+  };
+
+  it("is false with nothing open", () => {
+    expect(makeScrollLock(target()).anyOpen()).toBe(false);
+  });
+
+  it("is true while a dialog holds it", () => {
+    const lock = makeScrollLock(target());
+    const release = lock();
+    expect(lock.anyOpen()).toBe(true);
+    release();
+    expect(lock.anyOpen()).toBe(false);
+  });
+
+  /* The case the gate exists for: a dialog opened from inside a dialog.
+     The editor must stay out of the way until BOTH have gone. */
+  it("stays true until the last of several lets go", () => {
+    const lock = makeScrollLock(target());
+    const a = lock();
+    const b = lock();
+    /* Asserted WITH BOTH OPEN, which is the state a naive "exactly one is
+       holding it" would get wrong while passing every other case here. */
+    expect(lock.anyOpen(), "two dialogs are open").toBe(true);
+    a();
+    expect(lock.anyOpen(), "one dialog is still open").toBe(true);
+    b();
+    expect(lock.anyOpen()).toBe(false);
+  });
+
+  /* Releasing twice must not drive the count below what is open — a
+     double-invoked effect in strict mode would otherwise let the editor
+     start answering Escape while a dialog is still on screen. */
+  it("is not fooled by a release called twice", () => {
+    const lock = makeScrollLock(target());
+    const a = lock();
+    const b = lock();
+    expect(lock.anyOpen()).toBe(true);
+    a(); a();
+    expect(lock.anyOpen()).toBe(true);
+    b();
+    expect(lock.anyOpen()).toBe(false);
+  });
+});
