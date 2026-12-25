@@ -474,7 +474,7 @@ export const TEMPLATES = {
     money: "rupee",
     footer: FOOTER_REPLY,
     label: "Payment overdue",
-    when: "The day after the due date, then every seven days until paid",
+    when: "1, 7, 15 and 30 days overdue, then no more",
     auto: "paymentOverdue",
     manual: true,
     params: [

@@ -293,13 +293,22 @@ export function WhatsAppPanel({
 const FOOTER_NOTICE = "Automated message. No reply needed — ask your salesperson.";
 const FOOTER_REPLY = "Automated message. Reply here or ask your salesperson.";
 
+/* ONE ROW PER SWITCH, WHICH IS NOT ONE ROW PER TEMPLATE.
+   Missing here on purpose: the manual messages (the tax invoice, the
+   receipt, the review request), which have no switch to show; and the
+   three _fx halves, which share their rupee twin's switch because
+   turning on "payment due reminders" is one decision and the invoice's
+   currency decides which of the pair goes out. A row for each half would
+   put two identical-looking switches in Settings governing one key.
+   whatsappTemplates.test.mjs allows a template to have no row here, and
+   checks the footer of every row that does exist. */
 const FALLBACK_ROWS: WhatsAppTemplateStatus[] = [
   { name: "quotation_sent", label: "Quotation sent", when: "A quotation is emailed to the customer", autoKey: "quotationSent", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
   { name: "quotation_followup", label: "Quotation follow-up", when: "A quotation has had no answer for three days", autoKey: "quotationFollowup", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
   { name: "order_delivered", label: "Order delivered", when: "An order is marked delivered", autoKey: "orderDelivered", blanks: 4, approved: false, problem: "", footer: FOOTER_NOTICE },
   { name: "licence_delivered", label: "Licence keys sent", when: "Licence keys are marked as sent", autoKey: "licenceDelivered", blanks: 4, approved: false, problem: "", footer: FOOTER_NOTICE },
   { name: "payment_due_reminder", label: "Payment due in 3 days", when: "Three days before an invoice falls due", autoKey: "paymentDue", blanks: 4, approved: false, problem: "", footer: FOOTER_REPLY },
-  { name: "payment_overdue_reminder", label: "Payment overdue", when: "The day after the due date, then every seven days", autoKey: "paymentOverdue", blanks: 5, approved: false, problem: "", footer: FOOTER_REPLY },
+  { name: "payment_overdue_reminder", label: "Payment overdue", when: "1, 7, 15 and 30 days overdue, then no more", autoKey: "paymentOverdue", blanks: 5, approved: false, problem: "", footer: FOOTER_REPLY },
   { name: "payment_received", label: "Payment received", when: "A payment is recorded", autoKey: "paymentReceived", blanks: 3, approved: false, problem: "", footer: FOOTER_NOTICE },
   { name: "renewal_reminder", label: "Renewal reminder", when: "60, 30 and 7 days before a subscription renews", autoKey: "renewalReminder", blanks: 3, approved: false, problem: "", footer: FOOTER_REPLY },
 ];

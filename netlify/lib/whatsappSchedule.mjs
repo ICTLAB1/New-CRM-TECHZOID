@@ -29,15 +29,25 @@ export function todayInIndia(now = new Date()) {
 export const paymentDueToday = (dueDate, today) => daysBetween(dueDate, today) === -3;
 
 /**
- * The day after it was due, then every seventh day after that.
+ * Four times, and then no more: 1, 7, 15 and 30 days overdue.
  *
- * 1, 8, 15, 22 … A customer who has not paid hears from us once a week,
- * not once a day.
+ * WHY NOT EVERY SEVENTH DAY, which is what this was. "Day after, then
+ * weekly" fired at 1, 8, 15, 22, 29 and kept going for as long as the
+ * invoice stayed open, which on a genuinely bad debt means a customer
+ * hearing the same sentence every Tuesday for a year. These four are the
+ * ones the business asked for, and they widen as they go — a nudge, a
+ * reminder, a chase, and then a last word — after which a person should
+ * be picking up the telephone, not a template.
+ *
+ * STOPPING IS THE POINT. Past thirty days this returns false forever, so
+ * an invoice that is never paid stops generating messages instead of
+ * quietly becoming the reason a customer blocks the number every payment
+ * reminder goes out on.
  */
+const OVERDUE_DAYS = [1, 7, 15, 30];
+
 export function paymentOverdueToday(dueDate, today) {
-  const days = daysBetween(dueDate, today);
-  if (days < 1) return false;
-  return (days - 1) % 7 === 0;
+  return OVERDUE_DAYS.includes(daysBetween(dueDate, today));
 }
 
 /* RENEWALS ARE NOT DECIDED HERE. `renewalDueToday` lived here and fired

@@ -47,15 +47,18 @@ describe("payment overdue", () => {
     expect(paymentOverdueToday("2026-11-15", "2026-11-16")).toBe(true);
   });
 
-  it("then every seventh day, and not in between", () => {
+  it("then on day 7, 15 and 30, and not in between", () => {
     const due = "2026-11-15";
     const fires = [];
-    for (let d = 0; d <= 30; d += 1) {
+    for (let d = 0; d <= 60; d += 1) {
       const day = new Date(Date.UTC(2026, 10, 15 + d)).toISOString().slice(0, 10);
       if (paymentOverdueToday(due, day)) fires.push(d);
     }
-    /* Days overdue 1, 8, 15, 22, 29 — once a week, not once a day. */
-    expect(fires).toEqual([1, 8, 15, 22, 29]);
+    /* A nudge, a reminder, a chase, a last word -- and then silence.
+       This was "every seventh day" and never stopped, which on a bad
+       debt meant the same sentence every week for as long as the
+       invoice stayed open. */
+    expect(fires).toEqual([1, 7, 15, 30]);
   });
 
   it("does not fire before the due date, or on it", () => {
@@ -113,5 +116,25 @@ describe("which bills are chased at all", () => {
     expect(remindersAllowed(bill({ reminders_on: false }), "2026-11-15")).toBe(false);
     expect(remindersAllowed(bill({ paused_until: "2026-11-20" }), "2026-11-15")).toBe(false);
     expect(remindersAllowed(bill({ paused_until: "2026-11-14" }), "2026-11-15")).toBe(true);
+  });
+});
+
+/* STOPPING IS A FEATURE, NOT AN OVERSIGHT. The old rule fired forever;
+   past thirty days a person should be telephoning, and a template that
+   keeps arriving is how a customer comes to block the number every
+   payment reminder in the company goes out on. */
+describe("an invoice that is never paid", () => {
+  it("stops being chased after thirty days", () => {
+    const due = "2026-11-15";
+    for (let d = 31; d <= 400; d += 1) {
+      const day = new Date(Date.UTC(2026, 10, 15 + d)).toISOString().slice(0, 10);
+      expect(paymentOverdueToday(due, day), `${d} days overdue`).toBe(false);
+    }
+  });
+
+  it("is not chased before it is actually late", () => {
+    for (const day of ["2026-11-15", "2026-11-14", "2026-11-01"]) {
+      expect(paymentOverdueToday("2026-11-15", day), day).toBe(false);
+    }
   });
 });
