@@ -50,6 +50,13 @@ describe("no decoration", () => {
     //   .signin-scrim the scrim over the sign-in photograph — like
     //                 .hero::after, it is what keeps the words legible,
     //                 which is information and not decoration
+    //   .acct-head    the wash behind a customer's name and the four
+    //                 buttons that act on them. The same argument as
+    //                 .hero, one level down: it marks WHOSE record this
+    //                 is, on a screen where every other card is about
+    //                 some part of them. It fades out to the surface
+    //                 colour well before the buttons, so nothing that
+    //                 has to stay legible sits on the tint.
     //   .rail-ink     the wash behind the current rail item
     //   .bar          the chart bars, and the darker current month
     //   .signin-go    THE ONE GRADIENT ON A CONTROL in the product, and
@@ -67,7 +74,7 @@ describe("no decoration", () => {
     //                 a background it would be decoration; drawn as a
     //                 mask it is the edge treatment that makes one
     //                 object out of a band and a photograph.
-    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.hero-photo$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$/;
+    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.hero-photo$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$|^\.acct-head$/;
     const uses = [...allCode.matchAll(/([^{}]*)\{[^}]*(linear|radial|conic)-gradient[^}]*\}/g)]
       .map((m) => (m[1] ?? "").trim().split("\n").pop()?.trim() ?? "");
     for (const selector of uses) {

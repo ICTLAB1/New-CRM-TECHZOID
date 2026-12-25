@@ -1,3 +1,4 @@
+import { Monitor } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Chip, Field, Input, Select } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
@@ -105,7 +106,10 @@ export function PortalPanel({ customerId, saved, currentUserId, portalHost = "" 
   return (
     <div className="stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: 14 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <strong>Customer portal</strong>
+        <span className="sec-head">
+          <span className="sec-mark" data-tone="quote" aria-hidden="true"><Monitor size={20} /></span>
+          <span className="sec-head-text"><strong>Customer portal</strong></span>
+        </span>
         {loading ? <span className="field-hint">Loading…</span> : null}
       </div>
 

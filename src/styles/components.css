@@ -557,11 +557,19 @@ button.tile:active { transform: none; }
 /* ── the account as a workspace ───────────────────────────────────────
    Who they are, the four figures somebody opened them for, and tabs
    across the record instead of one column down it. */
+/* THE HERO IS A CARD NOW, not a rule with things above it. Who this is
+   and the four things you can do about them read as one object, which is
+   what somebody opening a customer is actually looking at. The wash is
+   the brand's own, at the weakest step it has, so the name sits on
+   something warm without the orange competing with the primary button
+   two lines below it. */
 .acct-head {
   display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gap-wide);
   justify-content: space-between;
-  padding-bottom: var(--gap-wide);
-  border-bottom: 1px solid var(--rule);
+  padding: var(--gap-wide);
+  border: 1px solid var(--brand-rule); border-radius: var(--radius-card);
+  background: linear-gradient(104deg, var(--brand-weak) 0%, var(--surface) 62%);
+  box-shadow: var(--shadow-1);
 }
 .acct-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .acct-avatar {
@@ -588,8 +596,31 @@ a.acct-contact-line:hover { color: var(--accent); text-decoration: underline; }
   border: 1px solid var(--rule); border-radius: var(--radius-card);
   background: var(--surface-2); padding: var(--gap-wide) var(--gap);
 }
-.acct-tile-top { display: flex; align-items: center; gap: 6px; }
-.acct-tile-icon { display: grid; place-items: center; color: var(--brand-deep); }
+/* A HUE EACH, so the figure somebody came for is found by colour rather
+   than by reading four labels in a row. The tones are categorical --
+   see the note on --cat-* in tokens.css for why these are not the
+   semantic colours, which would have said "invoiced" means "paid". */
+.acct-tile[data-tone="quote"] { background: var(--cat-quote-weak); border-color: var(--cat-quote-rule); }
+.acct-tile[data-tone="bill"]  { background: var(--cat-bill-weak);  border-color: var(--cat-bill-rule); }
+.acct-tile[data-tone="hold"]  { background: var(--cat-hold-weak);  border-color: var(--cat-hold-rule); }
+.acct-tile[data-tone="term"]  { background: var(--cat-term-weak);  border-color: var(--cat-term-rule); }
+.acct-tile[data-tone="quote"] .acct-tile-icon { color: var(--cat-quote); }
+.acct-tile[data-tone="bill"]  .acct-tile-icon { color: var(--cat-bill); }
+.acct-tile[data-tone="hold"]  .acct-tile-icon { color: var(--cat-hold); }
+.acct-tile[data-tone="term"]  .acct-tile-icon { color: var(--cat-term); }
+/* The label is darker on a tinted card than it was on the grey one:
+   --ink-4 was chosen against the canvas and loses contrast on a wash. */
+.acct-tile[data-tone] .acct-tile-label { color: var(--ink-3); }
+
+.acct-tile-top { display: flex; align-items: center; gap: 8px; }
+/* The icon sits in a white chip so it keeps its own contrast whatever
+   tint the card carries. */
+.acct-tile-icon {
+  flex: 0 0 auto; width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--surface); color: var(--brand-deep);
+}
 .acct-tile-label { font-size: var(--t-micro); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-4); }
 .acct-tile-figure {
   margin-top: 6px; font-size: var(--t-page); font-weight: 650; color: var(--ink);
@@ -2348,3 +2379,22 @@ button.path-hit { cursor: pointer; }
      lines wrap rather than run off the side of a phone. */
   .table td .cell-line { white-space: normal; }
 }
+
+/* ── a section's own mark ─────────────────────────────────────────────
+   The panels down the account (the portal, the Microsoft tenant, the
+   tenants recorded) each open with a tinted square holding their icon,
+   so the eye can tell one card from the next while scrolling past. It
+   carries no information of its own: every one of them is followed by
+   the heading in words. */
+.sec-head { display: flex; align-items: flex-start; gap: 12px; }
+.sec-mark {
+  flex: 0 0 auto; width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--neutral-weak); border: 1px solid var(--neutral-rule);
+  color: var(--ink-3);
+}
+.sec-mark[data-tone="quote"] { background: var(--cat-quote-weak); border-color: var(--cat-quote-rule); color: var(--cat-quote); }
+.sec-mark[data-tone="hold"]  { background: var(--cat-hold-weak);  border-color: var(--cat-hold-rule);  color: var(--cat-hold); }
+.sec-mark img { display: block; width: 22px; height: 22px; }
+.sec-head-text { min-width: 0; display: grid; gap: 2px; }

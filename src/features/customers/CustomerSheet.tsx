@@ -1057,9 +1057,14 @@ export function CustomerSheet({
                     quietly throwing them away: this leaves the record for
                     another screen, and a half-typed GSTIN that vanishes
                     reads as the CRM having lost it. */}
+                {/* THE PRIMARY ONE, and the only one. Everything above
+                    this row says what the customer has been quoted and
+                    billed; the answer to reading it is usually to quote
+                    them again, and a row of four identical buttons makes
+                    somebody read all four to find that out. */}
                 {onNewQuotation ? (
                   <Button
-                    tone="quiet"
+                    tone="primary"
                     disabled={unsaved}
                     title={unsaved
                       ? "Save this customer first — raising a quotation leaves this record"
@@ -1069,13 +1074,17 @@ export function CustomerSheet({
                     <FilePlus size={15} /> New quotation
                   </Button>
                 ) : null}
-                <Button tone="quiet" onClick={() => setUploading(true)}>
+                {/* OUTLINED, not borderless. Three bare text buttons beside
+                    a filled one read as links and get missed; an outline
+                    says "this is a thing you can press" without competing
+                    with the one action most people came to take. */}
+                <Button tone="default" onClick={() => setUploading(true)}>
                   <FileUp size={15} /> Upload an invoice
                 </Button>
                 {/* Money in before anything is billed. A registered person
                     who takes an advance has to issue a receipt voucher,
                     and there was nowhere in the CRM to record one. */}
-                <Button tone="quiet" onClick={() => setTakingAdvance(true)}>
+                <Button tone="default" onClick={() => setTakingAdvance(true)}>
                   <IndianRupee size={15} /> Record an advance
                 </Button>
                 {/* Where the order has got to, in the customer's inbox.
@@ -1083,7 +1092,7 @@ export function CustomerSheet({
                     complete — because they are the same letter with a
                     different sentence, and two buttons would be two
                     places to keep the wording in step. */}
-                <Button tone="quiet" onClick={() => setOrderUpdate(true)}>
+                <Button tone="default" onClick={() => setOrderUpdate(true)}>
                   <PackageCheck size={15} /> Order update
                 </Button>
               </>

@@ -129,6 +129,33 @@
   --bad-fill:     #DC2626;
   --bad-weak:     #FDEDED;
   --bad-rule:     #F7CECE;
+  /* ── the four account figures: categories, not judgements ─────────
+     The customer panel's tiles each take a hue so the eye can find the
+     one it came for without reading four labels.
+
+     WHY THESE ARE NOT --good AND --warn. Those mean exactly one thing
+     each, and the test right below this file insists on it. Painting
+     INVOICED with --good would say an invoice raised is an invoice
+     PAID, and NEXT RENEWAL with --warn would say a renewal eleven
+     months out needs attention. Both are wrong, and both would spend
+     the semantic vocabulary on decoration -- after which a genuinely
+     overdue figure has no colour left that means anything.
+
+     So: named for the figure each one sits behind, never for its hue,
+     and free to be recoloured without a lie appearing anywhere. */
+  --cat-quote:      #0B6FA4;  /* quoted — the brand's blue, 5.5:1 */
+  --cat-quote-weak: #EAF5FC;
+  --cat-quote-rule: #BFE2F6;
+  --cat-bill:       #107A37;  /* invoiced — raised, which is not paid */
+  --cat-bill-weak:  #E8F7EE;
+  --cat-bill-rule:  #BFE7CD;
+  --cat-hold:       #5B21B6;  /* products held — 7.4:1 */
+  --cat-hold-weak:  #F4EFFE;
+  --cat-hold-rule:  #DDCEFB;
+  --cat-term:       #8A5A08;  /* next renewal — a date, not a warning */
+  --cat-term-weak:  #FDF4E6;
+  --cat-term-rule:  #F5DFB5;
+
   --neutral:      #4C5768;  /* draft, inactive */
   --neutral-weak: #F1F4F9;
   --neutral-rule: #DDE3ED;

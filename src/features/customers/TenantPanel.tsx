@@ -1,3 +1,4 @@
+import { Layers } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Field, Input, Textarea } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
@@ -166,7 +167,13 @@ export function TenantPanel({
     <div className="stack">
       {/* ── ask the customer ─────────────────────────────────────── */}
       <section className="stack">
-        <h3 style={{ margin: 0 }}>Microsoft tenant</h3>
+        <div className="sec-head">
+          {/* The supplied lockup, never a redrawn one. */}
+          <span className="sec-mark" aria-hidden="true">
+            <img src="/brand/microsoft-365-lockup.png" alt="" />
+          </span>
+          <div className="sec-head-text"><h3 style={{ margin: 0 }}>Microsoft tenant</h3></div>
+        </div>
         <p className="muted" style={{ margin: 0 }}>
           Send the customer a form asking for what Microsoft needs: their
           registered details, and — if they do not already have a tenant —
@@ -247,7 +254,10 @@ export function TenantPanel({
       {/* ── the tenants we made ──────────────────────────────────── */}
       <section className="stack">
         <div className="row-tight" style={{ justifyContent: "space-between" }}>
-          <h4 style={{ margin: 0 }}>Tenants created</h4>
+          <span className="sec-head">
+            <span className="sec-mark" data-tone="hold" aria-hidden="true"><Layers size={20} /></span>
+            <span className="sec-head-text"><h4 style={{ margin: 0 }}>Tenants created</h4></span>
+          </span>
           <Button size="sm" tone="default" onClick={() => setEditing({})}>Record a tenant</Button>
         </div>
 

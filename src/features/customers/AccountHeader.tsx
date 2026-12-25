@@ -40,14 +40,17 @@ function tallyValue(t: Tally): string {
   return moneyList(t.value, t.currency);
 }
 
-function Tile({ icon, label, figure, under }: {
+function Tile({ icon, label, figure, under, tone }: {
   icon: React.ReactNode;
   label: string;
   figure: React.ReactNode;
   under?: React.ReactNode;
+  /* Which figure this is, NOT how it is doing -- see --cat-* in
+     tokens.css. The colour is a finding aid; the label is the fact. */
+  tone?: "quote" | "bill" | "hold" | "term";
 }) {
   return (
-    <div className="acct-tile">
+    <div className="acct-tile" data-tone={tone}>
       <div className="acct-tile-top">
         <span className="acct-tile-icon" aria-hidden="true">{icon}</span>
         <span className="acct-tile-label">{label}</span>
@@ -115,18 +118,21 @@ export function AccountHeader({ name, stage, since, contact, summary, actions }:
         <Tile
           icon={<FileText size={15} />}
           label="Quoted"
+          tone="quote"
           figure={summary.quotes.count}
           under={tallyValue(summary.quotes)}
         />
         <Tile
           icon={<ReceiptText size={15} />}
           label="Invoiced"
+          tone="bill"
           figure={summary.invoices.count}
           under={tallyValue(summary.invoices)}
         />
         <Tile
           icon={<Layers size={15} />}
           label="Products held"
+          tone="hold"
           figure={summary.products.lines}
           under={summary.products.seats > 0
             ? `${summary.products.seats.toLocaleString("en-IN")} seats`
@@ -135,6 +141,7 @@ export function AccountHeader({ name, stage, since, contact, summary, actions }:
         <Tile
           icon={<RefreshCw size={15} />}
           label="Next renewal"
+          tone="term"
           figure={summary.nextRenewal?.on ? fmtDate(summary.nextRenewal.on) : "—"}
           under={summary.nextRenewal?.product ?? "nothing on a term"}
         />
