@@ -367,6 +367,7 @@ export function Workbench({
           currentUser={user}
           settings={settings}
           onNavigate={setView}
+          companyId={activeCompanyId}
         />
       ) : view === "reports" ? (
         <ReportsScreen workspace={analytics} users={team} currentUser={user} settings={settings} />

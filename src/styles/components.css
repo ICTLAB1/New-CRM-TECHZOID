@@ -2398,3 +2398,34 @@ button.path-hit { cursor: pointer; }
 .sec-mark[data-tone="hold"]  { background: var(--cat-hold-weak);  border-color: var(--cat-hold-rule);  color: var(--cat-hold); }
 .sec-mark img { display: block; width: 22px; height: 22px; }
 .sec-head-text { min-width: 0; display: grid; gap: 2px; }
+
+/* ── the WhatsApp follow-ups due list ──────────────────────────────────
+   A row is a customer, what would be said to them and why, with the
+   button at the far end so the eye reads the reason before the action.
+   It wraps rather than truncating: the "why" is the whole point of the
+   row, and an ellipsis in the middle of "7 days overdue" tells nobody
+   anything. */
+.due-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  flex-wrap: wrap;
+  padding: var(--gap) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.due-row:last-child { border-bottom: 0; }
+
+.due-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-hair);
+  min-width: 0;
+}
+
+/* A message about something that went wrong, as a paragraph rather than a
+   chip — it is a sentence, and the existing .note class means a customer
+   note, which is a different thing entirely. */
+.msg-bad  { color: var(--bad);  font-size: var(--t-small); }
+.msg-warn { color: var(--warn); font-size: var(--t-small); }

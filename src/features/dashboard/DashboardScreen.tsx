@@ -9,6 +9,7 @@ import { seesEverything } from "../../domain/analytics/scope";
 import { STAGES } from "../../domain/pipeline/stages";
 import { formatTotals, inrShort, moneyList, moneyShort } from "../../domain/currency/format";
 import { changeBetween, donutArcs, groupActivities, type Slice } from "./dashboardView";
+import { FollowUpsDuePanel } from "../whatsapp/FollowUpsDuePanel";
 
 /**
  * The Sales Command Centre.
@@ -126,13 +127,18 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function DashboardScreen({
-  workspace, users, currentUser, settings, onNavigate,
+  workspace, users, currentUser, settings, onNavigate, companyId = null,
 }: {
   workspace: Workspace;
   users: { id: string; name: string }[];
   currentUser: { id: string; name: string; role: string };
   settings: Record<string, unknown>;
   onNavigate: (view: string) => void;
+  /* For the WhatsApp follow-ups list, which asks the server what is due.
+     Optional so that every existing render of this screen, tests
+     included, keeps working without one — with no company there is
+     nothing to ask about and the panel shows an empty day. */
+  companyId?: string | null;
 }) {
   const sellerState = ((settings["company"] as { state?: string })?.state) ?? "Delhi";
   const [trendMode, setTrendMode] = useState<"revenue" | "deals">("revenue");
@@ -381,6 +387,14 @@ export function DashboardScreen({
               ) : null}
             </div>
           )}
+        </Card>
+
+        {/* NEXT TO "NEEDS ATTENTION", because it is the same question asked
+            of a different channel: these are the chases the 10am job would
+            make and, with the switches off, nobody would otherwise hear
+            about. */}
+        <Card title="WhatsApp follow-ups">
+          <FollowUpsDuePanel companyId={companyId} />
         </Card>
 
         {wide ? (
