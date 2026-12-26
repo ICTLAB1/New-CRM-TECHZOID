@@ -4,6 +4,7 @@ import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Input, Meter, Tabs } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
 import { Modal } from "../../components/Modal";
+import { CostPanel } from "../quotations/CostPanel";
 import { AttachmentsPanel } from "../attachments/AttachmentsPanel";
 import { ORDER_STAGES, orderStageOf, type OrderStageId } from "../../domain/orders/stages";
 import { DEFAULT_PREFIX, buildDocNumber, fyLabel } from "../../domain/numbering/docNumber";
@@ -38,6 +39,11 @@ export function OrdersScreen({ orders, challans, settings, currentUser, onChange
   const [stage, setStage] = useState<string>(focusNumber ? "all" : "open");
   const [query, setQuery] = useState(focusNumber ?? "");
   const [files, setFiles] = useState<SalesOrder | null>(null);
+  /* WHAT THIS ORDER MADE. Admin only, and the button is not drawn for
+     anyone else — a disabled one would say there is a figure here being
+     kept from you, which is louder than not mentioning it. */
+  const [profitOf, setProfitOf] = useState<SalesOrder | null>(null);
+  const isAdmin = currentUser.role === "Admin";
   /* The order a WhatsApp message is being sent about. Held rather than a
      flag, because the dialog reads the order it was opened on. */
   const [waOrder, setWaOrder] = useState<SalesOrder | null>(null);
@@ -181,6 +187,16 @@ export function OrdersScreen({ orders, challans, settings, currentUser, onChange
                               confirming. Needs their permission, which the
                               dialog says plainly when it is missing. */}
                           <Button size="sm" tone="quiet" onClick={() => setWaOrder(o)}>WhatsApp</Button>
+                          {/* The order is where the money was actually
+                              made: the quotation was an offer and the
+                              proforma a request, but this one shipped.
+                              Costs reach it on their own — they follow the
+                              deal from the quotation (087) — so for most
+                              orders this opens on a finished figure with
+                              nothing to type. */}
+                          {isAdmin ? (
+                            <Button size="sm" tone="quiet" onClick={() => setProfitOf(o)}>Profit</Button>
+                          ) : null}
                         </span>
                       </td>
                     </tr>
@@ -208,6 +224,26 @@ export function OrdersScreen({ orders, challans, settings, currentUser, onChange
           customerId={waOrder.customerId || undefined}
         />
       ) : null}
+
+      <Presence value={profitOf}>
+        {(order, open) => (
+          <Modal
+            open={open}
+            side
+            title={`Cost and profit — ${order.number}`}
+            description={order.billName || "This order"}
+            onClose={() => setProfitOf(null)}
+          >
+            <CostPanel
+              docType="order"
+              docId={order.id}
+              items={order.items}
+              currency={order.currency}
+              role={currentUser.role}
+            />
+          </Modal>
+        )}
+      </Presence>
 
       <Presence value={files}>
         {(order, open) => (
