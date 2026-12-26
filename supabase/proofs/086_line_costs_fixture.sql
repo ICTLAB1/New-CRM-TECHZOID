@@ -22,6 +22,9 @@ create table public.company_members (
   company_id uuid not null references public.companies(id) on delete cascade,
   user_id uuid not null,
   role text not null,
+  /* Production has this and default_company_id() orders by it, so a fixture
+     without it hides any ordering mistake the live migration would make. */
+  created_at timestamptz not null default now(),
   primary key (company_id, user_id)
 );
 
@@ -68,7 +71,6 @@ $$;
 create table public.quotes (
   id text primary key,
   owner_id uuid,
-  company_id uuid,
   data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -87,13 +89,13 @@ grant select, insert, update, delete on public.quotes, public.proformas, public.
 /* Two quotations owned by the SALESPERSON, with costs on the lines exactly
    as they sit in the live database today. q2's cost is unreadable rubbish,
    which the migration must refuse to import and must not destroy. */
-insert into public.quotes (id, owner_id, company_id, data) values
-  ('q1', '22222222-2222-2222-2222-222222222222', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+insert into public.quotes (id, owner_id, data) values
+  ('q1', '22222222-2222-2222-2222-222222222222',
    '{"currency":"INR","items":[
       {"id":"a","desc":"M365 Business Standard","qty":25,"rate":1000,"cost":800},
       {"id":"b","desc":"Acrobat Pro","qty":2,"rate":2000,"cost":1500}
     ]}'::jsonb),
-  ('q2', '22222222-2222-2222-2222-222222222222', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  ('q2', '22222222-2222-2222-2222-222222222222',
    '{"currency":"INR","items":[
       {"id":"c","desc":"Something","qty":1,"rate":500,"cost":"ask Rajesh"},
       {"id":"d","desc":"Another","qty":1,"rate":900,"cost":600}

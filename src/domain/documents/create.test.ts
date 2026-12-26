@@ -222,6 +222,14 @@ describe("duplicating a quotation", () => {
   };
   const copy = duplicateQuotation(quote, SETTINGS, TODAY);
 
+  /* The copy's lines point back at the ones they were copied from, which
+     is how the Admin-only costs follow a document that is duplicated
+     rather than being re-entered. See supabase/087_carry_line_costs.sql. */
+  it("remembers which line of the original each line came from", () => {
+    expect(copy.items.map((i) => i.sourceLineId)).toEqual(quote.items.map((i) => i.id));
+    expect(copy.items.every((i) => i.id !== i.sourceLineId)).toBe(true);
+  });
+
   it("takes a fresh number", () => {
     // Two live documents claiming to be the same one is worse than no copy.
     expect(copy.number).toBe("TZ/QT/2026-27/0007");

@@ -42,6 +42,20 @@ export interface LineItem {
    *  rendered onto the document a customer sees. Absent on a line nobody
    *  has costed, which is "unknown", not "free" — see domain/margin. */
   cost?: number | string;
+
+  /** The id this line had on the document it was copied from.
+   *
+   *  WHY A LINE NEEDS TO REMEMBER WHERE IT CAME FROM. Costs live in their
+   *  own Admin-only table, keyed by document and line. Every copy —
+   *  quotation to proforma to order — mints fresh line ids, so without
+   *  this the chain is broken and an Admin would re-enter the same costs
+   *  at each stage of one deal, which is the kind of chore that gets a
+   *  feature abandoned. The database follows this back to the source
+   *  line and copies its cost across. See supabase/087_carry_line_costs.
+   *
+   *  Carried by the copy, never typed, and meaningless to the customer:
+   *  it is not rendered on any document. */
+  sourceLineId?: string;
   /** Per-item tax rate percentage. Named `gst` for database compatibility —
    *  it carries the rate for every regime, not only GST. */
   gst?: number | string;

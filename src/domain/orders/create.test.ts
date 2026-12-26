@@ -29,6 +29,21 @@ describe("order from a paid proforma", () => {
   const pf = proforma();
   const order = orderFromProforma(pf, SETTINGS, TODAY);
 
+  /* WHY A LINE REMEMBERS WHERE IT CAME FROM. Costs live in an Admin-only
+     table keyed by document and line, and every copy mints fresh line ids.
+     Without this the chain breaks at each stage and an Admin re-enters the
+     same costs on the quotation, the proforma and the order. The database
+     follows this id back and carries the cost across — see
+     supabase/087_carry_line_costs.sql. */
+  it("remembers which proforma line each order line came from", () => {
+    expect(order.items.map((i) => i.sourceLineId)).toEqual(["a", "b"]);
+  });
+
+  it("still gives the order's own lines fresh ids of their own", () => {
+    expect(order.items.map((i) => i.id)).not.toEqual(["a", "b"]);
+    expect(new Set(order.items.map((i) => i.id)).size).toBe(2);
+  });
+
   it("numbers from the order sequence", () => {
     expect(order.number).toBe("TZ/SO/2026-27/0012");
   });

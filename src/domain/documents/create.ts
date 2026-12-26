@@ -804,7 +804,7 @@ export function proformaFromQuotation(
     validUntil: addDays(today, settings.defaultValidityDays ?? DEFAULT_VALIDITY_DAYS),
     status: "Draft",
     revisionNo: 0,
-    items: quote.items.map((it) => ({ ...it, id: uid() })),
+    items: quote.items.map((it) => ({ ...it, id: uid(), sourceLineId: it.id })),
     /* NOT the quotation's terms, for the same reason a tax invoice does
        not take them: the first of those reads "This quotation is valid
        for 7 days from the date of issue", and the last asks for
@@ -853,7 +853,7 @@ export function invoiceFrom(
            from. */
         quoteId: source.id,
         quoteNumber: source.number,
-        items: source.items.map((it) => ({ ...it, id: uid() })),
+        items: source.items.map((it) => ({ ...it, id: uid(), sourceLineId: it.id })),
         terms: [...(source.terms ?? [])],
       }
     : {
@@ -956,7 +956,7 @@ export function duplicateQuotation(
     revisionNo: 0,
     date: today,
     validUntil: addDays(today, settings.defaultValidityDays ?? DEFAULT_VALIDITY_DAYS),
-    items: quote.items.map((it) => ({ ...it, id: uid() })),
+    items: quote.items.map((it) => ({ ...it, id: uid(), sourceLineId: it.id })),
     terms: [...(quote.terms ?? [])],
     /* Deliveries do NOT come across. Duplicating a purchase order to re-order
        the same goods must not claim the new order has already arrived — and

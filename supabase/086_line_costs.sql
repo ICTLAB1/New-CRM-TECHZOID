@@ -115,7 +115,16 @@ begin
     execute format($f$
       insert into public.line_costs (company_id, doc_type, doc_id, line_id, unit_cost, currency, created_at, updated_at)
       select
-        coalesce((d.data->>'companyId')::uuid, public.default_company_id()),
+        -- WHOSE COMPANY THIS DOCUMENT BELONGS TO. Not auth.uid()'s: a
+        -- migration runs with no signed-in user, so default_company_id()
+        -- is null and every row would fail the not-null check, taking the
+        -- deploy down with it. The document's owner is a fact recorded on
+        -- the row itself and is true whoever is running the statement.
+        coalesce(
+          (d.data->>'companyId')::uuid,
+          (select cm.company_id from public.company_members cm
+            where cm.user_id = d.owner_id
+            order by cm.created_at, cm.company_id limit 1)),
         %L,
         d.id,
         item->>'id',
@@ -126,6 +135,10 @@ begin
       from public.%I d
       cross join lateral jsonb_array_elements(coalesce(d.data->'items', '[]'::jsonb)) as item
       where item->>'id' is not null
+        -- A DOCUMENT WHOSE OWNER IS IN NO COMPANY IS SKIPPED, not forced
+        -- into one. There is nowhere correct to put its cost, and a guess
+        -- would hand it to whoever the guess landed on.
+        and exists (select 1 from public.company_members cm where cm.user_id = d.owner_id)
         and item->>'cost' is not null
         and item->>'cost' <> ''
         -- A cost that is not a number is not a cost. Rows like that are

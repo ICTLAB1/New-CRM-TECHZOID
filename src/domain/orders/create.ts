@@ -113,7 +113,7 @@ export function orderFromProforma(
     taxType: pf.taxType,
     stage: "confirmed",
     date: today,
-    items: pf.items.map((it) => ({ ...it, id: uid() })),
+    items: pf.items.map((it) => ({ ...it, id: uid(), sourceLineId: it.id })),
     roundOff: pf.roundOff,
     createdAt: Date.now(), updatedAt: Date.now(),
   };
