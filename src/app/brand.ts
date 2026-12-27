@@ -1,15 +1,22 @@
 /**
  * The company's own logo, as the INTERFACE shows it.
  *
- * THE FULL LOCKUP, not the wordmark. public/brand/company-logo.png is the
- * mark on its own, cropped deliberately for the email header — which
- * prints "Connect, Communicate & Collaborate" as text underneath, so the
- * strapline would otherwise appear twice for anybody with pictures
- * switched on and once for everybody else. See public/brand/README.md.
+ * THE WORDMARK — and it used to be the full lockup, strapline and all,
+ * because on screen nothing sets that text beside it and there was no
+ * second copy to collide with. That reasoning still holds; the artwork
+ * changed under it.
  *
- * On screen there is no such second copy, so the app shows the lockup as
- * the company had it drawn, strapline and all — and nothing sets that
- * text beside it.
+ * In the logo supplied in December 2026 the strapline is set very small
+ * against the wordmark, about a fifteenth of the lockup's height. The
+ * places this appears are 150px to 250px wide, which puts that line at
+ * three to five pixels: not words, a smudge. It was rendered on the
+ * sign-in page and looked at before this was decided.
+ *
+ * It stays a SEPARATE FILE from public/brand/company-logo.png, which the
+ * emails use, even though both are cut from the same artwork today. The
+ * two have diverged before — the email one was cropped to keep the
+ * strapline from printing twice beside the text copy in the letterhead —
+ * and they are free to diverge again. brand.test.ts holds them apart.
  *
  * A COMPANY THAT UPLOADS ITS OWN STILL WINS. settings.company.logo
  * overrides this everywhere it is used; this is what shows when that has

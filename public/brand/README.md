@@ -209,9 +209,9 @@ generates rather than text a person wrote and checked.
 
 ## company-logo.png
 
-The TechZoid wordmark, for the top of every email. 501x72, white ground,
-about 21 KB. Drawn at 150px, so it is three times the size it is shown at
-and stays sharp on a phone.
+The TechZoid wordmark, for the top of every email. 520x124, transparent,
+about 55 KB. Drawn at 150-178px, so it is about three times the size it is
+shown at and stays sharp on a phone.
 
 **The wordmark alone, not the full lockup.** The artwork as supplied has
 "Connect, Communicate & Collaborate" set under the mark. The email header
@@ -231,19 +231,27 @@ an `<img src>` in an email.
 
 ## company-lockup.png
 
-The full lockup — the wordmark, the pinwheel and "Connect, Communicate &
-Collaborate" under it — as supplied. 640x131, white ground, about 12 KB.
-Shown at about 220px in the rail, so it is three times its drawn size and
-stays sharp.
+The wordmark, for the screen. 520x124, transparent, about 55 KB. Shown at
+150-250px, so it is twice its drawn size and stays sharp on a retina
+display.
+
+**It was the full lockup until December 2026, and is now the wordmark.**
+Not a change of mind — a change of artwork. In the logo supplied that
+month the strapline is set very small against the mark, about a fifteenth
+of the lockup's height. At the 150-250px these slots give it, that line
+lands at three to five pixels: it does not read as words, it reads as a
+smudge under the logo. It was rendered on the sign-in page and looked at
+before this was decided.
 
 **This one is for the SCREEN, company-logo.png is for the email.** They
-are two crops of the same artwork and the difference is deliberate: the
-email header prints the strapline as text underneath, so the lockup would
-say it twice there. The interface prints no such text beside it, so it
-shows the artwork whole. Do not point one at the other.
+are cut from the same artwork today and are still two files on purpose.
+They have diverged before — the email crop existed because the letterhead
+prints the strapline as text and the lockup would have said it twice —
+and nothing says they will not again. brand.test.ts refuses to let one
+point at the other.
 
 **It sits on a white panel in the navigation rail.** The rail is
-near-black and the lockup is black artwork with a blue-and-amber mark, so
+near-black and the mark is dark artwork with a blue-and-orange pinwheel, so
 the rail gives it the ground it was drawn for. Inverting or recolouring it
 to sit on the dark was the alternative and is not ours to do — a
 recoloured mark is a company's identity redrawn by its own software.
@@ -424,3 +432,31 @@ anything.
 
 The PDF still prints its own ISO marks from `src/assets/brandAssets.ts`.
 That is unchanged.
+
+## The logo itself
+
+`brand-assets/TechZoid_Logo_Dark.png` and `TechZoid_Logo_Light.png` are the
+artwork as the company supplied it in December 2026: 2000x669, transparent,
+the wordmark over a strapline set between two rules. Dark is for light
+grounds, light for dark ones.
+
+Everything above is cut and scaled from those two files and nothing else.
+The cut is at y=478, inside a band of empty pixels the artwork already has
+between the wordmark and the strapline — so the wordmark versions are the
+supplied mark with nothing added, removed or redrawn.
+
+### If the logo changes again
+
+Replace the two files in `brand-assets/`, then regenerate. Three things
+have already caught a mistake here and will again:
+
+- **Full colour, not a palette.** The artwork is a metallic bevel over
+  transparency. Quantising it to 255 colours mottles the dark letters
+  visibly. Width is the lever for file size, not colour depth.
+- **Under 60 KB** for `company-lockup.png` — the shell loads it on every
+  page, often on a phone on mobile data. `brand.test.ts` enforces it.
+- **Look at it rendered**, at the size it is actually shown. The strapline
+  problem above is invisible in the source file and obvious on the page.
+
+Do not redraw, retrace or recolour any part of it. If a variant is needed
+that cannot be cut from the supplied artwork, ask the company for it.
