@@ -209,8 +209,8 @@ generates rather than text a person wrote and checked.
 
 ## company-logo.png
 
-The TechZoid wordmark, for the top of every email. 520x124, transparent,
-about 55 KB. Drawn at 150-178px, so it is about three times the size it is
+The TechZoid wordmark, for the top of every email. 500x72, transparent,
+about 54 KB. Drawn at 150-178px, so it is about three times the size it is
 shown at and stays sharp on a phone.
 
 **The wordmark alone, not the full lockup.** The artwork as supplied has
@@ -231,7 +231,7 @@ an `<img src>` in an email.
 
 ## company-lockup.png
 
-The wordmark, for the screen. 520x124, transparent, about 55 KB. Shown at
+The wordmark, for the screen. 500x72, transparent, about 54 KB. Shown at
 150-250px, so it is twice its drawn size and stays sharp on a retina
 display.
 
@@ -447,12 +447,20 @@ supplied mark with nothing added, removed or redrawn.
 
 ### If the logo changes again
 
-Replace the two files in `brand-assets/`, then regenerate. Three things
-have already caught a mistake here and will again:
+Replace the two files in `brand-assets/` and run:
+
+    node scripts/build-company-logo.mjs
+
+Three things have already caught a mistake here and will again:
 
 - **Full colour, not a palette.** The artwork is a metallic bevel over
   transparency. Quantising it to 255 colours mottles the dark letters
   visibly. Width is the lever for file size, not colour depth.
+- **Trim with a threshold.** These PNGs carry alpha-1 noise out to every
+  edge, so a trim looking for "not fully transparent" finds nothing to
+  remove and hands back the whole frame. That shipped once: every file
+  kept its transparent margin, the mark rendered smaller than its box and
+  sat inset from the text beside it. It looked misaligned because it was.
 - **Under 60 KB** for `company-lockup.png` — the shell loads it on every
   page, often on a phone on mobile data. `brand.test.ts` enforces it.
 - **Look at it rendered**, at the size it is actually shown. The strapline

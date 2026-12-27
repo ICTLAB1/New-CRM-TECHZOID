@@ -31,6 +31,25 @@
 export const COMPANY_LOCKUP_PATH = "/brand/company-lockup.png";
 
 /**
+ * The same mark drawn light, for the dark surfaces.
+ *
+ * The navigation rail and the sign-in panel are near-black, and until now
+ * they sat the dark mark on a white tile to give it the ground it was
+ * drawn for. That tile reads as a sticker pasted onto the page rather
+ * than as the company's own letterhead, which is what was reported.
+ *
+ * The supplied artwork comes in both weights, so the tile is no longer
+ * the only option: on a dark surface the app now shows the light mark
+ * directly, with nothing behind it. Nothing is inverted or recoloured
+ * here — this is the company's own light artwork, used as drawn.
+ *
+ * A COMPANY THAT UPLOADED ITS OWN STILL GETS THE TILE. We have one file
+ * from them and no way to know whether it is light or dark; dropping the
+ * tile under a dark logo would hide it completely on the rail.
+ */
+export const COMPANY_LOGO_LIGHT_PATH = "/brand/logo-white.png";
+
+/**
  * Microsoft's four-square mark, for the "Sign in with Microsoft" button.
  *
  * CROPPED FROM THE ARTWORK MICROSOFT SUPPLIES, not drawn here. It is the

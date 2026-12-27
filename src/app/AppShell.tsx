@@ -8,7 +8,7 @@ import { filterNav, firstMatch } from "./launcherSearch";
 import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { NAV } from "./nav";
 import { NavIcon } from "./NavIcon";
-import { COMPANY_LOCKUP_PATH } from "./brand";
+import { COMPANY_LOCKUP_PATH, COMPANY_LOGO_LIGHT_PATH } from "./brand";
 import { ConnectionBanner } from "../components/ConnectionBanner";
 import { Button } from "../components/primitives";
 import { fyLabel } from "../domain/numbering/docNumber";
@@ -123,10 +123,10 @@ export function AppShell({ view, onNavigate, user, brand, onSignOut, banner, bel
             the strapline; setting them again next to it prints both
             twice, which is the same mistake public/brand/README.md
             records about the email header. */}
-        <div className="rail-brand">
+        <div className={`rail-brand${brand?.logo ? "" : " rail-brand-bare"}`}>
           <img
             className="rail-logo"
-            src={brand?.logo || COMPANY_LOCKUP_PATH}
+            src={brand?.logo || COMPANY_LOGO_LIGHT_PATH}
             alt={brand?.name || "TechZoid Technologies"}
           />
         </div>

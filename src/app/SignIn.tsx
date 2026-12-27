@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, Field, Input } from "../components/primitives";
 import { sendPasswordReset, signIn, signInWithMicrosoft, usesMicrosoftSignIn } from "../data/session";
-import { COMPANY_LOCKUP_PATH, MICROSOFT_MARK_PATH, SIGNIN_BACKDROP_PATH } from "./brand";
+import { COMPANY_LOCKUP_PATH, COMPANY_LOGO_LIGHT_PATH, MICROSOFT_MARK_PATH, SIGNIN_BACKDROP_PATH } from "./brand";
 import { NavIcon } from "./NavIcon";
 
 /**
@@ -86,11 +86,13 @@ function Aside() {
       <img className="signin-photo" src={SIGNIN_BACKDROP_PATH} alt="" aria-hidden="true" />
       <div className="signin-scrim" aria-hidden="true" />
 
-      {/* The lockup is black artwork, so it gets the white ground it was
-          drawn for — the same decision as the navigation rail, and the
-          reason is in public/brand/README.md. */}
+      {/* THE LIGHT MARK, STRAIGHT ONTO THE PHOTOGRAPH. This panel used to
+          sit the dark mark on a white tile, because a white tile was the
+          only way to give black artwork its ground. The supplied logo
+          comes in both weights now, so the tile is gone and the mark sits
+          on the picture as a letterhead would. */}
       <div className="signin-aside-logo">
-        <img src={COMPANY_LOCKUP_PATH} alt="TechZoid Technologies" />
+        <img src={COMPANY_LOGO_LIGHT_PATH} alt="TechZoid Technologies" />
       </div>
 
       <div className="signin-aside-ink">

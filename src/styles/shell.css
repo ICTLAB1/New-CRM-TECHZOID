@@ -38,6 +38,13 @@
   background: var(--surface);
   border-bottom: 1px solid var(--shell-rule);
 }
+/* OUR OWN MARK NEEDS NO TILE. The white band above exists to give dark
+   artwork a ground on a near-black rail, and it is still right for a logo
+   somebody uploaded, which we cannot see the weight of. The supplied
+   TechZoid artwork comes in a light weight, so it sits on the rail
+   directly — a white band under it read as a sticker stuck on the page
+   rather than as the company's letterhead. */
+.rail-brand-bare { background: none; }
 .rail-mark {
   width: 36px; height: 36px; flex: none; display: grid; place-items: center;
   border-radius: var(--radius); background: var(--brand); color: var(--on-fill);
@@ -554,7 +561,9 @@
 /* The lockup is black artwork, so it gets the white ground it was drawn
    for — the same decision as the navigation rail, and the reason is in
    public/brand/README.md. */
-.signin-aside-logo { width: min(248px, 64%); background: var(--surface); padding: 13px 16px; border-radius: var(--radius-card); }
+/* No tile here either, for the reason above: this is the light mark on a
+   photograph that is already dark. */
+.signin-aside-logo { width: min(248px, 64%); }
 .signin-aside-logo img { width: 100%; display: block; }
 
 /* 475px is also what the trail is drawn around — it stays flat until the
