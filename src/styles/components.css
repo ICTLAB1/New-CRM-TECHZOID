@@ -2556,3 +2556,16 @@ button.path-hit { cursor: pointer; }
   color: var(--warn);
   font-size: 12.5px;
 }
+
+/* ── the Arabic switch on a document ───────────────────────────────────
+   Sits with the other decisions about what the customer receives, not in
+   Settings: the useful unit is one document for one customer who asked
+   for it, and a company-wide switch would mean every customer or none. */
+.arabic-strip {
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--rule);
+}
+.arabic-note {
+  margin: 6px 0 0 23px;
+  max-width: 54ch;
+}

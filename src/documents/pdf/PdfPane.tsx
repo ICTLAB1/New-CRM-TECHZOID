@@ -114,7 +114,12 @@ const other = (slot: Slot): Slot => (slot === "a" ? "b" : "a");
  */
 export function renderSignature(opts: RenderOptions): string {
   try {
-    return JSON.stringify([opts.model, opts.rows, opts.images]);
+    /* THE ARABIC FLAG BELONGS IN HERE. Without it, ticking the box
+       changed nothing the signature could see, so the pane kept showing
+       the English draw and the switch looked broken. As a boolean, not
+       the font itself: the typeface is 114 KB of base64 and walking it
+       on every keystroke to compare it with itself is pure waste. */
+    return JSON.stringify([opts.model, opts.rows, opts.images, !!opts.arabicFont]);
   } catch {
     /* A model that will not stringify (a cycle, a BigInt) is not a reason
        to stop previewing. An empty key never matches the last one, so it

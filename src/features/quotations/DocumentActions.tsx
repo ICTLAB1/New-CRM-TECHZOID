@@ -12,6 +12,7 @@ import { notifyWhatsApp } from "../../data/whatsapp";
 import { approvedMessagesFor, sentMessageFor } from "../../domain/integrations/documentWhatsApp";
 import { SendForInvoicing } from "../integrations/SendForInvoicing";
 import { downloadPdf, pdfAttachment, previewPdf } from "../../documents/pdf/deliver";
+import { useArabic } from "../../documents/pdf/useArabic";
 import { canIssuePurchaseOrder, type ApprovalFacts } from "../../domain/purchasing/poApproval";
 import { fmtCurrency } from "../../domain/currency/format";
 import { amountInWordsForCurrency } from "../../domain/words/amountInWords";
@@ -158,7 +159,13 @@ export function DocumentActions({
      opened on it — see openFinal below. */
   const [awaitingFinal, setAwaitingFinal] = useState(false);
 
-  const renderOpts = { model, rows, images };
+  /* THE ARABIC TYPEFACE, FETCHED WHEN THE DOCUMENT OPENS. Not at the
+     click: awaiting a font inside a handler is what gets "Open PDF"
+     blocked as a popup, and a click landing in the gap before it arrives
+     would otherwise produce an ordinary English PDF with no sign that
+     the Arabic had been dropped. The buttons wait instead. */
+  const { font: arabicFont, ready: arabicReady } = useArabic(doc.arabic === true);
+  const renderOpts = { model, rows, images, arabicFont };
 
   /*
    * MAY THIS ONE GO OUT AT ALL.
@@ -525,7 +532,9 @@ export function DocumentActions({
         <Button tone="quiet" onClick={onClearFinalOffer}>Not final after all</Button>
       ) : null}
       <Button tone="default" onClick={download}>Download PDF</Button>
-      <Button tone="quiet" onClick={() => previewPdf(renderOpts)}>Open PDF</Button>
+      <Button tone="quiet" disabled={!arabicReady} onClick={() => previewPdf(renderOpts)}>
+        {arabicReady ? "Open PDF" : "Preparing Arabic\u2026"}
+      </Button>
       {canFollowUp ? (
         <Button tone="default" onClick={() => setFollowUpOpen(true)}>Follow up</Button>
       ) : null}

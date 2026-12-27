@@ -19,6 +19,7 @@ import { motion } from "motion/react";
 import { layoutSpring } from "../../components/motion";
 import { documentModelFor } from "./useDocumentModel";
 import { previewPdf } from "../../documents/pdf/deliver";
+import { loadArabicFont } from "../../documents/pdf/arabicFont";
 import { SaveFlowOverlay, type SaveFlowState } from "../../components/SaveFlow";
 import {
   applyCustomer, duplicateQuotation, effectiveStatus, invoiceFrom, newProforma, newPurchaseOrder, newQuotation,
@@ -445,9 +446,17 @@ export function QuotationsScreen({
 
   /* Through the editor's own model builder, so what the preview shows and
      what the editor showed cannot differ. */
-  const previewSaved = (d: SalesDocument) => {
+  const previewSaved = async (d: SalesDocument) => {
+    /* AWAITED RATHER THAN READ FROM A CACHE. Which document is being
+       opened is not known until the row is clicked, so there is nothing
+       to preload against. loadArabicFont keeps what it fetched, so this
+       is a real wait once per session and a resolved promise after
+       that — which is why `window.open` inside previewPdf still counts
+       as caused by the click. Falling back to a silently English PDF
+       instead would be worse than the wait. */
+    const arabicFont = d.arabic === true ? await loadArabicFont() : null;
     const { totals, model } = documentModelFor(d, settings, docType);
-    previewPdf({ model, rows: totals.rows, images });
+    previewPdf({ model, rows: totals.rows, images, arabicFont });
   };
 
   const save = async (draft: SalesDocument) => {

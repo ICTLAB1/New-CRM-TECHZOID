@@ -3,6 +3,7 @@ import { Button, Card, Chip, Empty, Field, Input, Textarea } from "../../compone
 import { computeDocument } from "../../domain/tax/compute";
 import { documentModelFor } from "../quotations/useDocumentModel";
 import { downloadPdf } from "../../documents/pdf/deliver";
+import { loadArabicFont } from "../../documents/pdf/arabicFont";
 import { DOC_IMAGES } from "../../app/demoData";
 import type { SalesDocument } from "../../domain/documents/create";
 import { money } from "../../domain/currency/format";
@@ -372,8 +373,14 @@ function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) 
         setError("We couldn't prepare that file. Ask us for a fresh link and try again.");
         return;
       }
+      /* THE CUSTOMER'S OWN COPY MUST MATCH THE ONE THEY WERE SENT. If
+         the document was raised in Arabic, the file they fetch from the
+         portal is in Arabic too — a different document under the same
+         number is worse than no portal. Saving a file needs no popup, so
+         this await costs nothing but the fetch. */
+      const arabicFont = body.doc.arabic === true ? await loadArabicFont() : null;
       const { totals, model } = documentModelFor(body.doc, body.settings, doc.kind);
-      downloadPdf({ model, rows: totals.rows, images: DOC_IMAGES });
+      downloadPdf({ model, rows: totals.rows, images: DOC_IMAGES, arabicFont });
     } catch {
       setError("We couldn't reach our system. Check your connection and try again.");
     } finally {

@@ -712,13 +712,24 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     if (m.money.advance) line(m.money.advance.label, m.money.advance.value, true);
 
     /* The one place colour appears. */
+    /* THE LINE THE CUSTOMER ACTUALLY READS. It was the one row in the
+       summary with no Arabic on it, which is the worst possible one to
+       miss: everything above it was bilingual and the total was not.
+       The band grows rather than the Arabic being squeezed in beside the
+       figure, where it would have collided with the amount. */
+    const grandAr = ar(m.money.grandLabel);
+    const bandH = grandAr ? 12 : 9;
     pdf.setFillColor(...(BANDED ? D_ORANGE : ACCENT));
-    pdf.rect(sumX, sy, sumW, 9, "F");
+    pdf.rect(sumX, sy, sumW, bandH, "F");
     pdf.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(255, 255, 255);
     pdf.text(m.money.grandLabel.toUpperCase(), sumX + 3, sy + 5.9);
+    if (grandAr) {
+      pdf.setFont(ARABIC_FONT, "normal").setFontSize(7);
+      pdf.text(grandAr, sumX + 3, sy + 10.2);
+    }
     pdf.setFont("helvetica", "bold").setFontSize(9);
     pdf.text(m.money.grandValue, sumX + sumW - 3, sy + 5.9, { align: "right" });
-    sy += 9;
+    sy += bandH;
 
     if (m.money.amountInWords) {
       pdf.setFont("helvetica", "bold").setFontSize(6.8).setTextColor(...BRAND);
@@ -1630,6 +1641,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
       pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...BRAND);
       pdf.text(party.heading, x + 6, top + 6.2);
+      /* BILL TO / SHIP TO in Arabic beside the English, on the same
+         baseline. These are the two words a reader looks for first to
+         know which address is which, so leaving them English-only made
+         the rest of the Arabic look decorative. */
+      const headAr = ar(party.heading);
+      if (headAr) {
+        const headW = pdf.getTextWidth(party.heading);
+        pdf.setFont(ARABIC_FONT, "normal").setFontSize(7.6).setTextColor(...MUTED);
+        pdf.text(headAr, x + 6 + headW + 3, top + 6.2);
+      }
 
       let py = top + 12.5;
       pdf.setFont("helvetica", "bold").setFontSize(8.4).setTextColor(...INK);

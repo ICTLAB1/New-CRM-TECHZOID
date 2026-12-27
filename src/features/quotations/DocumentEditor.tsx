@@ -11,6 +11,8 @@ import { askBeforeSave, useConfirmedAction } from "../../components/useConfirmed
 import { useHotkeys } from "../../components/hotkeys";
 import { anyDialogOpen } from "../../components/scrollLock";
 import { previewPdf } from "../../documents/pdf/deliver";
+import { useArabic } from "../../documents/pdf/useArabic";
+import { ArabicStrip } from "./ArabicStrip";
 import { AnimatedNumber } from "../../components/AnimatedNumber";
 import {
   accountSummary, blankAccount, pickBankAccount, readAccounts,
@@ -597,11 +599,16 @@ export function DocumentEditor({
        onConfirm above — so there is nothing to do here on the clean path. */
   };
 
+  /* FETCHED WHEN THE DOCUMENT OPENS, not when a button is pressed. See
+     useArabic: awaiting a font inside a click handler is what gets
+     "Open PDF" blocked as a popup. */
+  const { font: arabicFont, ready: arabicReady } = useArabic(doc.arabic === true);
+
   /* Ctrl/Cmd+P opens THIS document rather than the browser's print dialog,
      which would print the editor chrome around it. Held here rather than in
      the actions row so it works from anywhere in the editor. */
   useHotkeys([
-    { key: "p", mod: true, run: () => previewPdf({ model, rows: totals.rows, images: docImages }) },
+    { key: "p", mod: true, run: () => previewPdf({ model, rows: totals.rows, images: docImages, arabicFont }) },
     { key: "s", mod: true, run: save.ask },
     { key: "Enter", mod: true, run: save.ask },
     {
@@ -1276,6 +1283,16 @@ export function DocumentEditor({
               onFollowUpsOff={(off) => { void saveNow({ ...doc, followUpsOff: off }); }}
             />
           ) : null}
+
+          {/* OFF UNTIL SOMEBODY TICKS IT. Saved straight away rather than
+              on the next Save: the tick changes what the customer
+              receives, and the preview beside it has to agree with what
+              would actually be sent. */}
+          <ArabicStrip
+            arabic={doc.arabic === true}
+            preparing={!arabicReady}
+            onChange={(on) => { void saveNow({ ...doc, arabic: on }); }}
+          />
         </div>
 
         {/* The preview updates as you type, at true A4 proportions. It is
@@ -1286,7 +1303,7 @@ export function DocumentEditor({
               sizes to the column at A4 proportions; nothing here measures
               or scales a page any more, because the viewer does that. */}
           <div style={{ aspectRatio: "210 / 297", width: "100%" }}>
-            <PdfPane model={model} rows={totals.rows} images={docImages} />
+            <PdfPane model={model} rows={totals.rows} images={docImages} arabicFont={arabicFont} />
           </div>
         </div>
       </div>

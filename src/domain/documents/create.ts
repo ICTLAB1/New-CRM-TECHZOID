@@ -173,6 +173,30 @@ export interface SalesDocument {
    */
   followUpsOff?: boolean;
 
+  /**
+   * Print this one in Arabic as well as English.
+   *
+   * OFF UNLESS SOMEBODY SAYS OTHERWISE, and that is the whole point of
+   * the field. The first version decided for itself, printing Arabic on
+   * anything billed to the UAE. That is wrong twice over: plenty of UAE
+   * customers correspond entirely in English and would wonder why their
+   * quotation suddenly changed, and a document that silently changes
+   * language based on an address is not something a salesperson can
+   * promise a customer. So it is a tick box on the document, and the
+   * answer is no until a person says yes.
+   *
+   * ON THE DOCUMENT, NOT IN SETTINGS. A company-wide switch would mean
+   * every customer or none. The useful unit is one document for one
+   * customer who asked for it.
+   *
+   * Absent means English only, so nothing already raised changes. The
+   * flag travels when a quotation becomes a proforma or an order —
+   * a customer who wanted Arabic on the quotation wants it on the
+   * invoice, and asking again at every stage is how it gets forgotten
+   * at the one that matters.
+   */
+  arabic?: boolean;
+
   customerCode?: string;
   referenceNo: string;
   enquiryRef?: string;
@@ -772,6 +796,11 @@ export const CARRIED_FIELDS = [
      a proforma raised from a quotation can still tell a detail the customer
      record supplied from one somebody typed over — see refreshCustomer. */
   "partySource",
+  /* WHICH LANGUAGES THIS CUSTOMER'S PAPERWORK IS IN. A customer who asked
+     for Arabic on the quotation wants it on the proforma and the invoice
+     too, and asking again at every stage is how it gets missed at the one
+     that actually matters. Still false unless the quotation carried it. */
+  "arabic",
 ] as const;
 
 function carryOver(source: SalesDocument): Pick<SalesDocument, (typeof CARRIED_FIELDS)[number]> {
