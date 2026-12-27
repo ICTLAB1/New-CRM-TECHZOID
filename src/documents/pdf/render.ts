@@ -10,6 +10,8 @@ import { splitClause } from "../../domain/documents/clauses";
 import { scanMatrix } from "../../domain/documents/scanCode";
 import { hexToRgb, pdfSafeText } from "./text";
 import { brandLogoFor } from "../../domain/documents/brandLogo";
+import { arabicLabel } from "../../domain/documents/arabicLabels";
+import { ARABIC_FONT, useArabicFont } from "./arabicFont";
 
 /**
  * The quotation / proforma PDF, per the approved TechZoid design.
@@ -54,6 +56,17 @@ export interface RenderOptions {
   model: DocumentModel;
   rows: ComputedRow[];
   images?: DocImages;
+  /**
+   * The Arabic typeface, base64, from loadArabicFont(). Present means this
+   * document prints bilingually; absent means English only, which is what
+   * almost every document is.
+   *
+   * It is passed in rather than fetched here because rendering is
+   * synchronous and a network fetch is not. The caller waits for the font
+   * before it asks for the PDF, and if it could not get one it asks for an
+   * English document rather than for no document.
+   */
+  arabicFont?: string | null;
 }
 
 const A4 = { w: 210, h: 297 };
@@ -119,13 +132,28 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   ensureAutoTable();
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
 
-  /* Sanitise at the API boundary, once, rather than at every call site. */
+  /* THE ARABIC DECISION IS MADE ONCE, HERE. A document prints bilingually
+     only if the font arrived; everything downstream reads this one flag,
+     so there is no path on which Arabic is written with a font that cannot
+     draw it. */
+  const arabic = !!opts.arabicFont;
+  if (arabic) useArabicFont(pdf, opts.arabicFont as string);
+
+  /* Sanitise at the API boundary, once, rather than at every call site.
+     Arabic survives it only on a document carrying the Arabic font — see
+     the note in ./text. */
   const origText = pdf.text.bind(pdf);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  pdf.text = ((t: any, x: number, y2: number, o?: any) => origText(pdfSafeText(t), x, y2, o)) as typeof pdf.text;
+  pdf.text = ((t: any, x: number, y2: number, o?: any) => origText(pdfSafeText(t, arabic), x, y2, o)) as typeof pdf.text;
   const origSplit = pdf.splitTextToSize.bind(pdf);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  pdf.splitTextToSize = ((t: any, w: number, o?: any) => origSplit(pdfSafeText(t), w, o)) as typeof pdf.splitTextToSize;
+  pdf.splitTextToSize = ((t: any, w: number, o?: any) => origSplit(pdfSafeText(t, arabic), w, o)) as typeof pdf.splitTextToSize;
+
+  /* The Arabic for a label, or "" — which every caller below treats as
+     "print the English alone". A label nobody has translated, or one an
+     admin has renamed in Settings, loses its Arabic rather than gaining
+     somebody else's. */
+  const ar = (label: string): string => (arabic ? arabicLabel(label) : "");
 
   /* ── the four fixed bands ────────────────────────────────────────────
    * The supplied design's masthead, partner block, GeM strip and footer are
@@ -327,6 +355,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     pdf.setFont("helvetica", "bold").setFontSize(19).setTextColor(...BRAND);
     pdf.text(m.title, M + CW, top + 6, { align: "right" });
 
+    /* The Arabic title sits to the LEFT of the English, on the same
+       baseline — not beneath it, where the number plaque already is.
+       Measured rather than guessed, because the English title varies
+       from "Invoice" to "Proforma Invoice". */
+    const titleAr = ar(m.title);
+    if (titleAr) {
+      pdf.setFont(ARABIC_FONT, "normal").setFontSize(13).setTextColor(...MUTED);
+      pdf.text(titleAr, M + CW - pdf.getTextWidth(m.title) - 3.5, top + 6, { align: "right" });
+    }
+
     pdf.setFillColor(...BRAND);
     pdf.rect(rightX, top + 9, rightW, 8, "F");
     pdf.setFont("helvetica", "bold").setFontSize(10).setTextColor(255, 255, 255);
@@ -496,8 +534,16 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
 
     (pdf as PdfWithAutoTable).autoTable({
       startY: y,
-      head: [cols.map((cd) => cd.head)],
-      body: rows.map((row, i) => cols.map((cd) => pdfSafeText(cd.get(row, i)))),
+      /* ARABIC UNDER THE ENGLISH, on a second line in the same cell, rather
+         than beside it: these columns are narrow and a Qty heading twice as
+         wide pushes the figures around. A heading with no Arabic keeps its
+         single line, so the row is as tall as its tallest cell and the rest
+         simply sit higher. */
+      head: [cols.map((cd) => {
+        const a = ar(cd.head);
+        return a ? `${cd.head}\n${a}` : cd.head;
+      })],
+      body: rows.map((row, i) => cols.map((cd) => pdfSafeText(cd.get(row, i), arabic))),
       margin: { left: M, right: M, bottom: footReserve },
       /* The header repeats on every page — a continuation page of bare
          numbers is unreadable. */
@@ -513,6 +559,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
         valign: "middle", overflow: "linebreak",
       },
       headStyles: {
+        /* The whole head row, English included, is set in the Arabic face
+           when the document is bilingual. Two typefaces on one line of
+           headings read as a mistake; one face that can draw both does
+           not. The body stays in the document's usual font. */
+        ...(arabic ? { font: ARABIC_FONT } : {}),
         fillColor: BRAND, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 6.2,
         halign: "center", valign: "middle", lineWidth: 0.15, lineColor: BRAND,
       },
@@ -589,7 +640,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     const sumW = 78;
     const sumX = M + CW - sumW;
     const leftW = CW - sumW - 7;
-    const rowH = BANDED ? 4.5 : 5.6;
+    /* A BILINGUAL ROW IS A TALLER ROW. The Arabic was first put after the
+       English on the same line and it ran straight into the figure — the
+       rendered page showed "AED 255.50" with Arabic printed over it. There
+       is no room beside a label in a 78mm column that also carries an
+       amount, so the Arabic goes under the English and the row grows. The
+       box and the page break are both measured from this, so they follow. */
+    const rowH = (BANDED ? 4.5 : 5.6) + (arabic ? 3.1 : 0);
 
     /* Measure BOTH columns before deciding where the block goes. Sizing the
        break from the summary alone let a fourteen-clause terms column run
@@ -633,6 +690,13 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
       const tone = bold ? INK : MUTED;
       pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(7.4).setTextColor(...tone);
       pdf.text(label, sumX + 3, sy + 3.9);
+      /* The Arabic goes after the English, far enough along not to collide
+         with it, and stops short of the figure's column. */
+      const lineAr = ar(label);
+      if (lineAr) {
+        pdf.setFont(ARABIC_FONT, "normal").setFontSize(6.6).setTextColor(...MUTED);
+        pdf.text(lineAr, sumX + 3, sy + 7.2);
+      }
       /* EVERY FIGURE IN THIS BLOCK IS BOLD, including the ones whose label
          is not. The label is a word somebody skims; the figure is the thing
          they check against their own sheet, and regular Courier at this
@@ -1452,9 +1516,33 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     /* THE TITLE IS FITTED TO WHAT THE CARD LEAVES. At a fixed 25pt
        "PROFORMA INVOICE" ran straight under the card and the document
        announced itself as "PROFORMA INV". */
+    /* The Arabic sits after the English on the title's own baseline — under
+       it is the subtitle and to its right the reference card, so beside it
+       is the only free space.
+
+       ITS WIDTH IS RESERVED BEFORE THE ENGLISH IS SIZED. fitFont grows the
+       title to fill the space it is given, so measuring the Arabic
+       afterwards and hoping it fits does not work: the first attempt did
+       exactly that and the rendered page showed "عرض سعر" running under
+       the reference card with its first letters cut off. Taking the Arabic
+       out of the budget first makes the English a little smaller on a
+       bilingual document and leaves both whole. */
+    const titleAr = ar(m.title);
+    let titleBudget = cardX - M - 5;
+    let titleArW = 0;
+    if (titleAr) {
+      pdf.setFont(ARABIC_FONT, "normal").setFontSize(12);
+      titleArW = pdf.getTextWidth(titleAr);
+      titleBudget -= titleArW + 4;
+    }
     pdf.setFont("helvetica", "bold").setTextColor(...BRAND);
-    pdf.setFontSize(fitFont(m.title.toUpperCase(), cardX - M - 5, 25, "line", 11));
+    pdf.setFontSize(fitFont(m.title.toUpperCase(), titleBudget, 25, "line", 11));
     pdf.text(m.title.toUpperCase(), M, top + 9);
+    if (titleAr) {
+      const titleW = pdf.getTextWidth(m.title.toUpperCase());
+      pdf.setFont(ARABIC_FONT, "normal").setFontSize(12).setTextColor(...MUTED);
+      pdf.text(titleAr, M + titleW + 4, top + 9);
+    }
     pdf.setFont("helvetica", "normal").setTextColor(...MUTED);
     pdf.setFontSize(fitFont(TITLE_SUB, cardX - M - 5, 8.4, "line", 6));
     pdf.text(TITLE_SUB, M, top + 15);
