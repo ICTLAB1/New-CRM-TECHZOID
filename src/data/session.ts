@@ -74,6 +74,10 @@ async function entraSessionFor(): Promise<Session | null> {
   if (entraSessionCache) return entraSessionCache;
   const account = await entraAccount();
   if (!account) return null;
+  /* A fresh attempt starts with no verdict against it. Without this the
+     reason kept from a failure minutes ago would be shown beside a failure
+     that happened for some other cause entirely. */
+  lastFailure = "";
 
   /* ASK THE DATABASE WHO WE ARE, rather than matching ids here.
      This used to filter `profiles` on `entra_oid = account.id`, where
@@ -116,7 +120,9 @@ async function entraSessionFor(): Promise<Session | null> {
   }
 
   if (!row?.id) {
-    noteFailure(error);
+    /* If neither the RPC nor the fallback said anything, say what is
+       actually known rather than leaving the screen with an empty quote. */
+    noteFailure(error ?? "The CRM could not match this Microsoft account to a team member.");
     return null;
   }
   lastFailure = "";
@@ -177,6 +183,14 @@ export function onSessionChange(handler: (session: Session | null) => void): () 
  * returns null rather than inventing a role, and the caller says so.
  */
 export async function loadProfile(session: Session): Promise<SignedInUser | null> {
+  /* THE PLACEHOLDER IS NOT A PERSON. onSessionChange builds a session with
+     this id when Microsoft signed somebody in but the CRM could not work
+     out who they are, so that the screen can name them instead of showing
+     the sign-in button again. There is no profile under it and there never
+     will be: asking costs a round trip, and the empty answer used to
+     overwrite the real reason sign-in failed. The reason is already
+     recorded; leave it alone. */
+  if (session.user.id === NOBODY) return null;
   let data: unknown = null;
   let error: unknown = null;
   try {
