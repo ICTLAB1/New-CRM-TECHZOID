@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Field, Input, Textarea } from "../../components/primitives";
 import { useToast } from "../../components/Toast";
-import { renderSignature, signatureFrom, type SignatureBadge } from "../../domain/outreach/signature";
+import { DEFAULT_DISCLAIMER, renderSignature, signatureFrom, type SignatureBadge } from "../../domain/outreach/signature";
 
 /**
  * The signature at the foot of every outreach email.
@@ -49,7 +49,11 @@ export function SignaturePanel({
      pressed Save would be a nasty surprise. */
   const asDraft = (v: SignatureSettings) => ({
     credentials: String(v.credentials ?? ""),
-    disclaimer: String(v.disclaimer ?? ""),
+    /* The same rule the renderer uses, so the field shows what would
+       actually be sent. Never `?? ""`: see DEFAULT_DISCLAIMER. */
+    disclaimer: v.disclaimer === undefined || v.disclaimer === null
+      ? DEFAULT_DISCLAIMER
+      : String(v.disclaimer),
     badges: (v.badges ?? []) as SignatureBadge[],
   });
 
@@ -201,7 +205,7 @@ export function SignaturePanel({
             rows={3}
             value={draft.disclaimer}
             disabled={!canEdit}
-            placeholder="No employee or agent is authorized to conclude any binding agreement on behalf of the company by email without specific confirmation."
+            placeholder="No disclaimer on outgoing email."
             onChange={(e) => setDraft((d) => ({ ...d, disclaimer: e.target.value }))}
           />
         </Field>

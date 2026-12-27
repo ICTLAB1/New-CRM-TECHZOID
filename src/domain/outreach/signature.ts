@@ -61,6 +61,26 @@ export interface SignatureInput {
   disclaimer?: string;
 }
 
+/**
+ * The disclaimer every outgoing email carries unless somebody says
+ * otherwise.
+ *
+ * WHY THIS IS A VALUE AND NOT A PLACEHOLDER. It used to be neither: the
+ * Settings field showed this sentence in grey as placeholder text, which
+ * reads exactly like a saved setting, while the stored value was empty
+ * and `if (input.disclaimer)` below therefore printed nothing. The screen
+ * said the company had a disclaimer on its email and the email did not
+ * have one. Reported by looking at the field and asking what it was for.
+ *
+ * BLANK STILL MEANS NONE. The field's own hint promises that, so an
+ * empty string saved on purpose is honoured and never refilled from
+ * here. Only a workspace that has never had the setting at all gets this
+ * — see the `undefined` check in normaliseSignature, which is the whole
+ * reason that check cannot be a `??`.
+ */
+export const DEFAULT_DISCLAIMER =
+  "No employee or agent is authorized to conclude any binding agreement on behalf of the company by email without specific confirmation.";
+
 const FONT = "Arial, 'Helvetica Neue', Helvetica, sans-serif";
 const INK = "#1f2937";
 const MUTED = "#4b5563";
@@ -248,6 +268,11 @@ export function signatureFrom(
     website: String(company.website ?? ""),
     credentials: String(sig.credentials ?? ""),
     badges: Array.isArray(sig.badges) ? (sig.badges as SignatureBadge[]) : [],
-    disclaimer: String(sig.disclaimer ?? ""),
+    /* NOT `?? ""`. That collapses "never set" and "cleared on purpose"
+       into the same empty string, and the two must behave differently:
+       one takes the default, the other is a decision to honour. */
+    disclaimer: sig.disclaimer === undefined || sig.disclaimer === null
+      ? DEFAULT_DISCLAIMER
+      : String(sig.disclaimer),
   };
 }

@@ -22,6 +22,18 @@
  * is sent is worse than no preview.
  */
 
+/**
+ * The disclaimer every outgoing email carries unless somebody says
+ * otherwise.
+ *
+ * MIRRORED FROM src/domain/outreach/signature.ts, which carries the full
+ * reasoning. A test renders both and compares them, so this must not
+ * drift: the browser previews the signature and this sends it, and a
+ * preview that disagrees with the email is worse than no preview.
+ */
+export const DEFAULT_DISCLAIMER =
+  "No employee or agent is authorized to conclude any binding agreement on behalf of the company by email without specific confirmation.";
+
 const FONT = "Arial, 'Helvetica Neue', Helvetica, sans-serif";
 const INK = "#1f2937";
 const MUTED = "#4b5563";
@@ -206,6 +218,11 @@ export function signatureFrom(settings, user) {
     website: String(company.website ?? ""),
     credentials: String(sig.credentials ?? ""),
     badges: Array.isArray(sig.badges) ? sig.badges : [],
-    disclaimer: String(sig.disclaimer ?? ""),
+    /* NOT `?? ""`. That collapses "never set" and "cleared on purpose"
+       into the same empty string, and the two must behave differently:
+       one takes the default, the other is a decision to honour. */
+    disclaimer: sig.disclaimer === undefined || sig.disclaimer === null
+      ? DEFAULT_DISCLAIMER
+      : String(sig.disclaimer),
   };
 }
