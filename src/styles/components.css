@@ -222,7 +222,14 @@ button.tile:active { transform: none; }
 /* TWO, NOT ONE, on the narrowest phone. Four headline figures at
    one per screen is four screens before any content — the reason the
    rule in design-rules.test.ts exists. */
-@media (max-width: 620px)  { .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px)  {
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* The two actions sit under the task on a phone, rather than squeezing
+     the sentence into a column two words wide. */
+  .assistant-task { flex-direction: column; align-items: stretch; }
+  .assistant-task-actions { justify-content: flex-end; }
+}
 
 /* ── chip: state, never decoration ─────────────────────────────────────
    The default carries no fill at all — a dot and coloured text. Down a
@@ -1428,8 +1435,8 @@ button.path-hit { cursor: pointer; }
   display: grid;
   grid-template-columns: 210px minmax(280px, 380px) 1fr;
   gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
+  background: var(--rule);
+  border: 1px solid var(--rule);
   border-radius: var(--radius);
   overflow: hidden;
   min-height: 60vh;
@@ -1453,7 +1460,7 @@ button.path-hit { cursor: pointer; }
 .mail-row {
   display: block; width: 100%; text-align: left; border: 0; font: inherit;
   background: none; cursor: pointer; padding: 10px 14px;
-  border-bottom: 1px solid var(--line); border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--rule); border-left: 3px solid transparent;
 }
 .mail-row:hover { background: var(--bg-2); }
 .mail-row[aria-current="true"] { background: var(--accent-soft); border-left-color: var(--accent); }
@@ -2451,3 +2458,101 @@ button.path-hit { cursor: pointer; }
    customer whose profile has not loaded shows a narrow strip of fields
    against half a dialog of nothing. */
 .account-grid[data-solo="form"] { grid-template-columns: minmax(0, 1fr); }
+
+/* ── the assistant's daily list ────────────────────────────────────────
+   WHAT THE COLOUR IS DOING HERE. Each row carries a flag in the hue of
+   how pressing it is, and the row itself carries a rule in the same hue
+   down its left edge. Nothing is tinted across its whole width: a home
+   page where four rows glow red reads as an emergency every morning, and
+   people stop seeing it. The rule is enough to find the urgent ones by
+   eye without the list shouting.
+
+   Every hue below is a semantic token. A task that is overdue takes the
+   same red as an overdue invoice elsewhere in the product, because it
+   means the same thing. */
+.assistant-card { margin-bottom: var(--gap-block); }
+
+.assistant-sub {
+  margin: 0 0 12px;
+  color: var(--ink-4);
+  font-size: 13px;
+}
+
+.assistant-empty {
+  margin: 0;
+  padding: 14px 0 4px;
+  color: var(--ink-4);
+  font-size: 14px;
+}
+.assistant-empty .btn { margin-top: 10px; }
+
+.assistant-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assistant-task {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  /* The hue lives on this edge only. */
+  border-left: 3px solid var(--rule);
+  border-radius: var(--radius-card);
+}
+.assistant-task.urgency-overdue { border-left-color: var(--bad-fill); }
+.assistant-task.urgency-today   { border-left-color: var(--warn-fill); }
+.assistant-task.urgency-normal  { border-left-color: var(--accent); }
+.assistant-task.urgency-whenever { border-left-color: var(--rule-strong); }
+
+.assistant-task-body { min-width: 0; }
+
+.assistant-flag {
+  display: inline-block;
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.flag-overdue { color: var(--bad); }
+.flag-today { color: var(--warn); }
+.flag-normal { color: var(--accent); }
+.flag-whenever { color: var(--ink-4); }
+
+.assistant-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* THE LINE IT READ IT FROM. Quieter than the task, but never hidden
+   behind a disclosure: somebody reading a list a machine wrote about
+   their own work is owed the evidence without having to ask. */
+.assistant-reason {
+  margin: 4px 0 0;
+  color: var(--ink-4);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.assistant-task-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.assistant-error {
+  margin: 10px 0 0;
+  color: var(--warn);
+  font-size: 12.5px;
+}

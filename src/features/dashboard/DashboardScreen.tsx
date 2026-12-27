@@ -1,3 +1,4 @@
+import { AssistantPanel } from "./AssistantPanel";
 import { greeting } from "../../domain/dates";
 import { useMemo, useState } from "react";
 import { Button, Card, Chip, Empty, Meter, StatTile, SummaryBar } from "../../components/primitives";
@@ -244,6 +245,12 @@ export function DashboardScreen({
           {thisMonth}
         </span>
       </div>
+
+      {/* ABOVE THE FIGURES, DELIBERATELY. The tiles say how the company is
+          doing; this says what this person has to do today. On the screen
+          they open first thing in the morning, the second one is the more
+          useful, so it goes first. */}
+      <AssistantPanel onNavigate={onNavigate} />
 
       <div style={{ marginBottom: "var(--gap-block)" }}>
         <SummaryBar columns={4}>
