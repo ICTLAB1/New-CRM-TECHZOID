@@ -99,9 +99,23 @@ export function AssistantPanel({
         </div>
       )}
 
+      {/* EMPTY, AND WHY IT IS EMPTY.
+      
+          One sentence used to cover three different outcomes: nothing was
+          read, something was read and none of it needed anything, or
+          everything found had already been ticked off. Reported as "this
+          is not working" — and fairly, because a panel that says the same
+          calm thing whether it read forty emails or none is not telling
+          you it is fine, it is only being quiet.
+      
+          So it says what it did. If it read nothing, that is the sentence,
+          and then the next question is about the mailbox rather than about
+          the assistant. */}
       {!loading && !answer?.needsMailbox && !tasks.length && !answer?.error && (
         <p className="assistant-empty">
-          Nothing is waiting on you. I'll keep watching your email.
+          {answer?.read
+            ? `Nothing is waiting on you — I read ${answer.read} email${answer.read === 1 ? "" : "s"} and none of them need anything from you.`
+            : "No new email to read since I last looked. Nothing is waiting on you."}
         </p>
       )}
 

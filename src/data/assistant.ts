@@ -30,6 +30,18 @@ export interface AssistantAnswer {
   lastRunAt?: string | null;
   /** Whether this call actually re-read the mail. */
   built?: boolean;
+  /**
+   * How many messages it actually read this time.
+   *
+   * SO THE EMPTY STATE CAN TELL THE TRUTH. "Nothing is waiting on you"
+   * covered three outcomes — nothing read, something read and nothing in
+   * it, tasks found but already settled — and so told you nothing. Zero
+   * here and an empty list is a different sentence from forty here and an
+   * empty list, and it points at a different thing to go and check.
+   */
+  read?: number;
+  /** The timestamp it read from, for the same reason. */
+  since?: string;
 }
 
 /* The home page iterates this, so a body that is not what we expect is

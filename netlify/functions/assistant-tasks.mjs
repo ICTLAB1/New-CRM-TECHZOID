@@ -160,14 +160,14 @@ async function rebuild(admin, user, token) {
   const mail = await recentMail(token, since);
   if (!mail.ok) {
     await saveState(admin, user.id, { last_run_at: iso(Date.now()), last_error: mail.error });
-    return { built: false, error: mail.error };
+    return { built: false, error: mail.error, read: 0, since };
   }
 
   /* NOTHING NEW, NOTHING SPENT. The cheap half of "live": the watermark
      means an idle morning costs two Graph calls and no model call at all. */
   if (!mail.messages.length) {
     await saveState(admin, user.id, { last_run_at: iso(Date.now()), last_error: "" });
-    return { built: false };
+    return { built: false, read: 0, since };
   }
 
   const records = await ownRecords(admin, user.id);
@@ -193,7 +193,7 @@ async function rebuild(admin, user, token) {
 
   if (!answer.ok) {
     await saveState(admin, user.id, { last_run_at: iso(Date.now()), last_error: answer.message });
-    return { built: false, error: answer.message };
+    return { built: false, error: answer.message, read: mail.messages.length, since };
   }
 
   const settled = await settledTitles(admin, user.id);
@@ -229,7 +229,7 @@ async function rebuild(admin, user, token) {
     last_error: "",
   });
 
-  return { built: true, added: fresh.length };
+  return { built: true, added: fresh.length, read: mail.messages.length, since };
 }
 
 export async function handler(event) {
@@ -298,9 +298,19 @@ export async function handler(event) {
 
   const result = await rebuild(admin, user, access.token);
   const state = await stateFor(admin, user.id);
+  /* HOW MANY IT READ, not just whether it ran.
+  
+     "Nothing is waiting on you" was printed for three different
+     outcomes: no mail read at all, mail read and nothing in it needed
+     anything, and tasks found that had already been settled. Reported
+     as "this is not working", and fairly — a reassuring sentence that
+     covers "I checked and you are fine" AND "I checked nothing" is not
+     reassuring, it is just quiet. */
   return json(event, 200, {
     tasks: await openTasks(admin, user.id),
     built: result.built,
+    read: result.read ?? 0,
+    since: result.since ?? "",
     lastRunAt: state.last_run_at,
     error: result.error ?? "",
   });

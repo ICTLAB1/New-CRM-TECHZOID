@@ -129,3 +129,43 @@ describe("what the browser never asks for", () => {
     }
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────
+   WHAT "NOTHING IS WAITING ON YOU" WAS HIDING.
+
+   Reported as "this not working", with a screenshot of the panel saying
+   nothing was waiting. It was not an error and the mailbox was
+   connected — but the same sentence was printed whether it had read
+   forty emails or none at all, so there was no way to tell a working
+   assistant from one that never got any mail to read. The next thing to
+   check is completely different in each case.
+   ──────────────────────────────────────────────────────────────────── */
+describe("the empty state says what it did", () => {
+  const src = readFileSync(
+    new URL("./AssistantPanel.tsx", import.meta.url), "utf8",
+  ).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+
+  it("distinguishes having read something from having read nothing", () => {
+    expect(src).toMatch(/answer\?\.read\s*\n?\s*\?/);
+  });
+
+  it("names the number it read, rather than only that it looked", () => {
+    expect(src).toMatch(/\$\{answer\.read\}/);
+  });
+
+  it("says plainly when there was no new mail", () => {
+    expect(src).toMatch(/No new email to read/);
+  });
+
+  /* The count has to survive the trip: the endpoint counts the messages,
+     and a panel reading a field the server never sends would quietly
+     show the "read nothing" sentence forever. */
+  it("reads a field the endpoint actually returns", () => {
+    const fn = readFileSync(
+      new URL("../../../netlify/functions/assistant-tasks.mjs", import.meta.url), "utf8",
+    );
+    expect(fn).toMatch(/read: result\.read/);
+    expect(fn).toMatch(/read: mail\.messages\.length/);
+    expect(fn).toMatch(/read: 0/);
+  });
+});
