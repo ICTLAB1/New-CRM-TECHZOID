@@ -111,10 +111,120 @@ az functionapp config appsettings set \
 echo
 echo "${stored} secret(s) stored, ${#settings[@]} setting(s) applied."
 
+# ── DID ANY OF IT ACTUALLY LAND? ─────────────────────────────────────
+#
+# Writing a setting is not evidence that it works. An app setting whose
+# value is `@Microsoft.KeyVault(...)` is a POINTER, and the app behaves as
+# though the variable were unset when the secret behind it is missing,
+# disabled or expired. The feature does nothing, or the app answers 500
+# for two minutes, and nothing anywhere names the cause.
+#
+# That is not hypothetical. ANTHROPIC_API_KEY sat on the function app as a
+# reference with nothing behind it; the AI assistant did nothing at all,
+# the script had reported success, and finding it took a trip through the
+# portal. Everything below exists so that trip is one line of output
+# instead.
+#
+# STILL NOTHING PRINTED. These read secret NAMES and setting NAMES. A
+# name is already in this file in plain sight; a value never leaves `az`.
+
+echo
+echo "Checking that every Key Vault reference resolves..."
+
+dangling=()
+
+# Read the list ONCE, into a variable, and know whether the read itself
+# worked. Looping straight over a failed command gives no input, an empty
+# problem list and a cheerful "all resolved" — a claim to have checked
+# something that was never checked, which is the very shape of bug this
+# section exists to catch.
+if ! references="$(az functionapp config appsettings list \
+    --resource-group "${RESOURCE_GROUP}" \
+    --name "${FUNCTION_APP}" \
+    --query "[?starts_with(value, '@Microsoft.KeyVault')].[name, value]" \
+    --output tsv 2>/dev/null)"; then
+  echo "  could not read the app's settings — references NOT checked."
+  references=""
+  checked=0
+else
+  checked=1
+fi
+
+# Both spellings Azure accepts, because both are in use here: the
+# function app's own settings use VaultName/SecretName, and the
+# connection string written by main.bicep uses SecretUri.
+while IFS=$'\t' read -r setting_name setting_value; do
+  [[ -z "${setting_name}" ]] && continue
+
+  secret_vault="${VAULT}"
+  secret_name=""
+
+  if [[ "${setting_value}" == *"SecretName="* ]]; then
+    secret_name="${setting_value##*SecretName=}"
+    secret_name="${secret_name%%[);]*}"
+    if [[ "${setting_value}" == *"VaultName="* ]]; then
+      secret_vault="${setting_value##*VaultName=}"
+      secret_vault="${secret_vault%%[);]*}"
+    fi
+  elif [[ "${setting_value}" == *"SecretUri="* ]]; then
+    # https://<vault>.vault.azure.net/secrets/<name>[/<version>]
+    uri="${setting_value##*SecretUri=}"
+    uri="${uri%%[);]*}"
+    secret_name="${uri#*/secrets/}"
+    secret_name="${secret_name%%/*}"
+    host="${uri#*://}"
+    secret_vault="${host%%.*}"
+  fi
+
+  [[ -z "${secret_name}" ]] && continue
+
+  # --output none: existence is the answer, the value is not wanted.
+  if ! az keyvault secret show \
+      --vault-name "${secret_vault}" \
+      --name "${secret_name}" \
+      --output none 2>/dev/null; then
+    dangling+=("${setting_name}")
+  fi
+done <<< "${references}"
+
+if [[ ${#dangling[@]} -gt 0 ]]; then
+  echo
+  echo "BROKEN — these point at a Key Vault secret that cannot be read:"
+  printf '  %s\n' "${dangling[@]}"
+  echo
+  echo "The app treats each of these as unset. Export the matching variable"
+  echo "and re-run this script, or check the function app's managed identity"
+  echo "still has Get on ${VAULT}."
+elif [[ "${checked}" == 1 ]]; then
+  if [[ -z "${references}" ]]; then
+    echo "  none to check — no setting points at the vault."
+  else
+    echo "  all resolved."
+  fi
+fi
+
 if [[ ${#skipped[@]} -gt 0 ]]; then
   echo
   echo "Not set, because they were not exported:"
-  printf '  %s\n' "${skipped[@]}"
+  # ── AND WHETHER THE APP ALREADY HAS ONE ──────────────────────────
+  # "Skipped" used to read as "nothing to do here", which is true only
+  # when the app has no setting of that name either. Where it HAS one,
+  # this run left a value in place that nobody in this room chose —
+  # possibly a stale key, possibly a reference to a secret that is gone.
+  # Saying which is the difference between a list to glance at and a list
+  # to act on.
+  live="$(az functionapp config appsettings list \
+    --resource-group "${RESOURCE_GROUP}" \
+    --name "${FUNCTION_APP}" \
+    --query "[].name" --output tsv 2>/dev/null || true)"
+
+  for var in "${skipped[@]}"; do
+    if printf '%s\n' "${live}" | grep -qx "${var}"; then
+      echo "  ${var}  — ALREADY SET on the app; this run left it untouched"
+    else
+      echo "  ${var}"
+    fi
+  done
   echo
   echo "That is fine for anything the CRM does not use yet. It is not fine"
   echo "for JWT_SECRET, which is what verifies every caller's token."

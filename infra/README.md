@@ -129,6 +129,17 @@ the function app at them by reference — so rotating one later is a vault
 operation, not a redeployment. **Nothing is printed.** The script lists which
 variables it did not find, by name only.
 
+It then checks that every Key Vault reference on the function app actually
+resolves, and names any that do not. A reference whose secret is missing,
+disabled or unreadable makes the app behave exactly as though the variable
+were unset: the feature silently does nothing, or the app answers 500 for
+two minutes, and nothing names the cause. `ANTHROPIC_API_KEY` sat like that
+and the AI assistant did nothing at all while this script reported success.
+
+A variable that was skipped but already has a setting on the app is now
+flagged `ALREADY SET`, because "skipped" otherwise reads as "nothing to do
+here" when it can mean "left a value nobody in this room chose".
+
 `JWT_SECRET` is the one that must be right: it is what verifies every
 caller's token. Everything else degrades to a feature not working.
 
