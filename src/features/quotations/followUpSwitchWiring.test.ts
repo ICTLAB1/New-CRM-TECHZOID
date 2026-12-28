@@ -63,9 +63,15 @@ describe("turning follow-ups off for one quotation", () => {
   });
 
   /* The strip is rendered on screens that cannot save the document. An
-     off switch that silently does nothing is worse than none. */
+     off switch that silently does nothing is worse than none.
+
+     MATCHED ON THE CONDITION, not on one spelling of it. This used to pin
+     the exact ternary, and so failed when the switch was moved to module
+     scope and the ternary became an early return — a refactor that changed
+     nothing about when the switch appears. A test that breaks on
+     rephrasing teaches people to loosen it until it checks nothing. */
   it("hides the switch where there is nothing to save it with", () => {
-    expect(strip).toContain("!chaseable || !onFollowUpsOff ? null");
+    expect(strip).toMatch(/!chaseable \|\| !onFollowUpsOff\)?\s*(\?\s*null|return null)/);
   });
 
   it("says plainly that queued messages are stopped too", () => {

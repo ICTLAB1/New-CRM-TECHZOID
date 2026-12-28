@@ -74,34 +74,12 @@ export function FollowUpStrip({
 
   const chaseable = docType === "quotation" || docType === "proforma";
 
-  /**
-   * The switch itself.
-   *
-   * OFFERED WHATEVER THE STATE OF THE SEQUENCE, which is the point of it.
-   * "Stop follow-ups" below cancels what is queued and is one-way — send
-   * the document again and it arms again. This says "not this one", and
-   * it keeps saying it: `stopReason` reads it on both sides, so it also
-   * stops rows queued weeks ago from going out tonight.
-   */
-  const Switch = () => (!chaseable || !onFollowUpsOff ? null : (
-    <label className="row-tight" style={{ gap: 7, cursor: "pointer" }}>
-      <input
-        type="checkbox"
-        checked={!followUpsOff}
-        onChange={(e) => onFollowUpsOff(!e.target.checked)}
-      />
-      <span className="field-hint" style={{ margin: 0 }}>
-        Chase this one automatically
-      </span>
-    </label>
-  ));
-
   /* ── turned off by hand ────────────────────────────────────────────── */
   if (chaseable && followUpsOff) {
     return (
       <Planned
         note="Follow-ups are off for this one. Nothing will be sent automatically, including anything already queued."
-        extra={<Switch />}
+        extra={<Switch chaseable={chaseable} followUpsOff={followUpsOff} onFollowUpsOff={onFollowUpsOff} />}
       />
     );
   }
@@ -135,7 +113,7 @@ export function FollowUpStrip({
         note={`If you send this today, ${planned.length === 1 ? "one reminder goes" : `${planned.length} reminders go`} automatically — ${planned
           .map((p) => `${formatDate(p.dueOn)} (${TONE_LABELS[p.tone]?.name ?? p.tone})`)
           .join(", ")}.`}
-        extra={<Switch />}
+        extra={<Switch chaseable={chaseable} followUpsOff={followUpsOff} onFollowUpsOff={onFollowUpsOff} />}
       />
     );
   }
@@ -167,7 +145,7 @@ export function FollowUpStrip({
         ) : null}
       </div>
 
-      <Switch />
+      <Switch chaseable={chaseable} followUpsOff={followUpsOff} onFollowUpsOff={onFollowUpsOff} />
 
       <p className="field-hint" style={{ margin: 0 }}>{describeSchedule(rows)}</p>
 
@@ -227,6 +205,44 @@ function stateLabel(r: FollowUp): string {
 }
 
 /** The line a draft shows: what will happen, or why nothing will. */
+/**
+ * The switch itself.
+ *
+ * OFFERED WHATEVER THE STATE OF THE SEQUENCE, which is the point of it.
+ * "Stop follow-ups" below cancels what is queued and is one-way — send the
+ * document again and it arms again. This says "not this one", and it keeps
+ * saying it: `stopReason` reads it on both sides, so it also stops rows
+ * queued weeks ago from going out tonight.
+ *
+ * AT MODULE SCOPE, like Planned below. Declared inside the strip it was a
+ * new function on every render, and React tells components apart by that
+ * function — so the checkbox was destroyed and rebuilt each time the strip
+ * redrew, which includes every time this very switch was clicked. A
+ * rebuilt checkbox is not the one that had focus, so anybody working by
+ * keyboard was dropped back to the top of the page on each toggle.
+ */
+function Switch({
+  chaseable, followUpsOff, onFollowUpsOff,
+}: {
+  chaseable: boolean;
+  followUpsOff?: boolean;
+  onFollowUpsOff?: (off: boolean) => void;
+}) {
+  if (!chaseable || !onFollowUpsOff) return null;
+  return (
+    <label className="row-tight" style={{ gap: 7, cursor: "pointer" }}>
+      <input
+        type="checkbox"
+        checked={!followUpsOff}
+        onChange={(e) => onFollowUpsOff(!e.target.checked)}
+      />
+      <span className="field-hint" style={{ margin: 0 }}>
+        Chase this one automatically
+      </span>
+    </label>
+  );
+}
+
 function Planned({ note, extra }: { note: string; extra?: ReactNode }) {
   return (
     <div className="stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: 12 }}>

@@ -225,6 +225,51 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
 
 /* ── the list ───────────────────────────────────────────────────────── */
 
+/**
+ * One document in the customer's list.
+ *
+ * AT MODULE SCOPE. Declared inside DocumentList it was a new function on
+ * every render, and React tells components apart by that function, so
+ * every row in the list was destroyed and rebuilt whenever anything on the
+ * page changed. The keys were doing nothing: a key only matches a row to
+ * the row it was before WITHIN the same component type, and the type was
+ * never the same twice.
+ *
+ * Nothing was lost — a row is a button that navigates — but a customer on
+ * a slow phone was paying to rebuild their whole document history on each
+ * redraw, and the row that had keyboard focus stopped being that row.
+ */
+function Row({
+  doc, customerState, onOpen,
+}: {
+  doc: PortalDocument;
+  customerState: string;
+  onOpen: (id: string) => void;
+}) {
+  const note = doc.kind === "quotation" && doc.status.toLowerCase() === "sent"
+    ? validityNote(doc.validUntil)
+    : "";
+  return (
+    <button type="button" className="portal-row" onClick={() => onOpen(doc.id)}>
+      <span className="portal-row-main">
+        <span className="portal-row-title">
+          {KIND_LABEL[doc.kind] ?? doc.kind} {doc.number}
+        </span>
+        <span className="muted">{doc.subject || readableDate(doc.date)}</span>
+        {note ? <span className="portal-urgent">{note}</span> : null}
+      </span>
+      <span className="portal-row-side">
+        <span className="portal-row-amount num">
+          {money(portalTotals(doc, customerState).grand, doc.currency)}
+        </span>
+        <Chip tone={statusTone(doc.status)}>
+          {STATUS_LABEL[doc.status.toLowerCase()] ?? doc.status}
+        </Chip>
+      </span>
+    </button>
+  );
+}
+
 function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: string) => void }) {
   const documents = data?.documents ?? [];
   const customerState = data?.customer?.state ?? "";
@@ -249,31 +294,6 @@ function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: 
   }, {});
 
   const rest = documents.filter((d) => !waiting.includes(d));
-
-  const Row = ({ doc }: { doc: PortalDocument }) => {
-    const note = doc.kind === "quotation" && doc.status.toLowerCase() === "sent"
-      ? validityNote(doc.validUntil)
-      : "";
-    return (
-      <button type="button" className="portal-row" onClick={() => onOpen(doc.id)}>
-        <span className="portal-row-main">
-          <span className="portal-row-title">
-            {KIND_LABEL[doc.kind] ?? doc.kind} {doc.number}
-          </span>
-          <span className="muted">{doc.subject || readableDate(doc.date)}</span>
-          {note ? <span className="portal-urgent">{note}</span> : null}
-        </span>
-        <span className="portal-row-side">
-          <span className="portal-row-amount num">
-            {money(portalTotals(doc, customerState).grand, doc.currency)}
-          </span>
-          <Chip tone={statusTone(doc.status)}>
-            {STATUS_LABEL[doc.status.toLowerCase()] ?? doc.status}
-          </Chip>
-        </span>
-      </button>
-    );
-  };
 
   return (
     <div className="stack">
@@ -322,7 +342,7 @@ function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: 
       {waiting.length > 0 ? (
         <Card title="Waiting for your response" padded={false}>
           <div className="portal-list">
-            {waiting.map((doc) => <Row key={doc.id} doc={doc} />)}
+            {waiting.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} />)}
           </div>
         </Card>
       ) : null}
@@ -330,7 +350,7 @@ function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: 
       {rest.length > 0 ? (
         <Card title={waiting.length > 0 ? "Everything else" : "Documents"} padded={false}>
           <div className="portal-list">
-            {rest.map((doc) => <Row key={doc.id} doc={doc} />)}
+            {rest.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} />)}
           </div>
         </Card>
       ) : null}
