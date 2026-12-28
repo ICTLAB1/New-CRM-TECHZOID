@@ -475,13 +475,33 @@ export function AttachmentPreview({ attachment, open = true, onClose }: { attach
           style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", borderRadius: 8, background: "var(--surface-3)" }}
         />
       ) : (
-        /* Sandboxed: a PDF is somebody else's file, and it renders inside the
-           app's own page. Nothing in it should be able to script or navigate
-           the window around it. */
+        /* NO `sandbox` ATTRIBUTE, AND IT CANNOT HAVE ONE.
+           
+           This carried sandbox="" on exactly the reasoning you would want:
+           a PDF is somebody else's file rendering inside our page, so give
+           it nothing. The result was a grey panel reading "This page has
+           been blocked by Chrome" where every attached PDF should have
+           been — reported with a screenshot, because from the outside it
+           looks like the file failed to upload.
+
+           Chrome's PDF viewer is itself a privileged page, and Chrome
+           refuses to run it inside ANY sandboxed frame. Measured, not
+           assumed: the same PDF was loaded three ways in Chromium, and
+           sandbox="" and sandbox="allow-scripts allow-same-origin" both
+           gave the blocked panel while no attribute at all rendered the
+           page. Loosening the sandbox does not help — only removing it.
+
+           WHAT ACTUALLY KEEPS THIS SAFE is that the file is served from
+           the storage account's own origin, not ours. A cross-origin frame
+           cannot read or touch this document whatever its sandbox says,
+           Chrome's viewer runs no JavaScript embedded in a PDF, and a
+           cross-origin frame cannot navigate the top window without a
+           click inside it. The sandbox attribute was adding no protection
+           here that the origin boundary was not already giving. */
         <iframe
           title={attachment.name}
           src={url}
-          sandbox=""
+          referrerPolicy="no-referrer"
           style={{ width: "100%", height: "70vh", border: "1px solid var(--rule)", borderRadius: 8, background: "#fff" }}
         />
       )}

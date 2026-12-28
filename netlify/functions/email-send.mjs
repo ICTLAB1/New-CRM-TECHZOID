@@ -2,6 +2,7 @@ import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { checkAttachment, emailList, isEmail, str } from "../lib/validate.mjs";
 import { companyProfileAttachment } from "../lib/companyProfileAttachment.mjs";
+import { documentAttachments } from "../lib/documentAttachments.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { maySendFrom } from "../lib/maySendFrom.mjs";
@@ -141,14 +142,47 @@ export async function handler(event) {
   const extras = [];
   const companyId = str(body.companyId, 64);
   const customerId = str(body.customerId, 64);
+
+  /* ── WHAT SOMEBODY CLIPPED TO THE DOCUMENT GOES FIRST ─────────────
+     Before the profile, and that order is the decision. These were
+     attached by hand because the customer is meant to have them; the
+     profile is marketing that rides along when there is room. When the
+     two cannot both fit, the profile is what yields.
+
+     Whatever cannot be sent comes back by name — see the module. A
+     purchase order quietly dropped from the email it was meant to be
+     clipped to is worse than a quotation that says so. */
+  const docType = str(body.docType, 32);
+  const docId = str(body.docId, 64);
+  let skipped = [];
+  if (docType && docId) {
+    const filed = await documentAttachments(admin, {
+      recordType: docType, recordId: docId,
+      usedBytes: att.attachment ? att.attachment.bytes : 0,
+    });
+    extras.push(...filed.files);
+    skipped = filed.skipped;
+  }
+
+  const usedSoFar = (att.attachment ? att.attachment.bytes : 0)
+    + extras.reduce((sum, f) => sum + (Number(f.bytes) || 0), 0);
+
+  /* Tracked here rather than sniffed out of `extras` afterwards: the
+     list now holds the filed attachments too, and "was the profile in
+     there" is not a question a list of look-alike attachments can answer.
+     Getting it wrong either re-sends the profile on every revision or
+     never sends it again. */
+  let sentProfile = false;
   if (att.attachment) {
     const profile = await companyProfileAttachment(admin, {
       companyId, userId: user.id, customerId,
-      usedBytes: att.attachment.bytes,
+      usedBytes: usedSoFar,
     });
-    if (profile) extras.push(profile);
+    if (profile) {
+      extras.push(profile);
+      sentProfile = true;
+    }
   }
-  const sentProfile = extras.length > 0;
 
   const result = await sendMail({
     admin, userId: user.id, accountId: fromAccountId || null,
@@ -180,7 +214,16 @@ export async function handler(event) {
     }
   }
 
-  if (result.ok) return json(event, 200, { success: true, via: result.via, from: result.from });
+  /* `skippedAttachments` rides back on a SUCCESSFUL send, which is the
+     awkward case and the reason it exists: the email went, so this is not
+     an error, but something the sender meant to include did not go with
+     it and only they can decide what to do about that. */
+  if (result.ok) {
+    return json(event, 200, {
+      success: true, via: result.via, from: result.from,
+      skippedAttachments: skipped,
+    });
+  }
   /* A transport that never handed the message over is a 502 — the caller may
      try again. Anything else is a refusal, and retrying sends it twice. */
   return fail(event, result.retryable ? 502 : 400, result.error);

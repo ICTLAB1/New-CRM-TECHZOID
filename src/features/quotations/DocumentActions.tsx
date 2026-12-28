@@ -569,6 +569,8 @@ export function DocumentActions({
       )}
 
       <EmailDialog
+        recordType={docType}
+        recordId={doc.id}
         open={emailOpen}
         companyId={companyId ?? null}
         customerId={doc.customerId ?? null}
@@ -597,6 +599,8 @@ export function DocumentActions({
 
       {canFollowUp ? (
         <EmailDialog
+          recordType={docType}
+          recordId={doc.id}
           open={followUpOpen}
           companyId={companyId ?? null}
           customerId={doc.customerId ?? null}
@@ -730,6 +734,18 @@ interface EmailDialogProps {
   /** Who it is going to, so the server can tell a first email from a
    *  later one. The profile rides on the first only. */
   customerId?: string | null;
+  /**
+   * Which document this email carries, so the server can attach the files
+   * filed against it on the Files tab.
+   *
+   * THE RECORD TYPE AS THE ATTACHMENTS PANEL STORES IT — "quotation", not
+   * the shorter "quote" that `armable` uses for follow-ups. Two
+   * vocabularies for the same idea live in this file; the wrong one
+   * matches no rows and is indistinguishable from a document nobody
+   * attached anything to.
+   */
+  recordType?: string | null;
+  recordId?: string | null;
   /** Fired after a successful send, so the document can be marked as one. */
   onSent?: () => void;
   /** Present when this send can also arm an automatic sequence. Null when
@@ -750,7 +766,7 @@ function EmailDialog({
   open, api, defaultTo = "", defaultCc = "", defaultSubject, defaultMessage,
   sender, company, quotation, greeting = null, followUp, attachByDefault = true, armable = null,
   cannotArm = null, onSent, title, description, getAttachment, onClose, companyId = null,
-  customerId = null,
+  customerId = null, recordType = null, recordId = null,
   branchCountry = "", settings: workspaceSettings,
 }: EmailDialogProps) {
   const toast = useToast();
@@ -957,8 +973,36 @@ function EmailDialog({
            first email from their fifth. The profile rides on the first
            one only — see companyProfileAttachment. */
         customerId,
+        /* So the server can send the files somebody clipped to this
+           document on its Files tab. It reads what is filed against this
+           record; no path or link crosses the wire.
+
+           `docType`, THE PROP — the same value AttachmentsPanel is given
+           as its recordType and therefore the same value stored on every
+           row. The editor also derives a SECOND, shorter vocabulary from
+           it a few lines away ("quote" for "quotation", for follow-ups),
+           and reaching for that one here would match nothing at all and
+           look exactly like a customer who had attached nothing. */
+        docType: recordType,
+        docId: recordId,
       });
       toast(result.via === "microsoft" && result.from ? "Sent from " + result.from : "Email sent", "good");
+
+      /* SAID OUT LOUD, ON A SEND THAT WORKED. The quotation went, so this
+         is not an error — but a file somebody attached on purpose did not
+         go with it, and they are the only person who can decide whether
+         that matters. Naming the file and the reason is the difference
+         between "send it another way" and never knowing. */
+      const missed = result.skippedAttachments ?? [];
+      if (missed.length) {
+        toast(
+          missed.length === 1 && missed[0]?.name
+            ? `Sent — but ${missed[0]?.name} was not attached: ${missed[0]?.reason}.`
+            : `Sent — but ${missed.length} attached file${missed.length === 1 ? "" : "s"} did not go with it. `
+              + missed.map((f) => f.name || "a file").join(", ") + ".",
+          "warn",
+        );
+      }
 
       /* After the send, never instead of it, and never allowed to fail it.
          The customer has the quotation either way; a sequence that could not

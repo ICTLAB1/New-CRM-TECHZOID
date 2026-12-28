@@ -29,6 +29,16 @@ export interface EmailRequest {
    */
   companyId?: string | null;
   /**
+   * Which document this email is carrying, when it is carrying one.
+   *
+   * ONLY SO THE SERVER CAN ADD THE FILES SOMEBODY CLIPPED TO IT. The
+   * server reads the files filed against this record and nothing else —
+   * no path, no bucket, no URL crosses the wire — so naming a document
+   * here cannot reach a file the sender could not already open.
+   */
+  docType?: string | null;
+  docId?: string | null;
+  /**
    * Which customer this is going to, when it is one of ours.
    *
    * ONLY SO THE SERVER CAN TELL A FIRST EMAIL FROM A LATER ONE. The
@@ -65,6 +75,15 @@ export interface EmailRequest {
 export interface EmailResult {
   via: "microsoft" | "resend";
   from?: string;
+  /**
+   * Files that were meant to ride along and did not.
+   *
+   * ON A SUCCESSFUL SEND. The email went; something attached to the
+   * document did not go with it, because it was too large or could not be
+   * read. The person who clipped it there is the only one who can decide
+   * what to do, so this is put in front of them rather than logged.
+   */
+  skippedAttachments?: { name: string; reason: string }[];
 }
 
 /**
@@ -348,6 +367,8 @@ export function netlifyApi(): IntegrationsApi {
         attachmentName: request.attachment?.filename,
         companyId: request.companyId ?? null,
         customerId: request.customerId ?? null,
+        docType: request.docType ?? null,
+        docId: request.docId ?? null,
       });
     },
 
