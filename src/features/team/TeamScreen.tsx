@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Field, Input, Select } from "../../components/primitives";
 import { Confirm, Modal } from "../../components/Modal";
@@ -64,6 +64,30 @@ export function TeamScreen({ api, members, currentUser, companyId, companyName, 
 
   const admins = members.filter((m) => m.role === "Admin").length;
 
+  /* WHO THE ASSISTANT CAN ACTUALLY READ FOR.
+  
+     It reads each person's own mail, so somebody who has not connected
+     theirs gets an invitation on the home page instead of a task list —
+     which reads, from their side, as "I have not been given this". That
+     was reported as the assistant only working for the admin.
+  
+     Nobody is going to chase it who cannot see it, so the admin sees it
+     here. Admin only, and only ever a yes or no: the endpoint returns a
+     list of ids and nothing about anybody's mail. */
+  const [mailboxes, setMailboxes] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let gone = false;
+    api.teamMailboxes()
+      .then((ids) => { if (!gone) setMailboxes(new Set(ids)); })
+      /* A silent miss, deliberately: this is a nudge beside the real
+         work of the screen, and a red banner over "could not check who
+         has connected a mailbox" would be louder than the thing it is
+         reporting. The column simply does not appear. */
+      .catch(() => { if (!gone) setMailboxes(null); });
+    return () => { gone = true; };
+  }, [api, isAdmin]);
+
   const changeRole = (member: TeamMember, role: string) => {
     /* The role lives in `profiles`, which RLS lets an admin update directly —
        no function needed. The policy is what actually enforces this; the
@@ -120,7 +144,11 @@ export function TeamScreen({ api, members, currentUser, companyId, companyName, 
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Name</th><th>Designation</th><th>Email</th><th>Mobile</th><th>Role</th><th /></tr>
+                <tr>
+                  <th>Name</th><th>Designation</th><th>Email</th><th>Mobile</th>
+                  {mailboxes ? <th>Assistant</th> : null}
+                  <th>Role</th><th />
+                </tr>
               </thead>
               <tbody>
                 {members.map((m) => (
@@ -132,6 +160,13 @@ export function TeamScreen({ api, members, currentUser, companyId, companyName, 
                     <td data-label="Designation">{m.designation || <span className="muted">—</span>}</td>
                     <td data-label="Email" className="mono">{m.email || "—"}</td>
                     <td data-label="Mobile" className="mono">{m.phone || <span className="muted">—</span>}</td>
+                    {mailboxes ? (
+                      <td data-label="Assistant">
+                        {mailboxes.has(m.id)
+                          ? <Chip tone="good" dot={false}>Mailbox on</Chip>
+                          : <span className="muted" title="Their home page shows an invitation to connect it. Only they can do it — it needs their own Microsoft sign-in.">Not connected</span>}
+                      </td>
+                    ) : null}
                     <td>
                       {isAdmin ? (
                         <Select

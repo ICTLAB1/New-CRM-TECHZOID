@@ -192,6 +192,8 @@ export interface IntegrationsApi {
    * the other.
    */
   startMailboxConnection(purpose?: "own" | "shared" | "inbox"): Promise<string>;
+  /** Ids of team members who have connected a mailbox for reading. Admin only. */
+  teamMailboxes(): Promise<string[]>;
   disconnectMailbox(): Promise<void>;
   diagnostics(): Promise<Diagnostics>;
 
@@ -335,6 +337,16 @@ export function netlifyApi(): IntegrationsApi {
       };
     },
 
+    /**
+     * Which team members have connected a mailbox for READING. Admin only,
+     * enforced on the server — a boolean per person, never an address and
+     * never a token.
+     */
+    async teamMailboxes(): Promise<string[]> {
+      const { connected } = await post<{ connected: string[] }>("team-mailboxes", {});
+      return Array.isArray(connected) ? connected : [];
+    },
+
     async startMailboxConnection(purpose: "own" | "shared" | "inbox" = "own") {
       const { url } = await post<{ url: string }>("ms-oauth-start", { purpose });
       return url;
@@ -437,6 +449,7 @@ export function demoApi(): IntegrationsApi {
   return {
     mailbox: async () => null,
     startMailboxConnection: async () => refuse("Connecting a mailbox"),
+    teamMailboxes: async () => refuse("Checking who has connected a mailbox"),
     disconnectMailbox: async () => refuse("Disconnecting a mailbox"),
     diagnostics: async () => refuse("The setup check"),
     sendEmail: async () => refuse("Sending email"),

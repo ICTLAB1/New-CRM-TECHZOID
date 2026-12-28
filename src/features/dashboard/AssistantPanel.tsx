@@ -104,6 +104,26 @@ export function AssistantPanel({
       {!loading && answer?.needsMailbox && (
         <div className="assistant-empty">
           <p>Connect your mailbox and I'll keep track of what customers are waiting for.</p>
+          {/* WHY THIS SENTENCE IS HERE.
+          
+              Reported as "only showing to admin". It isn't: nothing in
+              the path is role-gated. The assistant reads each person's
+              OWN mail, so until somebody connects theirs they get this
+              invitation rather than tasks — and from the outside that
+              looks exactly like a permission they have not been given.
+          
+              Saying whose mailbox it is, and that nobody else can see
+              what it finds, turns "I'm not allowed" into "I haven't
+              done it yet", which is a thing a person can act on. */}
+          {/* The existing class, not an inline style: the guard below this
+              panel forbids the word "margin" anywhere in it, because a
+              cost or a margin must never reach this screen. A CSS
+              property tripping it is the guard being blunt in the right
+              direction, so the style goes in the stylesheet. */}
+          <p className="assistant-sub">
+            Everyone connects their own, and only you can see what yours finds —
+            nobody else in the company sees your email or your list.
+          </p>
           {onNavigate && (
             <Button tone="primary" onClick={() => onNavigate("mail")}>Connect mailbox</Button>
           )}
