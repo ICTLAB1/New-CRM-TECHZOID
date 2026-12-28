@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card } from "../../components/primitives";
 import {
-  dismissTask, listAssistantTasks, markTaskDone, refreshAssistantTasks,
+  dismissTask, listAssistantTasks, markTaskDone, refreshAssistantTasks, rescanAssistantTasks,
   type AssistantAnswer, type AssistantTask,
 } from "../../data/assistant";
 
@@ -65,6 +65,17 @@ export function AssistantPanel({
     return () => { gone.current = true; clearInterval(timer); };
   }, [apply, refresh]);
 
+  /* Ignores the watermark, so it costs a real model call every time. A
+     button, never the poll. */
+  const rescan = useCallback(() => {
+    setWorking(true);
+    rescanAssistantTasks().then((next) => {
+      if (gone.current) return;
+      apply(next);
+      setWorking(false);
+    });
+  }, [apply]);
+
   const act = async (fn: () => Promise<AssistantAnswer>) => {
     const next = await fn();
     apply(next);
@@ -116,6 +127,20 @@ export function AssistantPanel({
           {answer?.read
             ? `Nothing is waiting on you — I read ${answer.read} email${answer.read === 1 ? "" : "s"} and none of them need anything from you.`
             : "No new email to read since I last looked. Nothing is waiting on you."}
+          {/* THE WAY BACK, and it belongs exactly here.
+          
+              Every run moves the watermark forward, so a run that read a
+              mailbox and found nothing puts that mail permanently out of
+              reach — which is how an inbox of 7,683 messages, holding a
+              bounced proforma and two live RFQs, ended up behind a panel
+              saying there was nothing to do.
+          
+              Offered only on the empty state, because that is the one
+              place somebody is standing there disagreeing with it. */}
+          {" "}
+          <button type="button" className="link-btn" onClick={rescan} disabled={working}>
+            Read the last 7 days again
+          </button>
         </p>
       )}
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -251,5 +252,56 @@ describe("rebuilding from the mail", () => {
     DB.assistant_tasks = [task()];
     await post({ action: "done", id: "task-1" });
     expect(DB.assistant_tasks[0].done_at).toBeTruthy();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────
+   THE WATERMARK WAS A ONE-WAY DOOR.
+
+   Every run moves `read_through` to the newest message considered, so
+   the next run reads only what is newer. That is what keeps an idle
+   morning free of model calls — and it means ONE BAD RUN HIDES THE
+   BACKLOG FOREVER. A run that reads a mailbox and produces nothing
+   still moves the watermark, and nothing could get you back to the mail
+   it passed over.
+
+   Found the hard way: a mailbox with 7,683 messages in it, holding a
+   bounced proforma invoice and two live RFQs, sitting behind a panel
+   that said there was nothing to do, with no control anywhere that
+   would make it look again.
+   ──────────────────────────────────────────────────────────────────── */
+describe("there is a way back past the watermark", () => {
+  const fn = readFileSync(
+    new URL("../functions/assistant-tasks.mjs", import.meta.url), "utf8",
+  );
+
+  it("accepts a rescan", () => {
+    expect(fn).toMatch(/ACTIONS = new Set\(\[[^\]]*"rescan"/);
+  });
+
+  it("makes the rescan ignore the watermark", () => {
+    expect(fn).toMatch(/ignoreWatermark: action === "rescan"/);
+    expect(fn).toMatch(/const since = \(!ignoreWatermark && state\.read_through\)/);
+  });
+
+  /* Cleared before the run, so a rescan that dies half way leaves the
+     watermark DOWN — the next attempt still sees the whole window. The
+     opposite order recreates the trap inside the fix for it. */
+  /* `read_through: null` ALSO APPEARS in the default state near the top
+     of the file, so indexOf found that one and this passed whichever
+     order the real statements were in. Caught by mutation: swapping them
+     left the test green. Match the write, not the word. */
+  it("clears the watermark before reading, not after", () => {
+    const clear = fn.indexOf("saveState(admin, user.id, { read_through: null");
+    const run = fn.indexOf("ignoreWatermark: action ===");
+    expect(clear).toBeGreaterThan(0);
+    expect(clear).toBeLessThan(run);
+  });
+
+  /* The four-minute poll must never ask for this: re-reading a week of a
+     busy mailbox is a real model call. Separate action, not a flag. */
+  it("keeps the ordinary refresh unable to trigger one", () => {
+    expect(fn).toMatch(/action === "rescan"/);
+    expect(fn).not.toMatch(/ignoreWatermark: true[\s\S]{0,40}refresh/);
   });
 });

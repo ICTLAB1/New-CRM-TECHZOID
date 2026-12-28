@@ -87,6 +87,16 @@ export const listAssistantTasks = () => call({ action: "list" });
 /** Re-read the mail if anything new has landed since the last run. */
 export const refreshAssistantTasks = () => call({ action: "refresh" });
 
+/**
+ * Read the whole window again, watermark ignored.
+ *
+ * THE WAY BACK. Every ordinary run moves the watermark forward, so a run
+ * that read a mailbox and produced nothing takes that mail out of reach
+ * permanently — there was no way to ask it to look again. Pressed by
+ * hand only: re-reading a week of a busy mailbox is a real model call.
+ */
+export const rescanAssistantTasks = () => call({ action: "rescan" });
+
 export const markTaskDone = (id: string) => call({ action: "done", id });
 export const undoTask = (id: string) => call({ action: "undo", id });
 export const dismissTask = (id: string) => call({ action: "dismiss", id });

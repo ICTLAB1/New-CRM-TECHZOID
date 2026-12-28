@@ -28,7 +28,12 @@ import { readTasks, unfinished } from "../lib/assistantTasks.mjs";
  * actually asked for.
  */
 
-const ACTIONS = new Set(["list", "refresh", "done", "undo", "dismiss"]);
+/* "rescan" is "refresh" with the watermark stood down — see rebuild. It
+   is a separate action rather than a flag on refresh so that the ordinary
+   four-minute poll can never accidentally ask for it: re-reading a week
+   of a 7,000-message mailbox is a real model call, and it happens only
+   when somebody presses the button. */
+const ACTIONS = new Set(["list", "refresh", "rescan", "done", "undo", "dismiss"]);
 
 /** How far back a rebuild reads when it has never run before. */
 const FIRST_RUN_DAYS = 7;
@@ -152,9 +157,24 @@ async function settledTitles(admin, userId) {
   );
 }
 
-async function rebuild(admin, user, token) {
+async function rebuild(admin, user, token, { ignoreWatermark = false } = {}) {
   const state = await stateFor(admin, user.id);
-  const since = state.read_through
+  /* ── THE WATERMARK IS A ONE-WAY DOOR, AND THAT IS THE TRAP ───────
+  
+     Each run moves `read_through` to the newest message it considered,
+     so the next run reads only what is newer. That is what makes "live"
+     cheap: an idle morning costs no model call.
+  
+     It also means that ONE BAD RUN HIDES THE BACKLOG FOREVER. If a run
+     reads a mailbox and produces nothing — because the model was
+     misconfigured, or the key was not there yet, or anything else — the
+     watermark still moves, and every message it passed over is
+     unreachable from then on. No button got you back to it. A mailbox
+     with 7,683 messages in it, holding a bounced proforma and two live
+     RFQs, could sit behind a panel saying there was nothing to do.
+  
+     So the watermark can be stood down deliberately. */
+  const since = (!ignoreWatermark && state.read_through)
     || iso(Date.now() - FIRST_RUN_DAYS * 24 * 60 * 60 * 1000);
 
   const mail = await recentMail(token, since);
@@ -284,7 +304,7 @@ export async function handler(event) {
     });
   }
 
-  /* refresh */
+  /* refresh, or rescan — the same work, with or without the watermark */
   const access = await readToken(admin, user.id);
   if (!access.ok) {
     /* 200, not an error: the home page has to render, and "connect your
@@ -296,7 +316,16 @@ export async function handler(event) {
     });
   }
 
-  const result = await rebuild(admin, user, access.token);
+  if (action === "rescan") {
+    /* Cleared BEFORE the run, not after. A rescan that fails half way
+       should leave the watermark down so the next attempt still looks at
+       the whole window — the opposite of the trap this fixes. */
+    await saveState(admin, user.id, { read_through: null, last_error: "" });
+  }
+
+  const result = await rebuild(admin, user, access.token, {
+    ignoreWatermark: action === "rescan",
+  });
   const state = await stateFor(admin, user.id);
   /* HOW MANY IT READ, not just whether it ran.
   
