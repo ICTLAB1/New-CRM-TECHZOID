@@ -26,6 +26,52 @@ import {
  * somebody's signed contract.
  */
 
+/**
+ * One wrapper, chosen once: a Card when this stands alone, a plain block
+ * when it is already inside one.
+ *
+ * AT MODULE SCOPE, AND IT HAS TO BE. This was declared inside the panel,
+ * which meant a brand-new function on every render — and React compares
+ * element types by identity, so a new type is not "the same component with
+ * new props", it is a different component. Everything inside was thrown
+ * away and rebuilt from scratch on every keystroke, every autosave, every
+ * toast.
+ *
+ * WHAT THAT ACTUALLY BROKE. The file input lives in here and is clicked
+ * through a ref. Opening the operating system's file dialog takes a moment,
+ * and anything that re-rendered the panel in that moment replaced the input
+ * underneath it. The dialog was then pointing at an element no longer in
+ * the page: picking a file fired `change` on a detached node, nothing heard
+ * it, and the panel went on saying "Nothing attached yet". No error, no
+ * request, nothing in any log. Reported as "it is not getting attached",
+ * which is precisely what it looked like.
+ *
+ * It also meant every file already listed was rebuilt on each render, and
+ * that an open preview could not have kept its scroll position.
+ */
+function Frame({
+  framed, title, actions, children,
+}: {
+  framed: boolean;
+  title: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  if (framed) return <Card title={title} actions={actions}>{children}</Card>;
+  return (
+    <div className="stack">
+      {actions ? (
+        <div className="row-tight">
+          <span className="eyebrow">{title}</span>
+          <span className="grow" />
+          {actions}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
 export interface AttachmentsPanelProps {
   recordType: AttachableType;
   /** Null while a record has never been saved — there is nothing to attach
@@ -154,25 +200,9 @@ export function AttachmentsPanel({
     setConfirmDelete(null);
   };
 
-  /* One wrapper, chosen once: a Card when this stands alone, a plain block
-     when it is already inside one. */
-  const Frame = ({ actions, children }: { actions?: React.ReactNode; children: React.ReactNode }) =>
-    framed ? <Card title={title} actions={actions}>{children}</Card> : (
-      <div className="stack">
-        {actions ? (
-          <div className="row-tight">
-            <span className="eyebrow">{title}</span>
-            <span className="grow" />
-            {actions}
-          </div>
-        ) : null}
-        {children}
-      </div>
-    );
-
   if (!available) {
     return (
-      <Frame>
+      <Frame framed={framed} title={title}>
         <p className="field-hint" style={{ margin: 0 }}>
           Attachments need a signed-in workspace. This preview has nowhere to keep a file,
           so uploading is switched off rather than losing what you attach.
@@ -183,7 +213,7 @@ export function AttachmentsPanel({
 
   if (!recordId) {
     return (
-      <Frame>
+      <Frame framed={framed} title={title}>
         <p className="field-hint" style={{ margin: 0 }}>
           Save this record first — a file needs something to be attached to.
         </p>
@@ -193,6 +223,8 @@ export function AttachmentsPanel({
 
   return (
     <Frame
+      framed={framed}
+      title={title}
       actions={
         <Button loading={busy} loadingLabel="Uploading…" size="sm" tone="default" disabled={busy} onClick={() => inputRef.current?.click()}>
           Attach a file
