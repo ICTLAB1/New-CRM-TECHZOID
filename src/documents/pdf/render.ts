@@ -167,7 +167,15 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
    * If TechZoid moves office or changes its certifications, the bands have
    * to be re-cut; Settings cannot reach inside a PNG. That trade is recorded
    * in src/assets/docBands.ts as well, where the artwork lives. */
-  const BANDED = /^\s*techzoid\b/i.test(m.header.companyName);
+  /* THE NAME IS NOT THE ENTITY. This tested the company name's first
+     word, and "TECHZOID TECHNOLOGIES - F.Z.E" passes that test as
+     readily as the Indian company does — so the UAE company's documents
+     came out under artwork naming the Indian one, with its ISO marks and
+     both its office addresses, none of which a setting can reach inside
+     a PNG to correct. The model decides now, because the model is what
+     knows which legal person is selling. */
+  const BANDED = m.header.suppliedArtwork
+    && /^\s*techzoid\b/i.test(m.header.companyName);
   const bandH = (b: DocBand): number => (b.h / b.w) * A4.w;
   const drawBand = (b: DocBand, yy: number, scale = 1): void => {
     const w = A4.w * scale;

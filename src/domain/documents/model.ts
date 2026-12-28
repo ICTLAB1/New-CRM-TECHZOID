@@ -12,6 +12,7 @@ import { isOn, type DocTemplate, type SectionKey } from "./template";
 import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
 import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./finalOffer";
 import { COMPANY_STAMP } from "../../assets/companyStamp";
+import { armFor } from "../company/arms";
 import { approvalStamp, approvalWatermark, type ApprovalFacts } from "../purchasing/poApproval";
 import { microsoftPriceClause, microsoftPriceNotice } from "./priceNotice";
 import { PRODUCT_DETAILS_HEADING, productDetailLines } from "./productDetails";
@@ -105,6 +106,24 @@ export interface DocumentModel {
 
   header: {
     companyName: string;
+    /**
+     * Whether this document may use the supplied masthead and footer
+     * artwork.
+     *
+     * THE ARTWORK DEPICTS ONE LEGAL PERSON. It has that company's name,
+     * its ISO certifications and both its office addresses baked into
+     * the pixels, where Settings cannot reach. The renderer used to
+     * decide by testing whether the company name began with "techzoid",
+     * which is true of TECHZOID TECHNOLOGIES - F.Z.E as well — so the
+     * UAE company's quotations came out under the Indian company's
+     * masthead, carrying the Indian company's name in artwork no
+     * setting could correct.
+     *
+     * Sharing a brand is not being the same company. This is false for
+     * any arm other than the default one, which drops it to the typeset
+     * header — plainer, and correct.
+     */
+    suppliedArtwork: boolean;
     /** The uploaded company logo, or null to print the wordmark instead.
      *  On the MODEL rather than passed to each renderer separately, because
      *  the preview and the PDF disagreeing about the company's own logo is
@@ -415,6 +434,17 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const L = dt.labels;
   const SEC = dt.sections;
   const c = s.company ?? {};
+  /* ── WHICH COMPANY IS SELLING ────────────────────────────────────
+  
+     A quotation to a Dubai customer carried TechZoid Technologies
+     Private Limited, because this read settings.company and there is
+     only one of those. The branch rule routed the mailbox correctly all
+     along; nothing had ever chosen the IDENTITY.
+  
+     TechZoid Technologies - F.Z.E is a separate legal person, so when
+     it is the seller it REPLACES the Indian company here rather than
+     appearing alongside it. See domain/company/arms.ts. */
+  const arm = armFor(doc.billCountry || "", (s as Record<string, any>).uaeArm ?? null);
   const currency = doc.currency || "INR";
   const taxType = doc.taxType || "gst";
   const bank = input.bankAccount ?? {};
@@ -422,19 +452,34 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   /* ---- header ---- */
   const addressBlock = String(c.address ?? "").split("\n").map((l: string) => l.trim()).filter(Boolean);
   const cityLine = [c.city, [c.state, c.pincode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  const headerAddressLines = [...addressBlock, cityLine, c.country || "India"].filter(Boolean) as string[];
+  const headerAddressLines = (arm
+    ? arm.addressLines
+    : [...addressBlock, cityLine, c.country || "India"]).filter(Boolean) as string[];
 
-  const contactLine = [hasRealPhone(c.phone) ? c.phone : null, c.email, c.website].filter(Boolean).join(" · ");
+  /* The arm's own number, and its own address if it has one — falling
+     back to the group's email and site, which are shared. A UAE document
+     showing an Indian landline is the same fault in miniature. */
+  const contactLine = (arm
+    ? [hasRealPhone(arm.phone) ? arm.phone : null, arm.email || c.email, arm.website || c.website]
+    : [hasRealPhone(c.phone) ? c.phone : null, c.email, c.website]
+  ).filter(Boolean).join(" · ");
 
-  const registration = [
+  /* GSTIN, PAN and CIN belong to the Indian company and to no other.
+     Printing them under a UAE company's name would state a registration
+     that company does not hold. */
+  const registration = (arm ? arm.registration : [
     c.gstin && "GSTIN " + c.gstin,
     c.pan && "PAN " + c.pan,
     c.cin && "CIN " + c.cin,
-  ].filter(Boolean) as string[];
+  ]).filter(Boolean) as string[];
 
   const uae = s.uaeOffice ?? {};
+  /* "We also have an office in the UAE" is a line the INDIAN company
+     says. On the UAE company's own letterhead its address is already
+     the header, and repeating it below as a foreign branch reads as a
+     different company again. */
   const uaeOffice =
-    isOn(SEC.uaeOffice) && (uae.address || uae.phone)
+    !arm && isOn(SEC.uaeOffice) && (uae.address || uae.phone)
       ? {
           addressLine: [uae.address, hasRealPhone(uae.phone) ? uae.phone : null].filter(Boolean).join(" · "),
           regParts: [
@@ -871,7 +916,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
             + `${money(t.grand)} (${amountInWordsForCurrency(t.grand, currency)}), `
             + "and confirm our order on the terms stated herein.",
           customerName: buyer || "the Customer",
-          companyName: c.name || "",
+          companyName: arm ? arm.legalName : (c.name || ""),
           fields: ["Name", "Designation", "Date"],
           sealLabel: L.sealLabel || "Company Seal",
         },
@@ -1064,7 +1109,8 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     sectionOrder: dt.sectionOrder,
     accentColor: dt.accentColor,
     header: {
-      companyName: c.name || "",
+      companyName: arm ? arm.legalName : (c.name || ""),
+      suppliedArtwork: !arm,
       /* Only a logo with its natural size is usable: without both, a
          renderer cannot preserve the aspect ratio and would stretch it. */
       logo: c.logo && c.logoW && c.logoH ? { src: String(c.logo), w: Number(c.logoW), h: Number(c.logoH) } : null,
