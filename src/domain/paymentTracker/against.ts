@@ -1,4 +1,4 @@
-import type { DocSource } from "../customers/documents";
+import type { OpenableSource } from "../customers/documents";
 
 /**
  * Which document an invoice was raised against.
@@ -36,7 +36,11 @@ import type { DocSource } from "../customers/documents";
 
 /** The document an invoice bills, as the bill records it. */
 export interface AgainstLink {
-  source: DocSource;
+  /* A bill is billed AGAINST a quotation or a proforma — never against
+     another bill, which is why this is the openable set and not every
+     DocSource. It is also what makes the link followable: there is a
+     document screen at the other end of each of these. */
+  source: OpenableSource;
   /** The document's id, so the link can be followed. */
   id: string;
   /** Its number, so the bill still reads correctly if the document goes. */
@@ -48,7 +52,10 @@ export interface OfferedDocument {
   id: string;
   number: string;
   kind: string;
-  source: DocSource;
+  /* Openable only: an invoice is raised against a quotation or a
+     proforma, and offering a bill here would let one bill be billed
+     against another. */
+  source: OpenableSource;
   date: string;
   /* A record's amount is a string, and an older one may carry none at
      all. Taken as it comes rather than made required: a document with no

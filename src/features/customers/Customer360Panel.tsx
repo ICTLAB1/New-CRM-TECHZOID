@@ -6,7 +6,7 @@ import { StatementPanel } from "./StatementPanel";
 import { AdvancesPanel } from "./AdvancesPanel";
 import { paidAgainst } from "../../domain/customers/paidAgainst";
 import { billsAgainst } from "../../domain/paymentTracker/against";
-import type { DocSource } from "../../domain/customers/documents";
+import type { OpenableSource } from "../../domain/customers/documents";
 import type { LedgerRow } from "../../domain/customers/ledger";
 import type { CustomerProfile } from "../../domain/customers/profile";
 
@@ -38,9 +38,9 @@ export function Customer360Panel({
   profile: CustomerProfile;
   unavailable?: string[];
   section?: AccountSection;
-  onOpenDocument?: (source: DocSource, id: string) => void;
+  onOpenDocument?: (source: OpenableSource, id: string) => void;
   /** Copy one of this customer's documents, as a fresh draft. */
-  onCopyDocument?: (source: DocSource, id: string) => void;
+  onCopyDocument?: (source: OpenableSource, id: string) => void;
   onRefundAdvance?: (advanceId: string) => void;
   /** Set an advance against one of this customer's invoices. */
   onApplyAdvance?: (advanceId: string) => void;

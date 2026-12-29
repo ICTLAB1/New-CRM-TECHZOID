@@ -2,7 +2,7 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import type { LedgerRow, Statement } from "../../domain/customers/ledger";
 import { retraction } from "../../domain/customers/statementEntry";
-import type { DocSource } from "../../domain/customers/documents";
+import type { OpenableSource } from "../../domain/customers/documents";
 
 /**
  * The statement of account, as the customer would read it.
@@ -72,7 +72,7 @@ export function StatementPanel({
   onOpenInvoiceFile?: (row: LedgerRow) => void;
   /** Open the quotation an invoice line bills. Absent where the panel is
    *  shown somewhere that cannot navigate, and then the number is text. */
-  onOpenDocument?: (source: DocSource, id: string) => void;
+  onOpenDocument?: (source: OpenableSource, id: string) => void;
 }) {
   const { rows, currency, invoiced, received, outstanding, writtenOff, advanceHeld, dueNow, unmarkedAdvance } = statement;
 

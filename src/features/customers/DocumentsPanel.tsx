@@ -2,7 +2,7 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { paidFor, type PaidState } from "../../domain/customers/paidAgainst";
 import { settlementLabel, type Settlement } from "../../domain/receipts/against";
-import type { documentsForCustomer, DocSource } from "../../domain/customers/documents";
+import type { documentsForCustomer, OpenableSource } from "../../domain/customers/documents";
 
 type Row = ReturnType<typeof documentsForCustomer>[number];
 
@@ -57,7 +57,7 @@ export function DocumentsPanel({
    * the receipt knew which proforma it paid, and the proforma did not.
    */
   settledBy?: Map<string, Settlement>;
-  onOpen?: (source: DocSource, id: string) => void;
+  onOpen?: (source: OpenableSource, id: string) => void;
   /**
    * Copy one, for the same customer.
    *
@@ -72,7 +72,7 @@ export function DocumentsPanel({
    * out of the series on the server — a second implementation here would
    * be a second place for two documents to be given the same number.
    */
-  onCopy?: (source: DocSource, id: string) => void;
+  onCopy?: (source: OpenableSource, id: string) => void;
   title?: string;
 }) {
   if (documents.length === 0) {
@@ -105,11 +105,17 @@ export function DocumentsPanel({
           <tbody>
             {documents.map((d) => {
               const state = d.source === "invoice" && paid ? paidFor(paid, d.number) : null;
+              /* A bill has no document screen behind it — see
+                 OpenableSource. The row is listed but not dressed as a
+                 button, which is this panel's existing rule for a row
+                 that cannot be followed. */
+              const goes = d.source === "bill" ? null : (d.source as OpenableSource);
+              const openRow = onOpen && goes ? () => onOpen(goes, d.id) : undefined;
               return (
                 <tr
                   key={`${d.source}:${d.id}`}
-                  className={onOpen ? "row-opens" : undefined}
-                  onClick={onOpen ? () => onOpen(d.source, d.id) : undefined}
+                  className={openRow ? "row-opens" : undefined}
+                  onClick={openRow}
                 >
                   <td data-label="Number" className="mono">
                     {/* THE NUMBER IS THE CONTROL, not the row. A <tr
@@ -117,9 +123,9 @@ export function DocumentsPanel({
                         keyboard nothing at all — see the rule in
                         app/accessibility.test.ts. The row keeps its click
                         as a convenience for whoever has a trackpad. */}
-                    {onOpen
+                    {openRow
                       ? (
-                        <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); onOpen(d.source, d.id); }}>
+                        <button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); openRow(); }}>
                           {d.number}
                         </button>
                       )
@@ -182,7 +188,11 @@ export function DocumentsPanel({
                         className="btn btn-quiet btn-sm"
                         /* The row's own click opens the document; this one
                            must not do both. */
-                        onClick={(e) => { e.stopPropagation(); onCopy(d.source, d.id); }}
+                        onClick={(e) => { e.stopPropagation(); if (goes) onCopy(goes, d.id); }}
+                        /* A bill has nothing to copy: the copy is made by
+                           the screen that owns the document type, and no
+                           such screen owns a payment-tracker row. */
+                        disabled={!goes}
                       >
                         Copy
                       </button>

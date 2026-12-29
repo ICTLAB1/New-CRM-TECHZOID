@@ -169,7 +169,13 @@ export function buildCustomerProfile(
      disagree with the customer's own books. */
   const allBills = sources.bills ?? [];
   const bills = allBills.filter((b) => b.balance > 0);
-  const docs = documentsForCustomer(customer.id, sources.documents ?? {}, sources.sellerState);
+  /* EVERY bill, not only the unpaid ones — the list is a history of what
+     this customer has been sent, and a settled invoice is the strongest
+     thing on it. `bills` above is the chase list and is filtered; this
+     is not. */
+  const docs = documentsForCustomer(
+    customer.id, sources.documents ?? {}, sources.sellerState, allBills,
+  );
   const currencies = new Set(bills.map((b) => b.currency || "INR"));
 
   return {

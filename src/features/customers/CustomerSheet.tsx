@@ -36,7 +36,8 @@ import { sendInvoiceToCustomer } from "../../data/invoiceSend";
 import { autoSendDecision, planInvoiceDelivery } from "../../domain/customers/invoiceDelivery";
 import { useToast } from "../../components/Toast";
 import { accountSummary } from "../../domain/customers/accountSummary";
-import type { DocSource } from "../../domain/customers/documents";
+import { openableDocuments } from "../../domain/customers/documents";
+import type { OpenableSource } from "../../domain/customers/documents";
 import { CustomerWhatsApp } from "../whatsapp/CustomerWhatsApp";
 import type { CustomerProfile } from "../../domain/customers/profile";
 import { addNote } from "../../domain/customers/notes";
@@ -196,9 +197,9 @@ export interface CustomerSheetProps {
   /** Open one of this customer's documents on its own screen. Absent
    *  where the sheet is shown somewhere that cannot navigate, and then
    *  the rows are not dressed as buttons. */
-  onOpenDocument?: (source: DocSource, id: string) => void;
+  onOpenDocument?: (source: OpenableSource, id: string) => void;
   /** Copy one of this customer's documents, as a fresh draft. */
-  onCopyDocument?: (source: DocSource, id: string) => void;
+  onCopyDocument?: (source: OpenableSource, id: string) => void;
   /** Raise a quotation for this customer, with them already on it. Absent
    *  where the sheet is shown somewhere that cannot navigate — and then
    *  the button is simply not offered, rather than offered and dead. */
@@ -1368,7 +1369,11 @@ export function CustomerSheet({
              every document raised for this customer; without handing
              them over, an invoice uploaded here could only ever be filed
              against nothing. */
-          documents={profile?.documents ?? []}
+          /* Bills filtered out: an invoice is filed against a
+             quotation or a proforma, and the list now carries the
+             customer's other invoices too. Offering those would let one
+             invoice be filed against another. */
+          documents={openableDocuments(profile?.documents ?? [])}
           onClose={() => setUploading(false)}
           onAdded={(bill, file) => {
             setUploading(false);
