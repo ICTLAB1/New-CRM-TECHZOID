@@ -258,6 +258,14 @@ export function DocumentActions({
   const emailBrand: EmailCompany = emailCompanyFrom(settings, {
     addressLines: model.header.addressLines,
     certifications: model.strips.certifications.map((c) => c.text).filter(Boolean),
+    /* WHICH COMPANY THE MESSAGE IS FROM. The same rule that chose the
+       letterhead on the PDF — worked out once, from the customer's
+       country — so the message and the document it carries cannot name
+       two different companies. A correct F.Z.E quotation inside a
+       message headed "TechZoid Technologies Private Limited" is what a
+       UAE customer actually received. */
+    arm: armFor(doc.billCountry || customer?.country || "",
+      (settings as Record<string, any>).uaeArm ?? null),
   });
 
   /* The person actually sending, falling back to whoever prepared the

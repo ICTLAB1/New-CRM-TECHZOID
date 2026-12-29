@@ -1,3 +1,4 @@
+import type { Arm } from "../company/arms";
 import { REVIEW_BADGE_PATH } from "./reviewInvite";
 import type { EmailCompany } from "./emailTemplate";
 
@@ -171,6 +172,20 @@ function emailLogo(
   return absoluteUrl(COMPANY_LOGO_PATH, base);
 }
 
+/**
+ * The hosted copy of an arm's wordmark, made absolute.
+ *
+ * Same rule as emailLogo and for the same reason: absolute or nothing.
+ * A path resolves against nothing in an inbox, and the header prints the
+ * company's name in words when there is no picture, so a reader with no
+ * origin loses artwork and no information.
+ */
+function armLogo(arm: Arm, origin?: string): string | undefined {
+  const base = (origin ?? (typeof window === "undefined" ? "" : window.location.origin)).trim();
+  if (!arm.logoPath || !base) return undefined;
+  return absoluteUrl(arm.logoPath, base);
+}
+
 export interface CompanyIdentityOptions {
   /** Taken from the document model, so the email and the printed document
    *  cannot disagree about the address. */
@@ -180,6 +195,18 @@ export interface CompanyIdentityOptions {
   /** For the absolute signature URL when there is no browser — the server
    *  renders these too. */
   origin?: string;
+  /**
+   * The legal arm issuing this, when it is not the group.
+   *
+   * WHY IT IS PASSED IN RATHER THAN DERIVED. This function reads
+   * `settings.company` and knows nothing about the customer. The caller
+   * already worked out the arm for the document's letterhead, and
+   * handing it over is what stops the email and the PDF it carries from
+   * naming two different companies — which is what a UAE customer
+   * received: a correct F.Z.E quotation inside a message headed
+   * "TechZoid Technologies Private Limited".
+   */
+  arm?: Arm | null;
 }
 
 /**
@@ -265,6 +292,54 @@ export function emailCompanyFrom(
     { label: "India", address: india },
     { label: "UAE", address: text(uae["address"]).replace(/\s*\n\s*/g, ", ").trim() },
   ].filter((o) => o.address);
+
+  /* ── THE ARM REPLACES THE GROUP, it does not sit beside it ────────
+  
+     A separate legal person's letterhead carries its own name, its own
+     address and its own registration numbers and NONE of the other's.
+     GSTIN, PAN and CIN are Indian registrations that TECHZOID
+     TECHNOLOGIES - F.Z.E does not hold, so they are blanked rather than
+     carried over: printing a number the sender does not hold is worse
+     than printing none. */
+  const arm = options.arm ?? null;
+
+  if (arm) {
+    return {
+      name: arm.legalName,
+      tagline: text(company["tagline"]),
+      website: arm.website || text(company["website"]),
+      phone: arm.phone,
+      email: arm.email || text(company["email"]),
+      /* Its own wordmark — the F.Z.E one — never the group's. */
+      logo: armLogo(arm, options.origin) ?? emailLogo(company, options.origin),
+      addressLines: options.addressLines ?? arm.addressLines,
+      gstin: "", pan: "", cin: "",
+      certifications: options.certifications ?? [...CERTIFICATION_NAMES],
+      /* One office and one number: this message is from the Ajman
+         company, and listing the Delhi office under its letterhead
+         invites a reply to the wrong legal entity. */
+      phones: undefined,
+      offices: undefined,
+      services: text(company["services"]).trim() || undefined,
+      /* THE SIGNATURE STRIP IS THE ONE PIECE OF ARTWORK THAT GOES.
+         It bakes in the Indian company's addresses and its ISO marks,
+         so under the F.Z.E name it contradicts the letterhead above it.
+         Dropped until a strip exists for this arm; the signature still
+         prints the name, address and numbers in words, so a UAE reader
+         loses artwork and no information. */
+      signatureImage: null,
+      reviewBadge,
+      /* AND THE REST OF THE ARTWORK STAYS. The row icons, the ribbon
+         tails and the header photo are furniture, not identity — a
+         calendar icon belongs to no legal entity. Leaving brandBase
+         unset dropped every one of them and the message came out plain,
+         which the rendered preview showed at once. The brief is to keep
+         the branded design; only what names the wrong company goes. */
+      brandBase: /^https:\/\//i.test(absoluteUrl("/brand", options.origin))
+        ? absoluteUrl("/brand", options.origin)
+        : "",
+    } as EmailCompany;
+  }
 
   return {
     name: text(company["name"]),

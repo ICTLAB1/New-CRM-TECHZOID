@@ -1113,7 +1113,18 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       suppliedArtwork: !arm,
       /* Only a logo with its natural size is usable: without both, a
          renderer cannot preserve the aspect ratio and would stretch it. */
-      logo: c.logo && c.logoW && c.logoH ? { src: String(c.logo), w: Number(c.logoW), h: Number(c.logoH) } : null,
+      /* THE ARM'S MARK WINS OUTRIGHT, and does not fall back to the
+         group's. settings.company.logo is the Indian wordmark — it reads
+         "TECHNOLOGIES PRIVATE LIMITED" — and printing it above the words
+         "TECHZOID TECHNOLOGIES - F.Z.E" names two different companies on
+         one page. The text of that letterhead was corrected weeks ago
+         and this was still wrong, because artwork is not proof-read the
+         way a line of type is. */
+      logo: arm
+        ? arm.logo
+        : (c.logo && c.logoW && c.logoH
+          ? { src: String(c.logo), w: Number(c.logoW), h: Number(c.logoH) }
+          : null),
       /* NO TAGLINE UNLESS THE COMPANY WROTE ONE.
        *
        * This read `c.tagline || "Technology Procurement | Licensing |

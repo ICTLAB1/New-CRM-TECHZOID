@@ -205,3 +205,58 @@ describe("the UAE company's saved details reach the document", () => {
     expect(m.header.registration.join(" ")).toContain("42287");
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────
+   AND THE ARTWORK, WHICH IS NOT PROOF-READ THE WAY TYPE IS.
+
+   The letterhead TEXT was corrected weeks before this was. The logo
+   above it still read "TECHNOLOGIES PRIVATE LIMITED" — in a picture, so
+   nobody reading the page as words would catch it, and the document
+   named two different companies at once.
+   ──────────────────────────────────────────────────────────────────── */
+describe("the mark above the letterhead", () => {
+  const headerFor = (billCountry: string) => {
+    const doc: any = {
+      number: "TZ/QT/2026-27/0353", date: "2026-12-28",
+      billName: "A Customer", billCountry,
+      currency: billCountry === "India" ? "INR" : "AED", taxType: "none",
+      items: [{ id: "l1", description: "Software", qty: 1, rate: 1000, gst: 0 }],
+    };
+    const settings = {
+      ...SETTINGS,
+      company: {
+        ...(SETTINGS as any).company,
+        logo: "data:image/png;base64,INDIANMARK", logoW: 500, logoH: 72,
+      },
+    };
+    return buildDocumentModel({
+      doc, settings, totals: computeDocument(doc, "Delhi"),
+      docType: "quote" as any, template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "Bank", account: "1", ifsc: "X" },
+    }).header;
+  };
+
+  it("is the UAE company's own on a UAE document", () => {
+    const logo = headerFor("United Arab Emirates").logo;
+    expect(logo).toBeTruthy();
+    expect(logo!.src).not.toContain("INDIANMARK");
+  });
+
+  /* The whole point: never borrowed from the group. */
+  it("is never the Indian mark on a UAE document", () => {
+    expect(headerFor("United Arab Emirates").logo!.src).not.toBe("data:image/png;base64,INDIANMARK");
+  });
+
+  it("is still the uploaded one everywhere else", () => {
+    expect(headerFor("India").logo!.src).toBe("data:image/png;base64,INDIANMARK");
+  });
+
+  /* A wrong aspect ratio stretches the mark, which is a modification of
+     it — the one thing the brand rules forbid outright. */
+  it("carries its true proportions", () => {
+    const logo = headerFor("United Arab Emirates").logo!;
+    expect(logo.w).toBeGreaterThan(0);
+    expect(logo.h).toBeGreaterThan(0);
+    expect(logo.w / logo.h).toBeCloseTo(500 / 138, 1);
+  });
+});

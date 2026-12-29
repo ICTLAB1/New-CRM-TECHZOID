@@ -1,3 +1,4 @@
+import { UAE_LOGO } from "../../assets/uaeLogo";
 /**
  * WHICH COMPANY IS SELLING — the Indian one or the UAE one.
  *
@@ -76,6 +77,23 @@ export interface Arm {
    * for VAT, and only the latter may charge 5% or print a TRN.
    */
   tax: { kind: TaxKind; label: string; rate: number };
+  /**
+   * The arm's own wordmark.
+   *
+   * NEVER INHERITED FROM THE GROUP. The Indian mark reads "TECHNOLOGIES
+   * PRIVATE LIMITED" and the UAE one reads "TECHNOLOGIES F.Z.E", so a
+   * UAE document carrying the Indian artwork names a company that is
+   * not the one quoting — in a form nobody reads as text, and therefore
+   * nobody proof-reads. The letterhead text was fixed weeks before this
+   * was, for exactly that reason.
+   *
+   * TWO FORMS, because the two places that show it cannot read the
+   * same one: `logo` is the bytes, for the PDF, where jsPDF cannot
+   * fetch a URL; `logoPath` is the hosted copy, for email, where
+   * clients block data: images outright.
+   */
+  logo: { src: string; w: number; h: number } | null;
+  logoPath: string;
 }
 
 /**
@@ -142,6 +160,11 @@ export const UAE_ARM: Arm = {
   /* Commercial Registry, "Main Currency of Company Capital". */
   currency: "AED",
   tax: { kind: "none", label: "", rate: 0 },
+  /* The supplied F.Z.E wordmark. Two forms because the two places that
+     show it cannot read the same one: jsPDF needs bytes, mail clients
+     block them. */
+  logo: { src: UAE_LOGO.src, w: UAE_LOGO.w, h: UAE_LOGO.h },
+  logoPath: "/brand/company-logo-uae.png",
 };
 
 const lower = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -179,6 +202,13 @@ export function armFor(
     legalName: pick("legalName"),
     legalNameAr: pick("legalNameAr"),
     legalForm: pick("legalForm"),
+    /* NOT overridable from Settings, and so not run through pick(). The
+       artwork is a file in the repository, not a field somebody types,
+       and the one way this could go wrong — a UAE document reverting to
+       the Indian mark — is the fault being fixed. If the F.Z.E logo
+       changes, the file changes. */
+    logo: UAE_ARM.logo,
+    logoPath: UAE_ARM.logoPath,
     addressLines: pick("addressLines"),
     phone: pick("phone"),
     email: pick("email"),
