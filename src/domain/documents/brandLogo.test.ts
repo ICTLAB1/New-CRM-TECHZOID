@@ -174,7 +174,11 @@ describe("the alias list and the artwork behind it", () => {
     /* Each line puts another company's trademark on a customer-facing
        document. Growing this list is a decision, so it shows up here. */
     expect(Object.keys(BRAND_ALIASES).sort()).toEqual([
-      "acer", "adobe", "autodesk", "cisco", "hp", "microsoft",
+      /* google: the Google Workspace lockup, supplied 29 Dec 2026. Added
+         because the BRAND cell on a Workspace renewal printed the word
+         "Google" as text beside rows whose Microsoft and Adobe
+         neighbours showed their makers' marks. */
+      "acer", "adobe", "autodesk", "cisco", "google", "hp", "microsoft",
     ]);
   });
 });
@@ -336,5 +340,49 @@ describe("brands uploaded in Settings", () => {
     /* jsPDF given a zero dimension draws nothing at all. */
     expect(uploaded("Dell")["dell"]).toEqual({ src: "data:image/png;base64,AAAA", w: 200, h: 80 });
     expect(uploaded("Dell", { w: 0, h: 0 })["dell"]).toMatchObject({ w: 100, h: 100 });
+  });
+});
+
+/* ── GOOGLE WORKSPACE ───────────────────────────────────────────────
+   The BRAND cell on a Workspace renewal printed the word "Google" as
+   plain text, in a column where its Microsoft and Adobe neighbours
+   showed their makers' marks — the one brand on the row that looked
+   like a typing mistake rather than a product.
+
+   The spellings matter more here than for the other brands, because the
+   cell people actually type is the bare word "Google" while the product
+   is Workspace, and because the product has had three names. */
+describe("the Google Workspace lockup", () => {
+  it("resolves the bare word the brand cell actually contains", () => {
+    expect(brandKeyFor("Google")).toBe("google");
+    expect(brandKeyFor("Google Workspace Business Starter")).toBe("google");
+  });
+
+  it("resolves the product's two former names, still in older rows", () => {
+    expect(brandKeyFor("G Suite Basic")).toBe("google");
+    expect(brandKeyFor("GSuite")).toBe("google");
+    expect(brandKeyFor("Google Apps for Work")).toBe("google");
+  });
+
+  it("draws the same artwork on screen and in the PDF", () => {
+    expect(BRAND_LOGOS["google"]).toBeTruthy();
+    expect(DOC_IMAGES.brands?.["google"]).toBeTruthy();
+    expect(BRAND_LOGOS["google"]!.src).toBe(DOC_IMAGES.brands!["google"]!.src);
+  });
+
+  /* Flattened onto white like the others: a transparent logo looks right
+     in a white email and disappears in a dark-mode client. */
+  it("is a real raster, not a stub or a missing file", () => {
+    const art = DOC_IMAGES.brands!["google"]!;
+    expect(art.src.startsWith("data:image/png;base64,")).toBe(true);
+    expect(art.src.length).toBeGreaterThan(2000);
+    expect(art.w).toBeGreaterThan(0);
+    expect(art.h).toBeGreaterThan(0);
+  });
+
+  /* Not a word that merely CONTAINS it. Matching is whole words, and the
+     column is free text somebody types. */
+  it("does not fire on an unrelated cell", () => {
+    expect(brandKeyFor("Googol Analytics Ltd")).not.toBe("google");
   });
 });

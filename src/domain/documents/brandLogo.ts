@@ -65,6 +65,23 @@ export const BRAND_ALIASES: Readonly<Record<string, readonly string[]>> = {
   microsoft: ["microsoft", "microsoft corporation", "msft"],
   adobe: ["adobe", "adobe inc", "adobe systems"],
   autodesk: ["autodesk", "autodesk inc"],
+  /* GOOGLE WORKSPACE, and the spellings matter more here than for the
+     others. The BRAND cell on a Workspace renewal reads "Google", so
+     that bare word has to resolve or the row keeps printing text beside
+     neighbours that show their makers' marks.
+  
+     "g suite" and "google apps" are the product's two former names and
+     still turn up in older catalogue rows and in customers' own wording
+     on a requirement; they are the same product and take the same
+     lockup.
+  
+     WHAT THIS DRAWS IS THE WORKSPACE LOCKUP, not Google's corporate
+     mark, because what these rows sell is Workspace. A Google Cloud or
+     Google Ads line matching "google" would therefore take a lockup
+     naming the wrong product — worth knowing if this CRM ever carries
+     one. It does not today: every Google row here is Workspace. */
+  google: ["google", "google llc", "google workspace", "g suite", "gsuite",
+    "google apps"],
 };
 
 /**

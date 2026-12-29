@@ -142,6 +142,10 @@ export const BRAND_LOGOS: Record<string, { src: string }> = {
   microsoft: { src: BRAND_ASSETS.microsoft.src },
   adobe: { src: BRAND_ASSETS.adobe.src },
   autodesk: { src: BRAND_ASSETS.autodesk.src },
+  /* The key is the brand on the line, the value is the artwork — and as
+     with `cisco` above the two are not named the same: the brand cell
+     says "Google", the supplied lockup says Google Workspace. */
+  google: { src: BRAND_ASSETS.googleWorkspace.src },
 };
 
 /** The same artwork for the PDF, which needs the pixel dimensions in order
@@ -155,6 +159,7 @@ export const DOC_IMAGES: DocImages = {
     microsoft: BRAND_ASSETS.microsoft,
     adobe: BRAND_ASSETS.adobe,
     autodesk: BRAND_ASSETS.autodesk,
+    google: BRAND_ASSETS.googleWorkspace,
   },
 };
 

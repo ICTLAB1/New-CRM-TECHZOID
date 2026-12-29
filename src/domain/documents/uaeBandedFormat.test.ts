@@ -153,3 +153,118 @@ describe("the marks at the foot of the page", () => {
     expect(body).toMatch(/if \(gem\) drawBand\(DOC_GEM/);
   });
 });
+
+/* ── THE INVOICE AND THE PROFORMA, IN THE SAME FORMAT ───────────────
+   The format follows the arm, not the document type, so these three
+   inherit the bands, the wordmark, the signature, the bank holder and
+   the absent seal for free — covered above on the quotation.
+
+   WHAT DID NOT COME FOR FREE is what the invoice CALLS ITSELF. "Tax
+   Invoice" is not a style of wording; it is a document a tax-registered
+   supplier issues, and in the UAE it must carry the supplier's TRN. The
+   F.Z.E's tax kind is "none" until somebody confirms a VAT registration
+   and enters its TRN — so the invoice charged nothing, printed no TRN,
+   showed "Tax  Nil" in its own summary, and headed itself TAX INVOICE.
+
+   To a customer's accounts department that heading means VAT they can
+   reclaim. There is none, the document cannot support the claim, and
+   the claim is theirs to answer for. */
+
+const mkDoc = (docType: "invoice" | "proforma", arm?: Record<string, unknown>) => {
+  const doc: any = {
+    number: "TZ/IN/2026-27/0357", date: "2026-12-29",
+    billName: "Elmar Marine Engineering LLC",
+    billCountry: "United Arab Emirates", currency: "AED", taxType: "none",
+    items: [{ id: "l1", description: "Microsoft 365", qty: 1, rate: 1000, gst: 0 }],
+  };
+  return buildDocumentModel({
+    doc, settings: { ...SETTINGS, uaeArm: arm }, totals: computeDocument(doc, "Delhi"),
+    docType: docType as any, template: DEFAULT_DOC_TEMPLATE,
+    bankAccount: { name: "Wio Bank PJSC", account: "", iban: "AE07", swift: "W", currency: "AED" } as any,
+  });
+};
+
+/* A registration the arm does not have today. If this is ever entered
+   in Settings → UAE company, the heading has to follow it — which is
+   what makes the rule a rule rather than "the UAE never says tax". */
+const REGISTERED = {
+  tax: { kind: "vat", label: "VAT", rate: 5 },
+  registration: ["TRN 100123456700003"],
+};
+
+describe("what the UAE invoice calls itself", () => {
+  it("is a plain INVOICE while the issuer is not registered to charge tax", () => {
+    expect(mkDoc("invoice").title).toBe("INVOICE");
+  });
+
+  it("becomes a TAX INVOICE the moment a VAT registration is entered", () => {
+    expect(mkDoc("invoice", REGISTERED).title).toBe("TAX INVOICE");
+  });
+
+  it("leaves the GST-registered Indian company saying TAX INVOICE", () => {
+    const doc: any = {
+      number: "N", date: "2026-12-29", billName: "X", billCountry: "India",
+      currency: "INR", taxType: "none",
+      items: [{ id: "l1", description: "a", qty: 1, rate: 100, gst: 0 }],
+    };
+    const m = buildDocumentModel({
+      doc, settings: SETTINGS, totals: computeDocument(doc, "Delhi"),
+      docType: "invoice" as any, template: DEFAULT_DOC_TEMPLATE, bankAccount: {} as any,
+    });
+    expect(m.title).toBe("TAX INVOICE");
+  });
+
+  /* The heading is not the only place the claim is made. */
+  it("says so in the details heading and the closing line too", () => {
+    const plain = mkDoc("invoice");
+    expect(JSON.stringify(plain.details)).not.toContain("TAX INVOICE");
+    expect(plain.footer.closing).toContain("computer generated invoice");
+    expect(plain.footer.closing).not.toContain("tax invoice");
+    expect(mkDoc("invoice", REGISTERED).footer.closing).toContain("computer generated tax invoice");
+  });
+
+  /* THE TEMPLATE DEFAULT IS NOT A CUSTOMISATION. It carries the same
+     "not a Tax Invoice" wording, so reading it first — as the obvious
+     `L.closingProforma || …` does — kept the wrong line on every UAE
+     proforma while the heading beside it had already been fixed. */
+  it("does not let the shipped proforma default smuggle the claim back", () => {
+    expect(mkDoc("proforma").footer.closing).toBe(
+      "This is a Proforma Invoice and not the final invoice.",
+    );
+    expect(mkDoc("proforma", REGISTERED).footer.closing).toBe(
+      "This is a Proforma Invoice and not a Tax Invoice.",
+    );
+  });
+
+  it("still prefers a line a tenant actually typed", () => {
+    const doc: any = {
+      number: "N", date: "2026-12-29", billName: "X",
+      billCountry: "United Arab Emirates", currency: "AED", taxType: "none",
+      items: [{ id: "l1", description: "a", qty: 1, rate: 100, gst: 0 }],
+    };
+    const m = buildDocumentModel({
+      doc, settings: SETTINGS, totals: computeDocument(doc, "Delhi"),
+      docType: "proforma" as any,
+      template: {
+        ...DEFAULT_DOC_TEMPLATE,
+        labels: { ...DEFAULT_DOC_TEMPLATE.labels, closingProforma: "Our own words." },
+      },
+      bankAccount: {} as any,
+    });
+    expect(m.footer.closing).toBe("Our own words.");
+  });
+});
+
+describe("the invoice and the proforma get the quotation's format", () => {
+  for (const t of ["invoice", "proforma"] as const) {
+    it(`${t}: bands, own wordmark, own signature, no Indian seal`, () => {
+      const m = mkDoc(t);
+      expect(m.header.typesetBands).toBe(true);
+      expect(m.header.suppliedArtwork).toBe(false);
+      expect(m.header.logo!.src).not.toContain("INDIANMARK");
+      expect(m.signature.forLine).toContain("F.Z.E");
+      expect(m.signature.stamp).toBeNull();
+      expect(m.money.rows.map((r: any) => r.label).join(" | ")).not.toMatch(/GST/i);
+    });
+  }
+});

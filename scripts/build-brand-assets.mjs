@@ -42,6 +42,15 @@ const USE = {
   "Microsoft_Logo.png": "microsoft",
   "Adobe_Logo.png": "adobe",
   "Autodesk_Logo.png": "autodesk",
+  /* The Google Workspace lockup, supplied. The BRAND column printed the
+     word "Google" as plain text beside rows whose Microsoft and Adobe
+     neighbours showed their makers' marks — the one brand on a Workspace
+     renewal that looked like a typing mistake.
+  
+     THE LOCKUP, NOT THE "G". Google's own mark names the company; what
+     is sold on these rows is Workspace, and the supplied file is the
+     product lockup, so the row says what was bought. */
+  "Google_Workspace_Logo.png": "googleWorkspace",
   /* The three ISO certification marks, supplied as artwork. They were
      previously drawn as text because the earlier PNGs overflowed their own
      ring; these are clean, so the real marks are used. */

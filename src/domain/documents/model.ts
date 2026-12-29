@@ -8,7 +8,7 @@ import { partitionClauses } from "./clauses";
 import { forCompany } from "./terms";
 import { SCAN_CAPTION, scanPayload } from "./scanCode";
 import { buildItemColumns, type ItemColumn } from "./columns";
-import { isOn, type DocTemplate, type SectionKey } from "./template";
+import { DEFAULT_LABELS, isOn, type DocTemplate, type SectionKey } from "./template";
 import { DEFAULT_CERTIFICATIONS } from "./brandDefaults";
 import { FINAL_HEADING, FINAL_TITLE, finalOfferNote, isFinalOffer } from "./finalOffer";
 import { COMPANY_STAMP } from "../../assets/companyStamp";
@@ -571,8 +571,29 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
       }
     : null;
 
+  /* ── IS IT A TAX INVOICE, OR JUST AN INVOICE? ────────────────────
+  
+     "Tax Invoice" is not a style of wording, it is a document a
+     tax-registered supplier issues, and in the UAE it must carry the
+     supplier's TRN. The F.Z.E's tax kind is "none" until somebody
+     confirms a VAT registration exists and enters its TRN, so today its
+     invoice charged nothing, printed no TRN, showed "Tax  Nil" in the
+     summary — and called itself a TAX INVOICE across the top.
+  
+     To a customer's accounts department that heading means VAT they can
+     reclaim. There is none to reclaim, the document cannot support a
+     claim, and the claim is theirs to answer for. So the heading
+     follows the registration: a tax invoice when the issuer is
+     registered to charge tax, a plain invoice when it is not.
+  
+     ONLY FOR AN ARM. The Indian company is GST-registered and its
+     documents are unchanged; this is not a licence for a misconfigured
+     tenant to retitle its invoices. */
+  const chargesTax = !arm || arm.tax.kind !== "none";
+  const invoiceWord = chargesTax ? "TAX INVOICE" : "INVOICE";
+
   const detailsHeading = isPurchaseOrder ? "PURCHASE ORDER DETAILS"
-    : isInvoice ? "TAX INVOICE DETAILS"
+    : isInvoice ? invoiceWord + " DETAILS"
     : isProforma ? "PROFORMA INVOICE DETAILS"
     : "QUOTATION DETAILS";
 
@@ -1121,9 +1142,30 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
          quote us — on a document telling them what to deliver. */
       ? doc.footer || "This purchase order is subject to the terms and conditions stated herein."
       : isInvoice
-        ? doc.footer || "This is a computer generated tax invoice. Please quote the invoice number with your payment."
+        ? doc.footer || ("This is a computer generated "
+          + (chargesTax ? "tax invoice" : "invoice")
+          + ". Please quote the invoice number with your payment.")
         : isProforma
-          ? L.closingProforma || "This is a Proforma Invoice and not a Tax Invoice."
+          /* Same reason as the invoice heading above: for an issuer
+             that is not tax-registered there is no Tax Invoice to
+             contrast this with, so the line names the document the
+             customer is actually waiting for. */
+          /* Same reason as the invoice heading above: for an issuer
+             that is not tax-registered there is no Tax Invoice to
+             contrast this with, so the line names the document the
+             customer is actually waiting for.
+          
+             THE TEMPLATE DEFAULT IS NOT A CUSTOMISATION. It carries the
+             same "not a Tax Invoice" wording, so reading it first — as
+             the obvious `L.closingProforma || …` does — kept the wrong
+             line on every UAE proforma while the invoice heading beside
+             it had already been fixed. A value a tenant actually typed
+             still wins; the shipped default does not. */
+          ? (L.closingProforma !== DEFAULT_LABELS.closingProforma
+            && L.closingProforma)
+            || (chargesTax
+              ? "This is a Proforma Invoice and not a Tax Invoice."
+              : "This is a Proforma Invoice and not the final invoice.")
           : doc.footer || L.closingQuote || "Thank you for the opportunity to submit this quotation.",
   };
 
@@ -1140,7 +1182,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     taxType,
     number: doc.number,
     title: isPurchaseOrder ? "PURCHASE ORDER"
-      : isInvoice ? "TAX INVOICE"
+      : isInvoice ? invoiceWord
       : isProforma ? "PROFORMA INVOICE"
       : finalOffer ? FINAL_TITLE
       : "QUOTATION",
