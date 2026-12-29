@@ -135,7 +135,17 @@ export function SendInvoiceWhatsAppDialog({ open, billId, invoiceNo, onClose, on
               <span>{bodyWith(answer.variables)}</span>
             </div>
 
-            {answer.error ? <div className="notice notice-bad"><span>{answer.error}</span></div> : null}
+            {/* META'S OWN CODE, SHOWN. "Could not send" tells nobody
+                whether to retry, fix the number or call Meta; 131026
+                against a number says the number is not on WhatsApp. */}
+            {answer.error ? (
+              <div className="notice notice-bad">
+                <span>
+                  {answer.error}
+                  {answer.code ? <span className="muted"> (Meta error {answer.code})</span> : null}
+                </span>
+              </div>
+            ) : null}
           </>
         ) : null}
       </div>

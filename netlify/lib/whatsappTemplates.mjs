@@ -58,7 +58,13 @@ export function waAmount(amount, currency) {
   const n = Number(amount);
   if (!Number.isFinite(n)) return "";
   const whole = Math.abs(n % 1) < 0.005;
-  return `${code} ${n.toLocaleString("en-IN", {
+  /* INDIAN GROUPING FOR RUPEES, WESTERN FOR THE REST. "USD 12,50,000"
+     is not a sum anybody outside India reads at a glance, and a figure
+     somebody has to stop and parse on an invoice is a figure they query
+     rather than pay. Below a lakh the two agree, which is why this went
+     unnoticed. */
+  const locale = code === "INR" ? "en-IN" : "en-US";
+  return `${code} ${n.toLocaleString(locale, {
     minimumFractionDigits: whole ? 0 : 2,
     maximumFractionDigits: whole ? 0 : 2,
   })}`;

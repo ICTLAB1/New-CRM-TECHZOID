@@ -1,4 +1,19 @@
 /**
+ * ── MOSTLY DEAD. DO NOT SEND THROUGH THIS. ───────────────────────────
+ *
+ * `SENDER_URL`, `planTaxInvoice` and `senderRequest` built a request for
+ * a relay at wa.techzoidtechnologies.com, keyed by WA_SENDER_API_KEY.
+ * That is why tax invoices never reached anybody: the key was never set,
+ * the relay needed CRM_PUBLIC_URL to build a public link for Meta to
+ * fetch, and the handler returned 500 before any request was made.
+ *
+ * Invoices now go to the Graph API — see lib/invoiceWhatsApp.mjs and
+ * functions/whatsapp-tax-invoice.mjs, which hand Meta the PDF itself
+ * rather than a link to it. Nothing calls the three names above any
+ * more, and nothing should. `invoiceFilename` below is still used.
+ *
+ * The rest is kept only because its tests document the approved wording.
+ *
  * The Meta-approved WhatsApp template for an issued tax invoice.
  *
  * ── THE TEMPLATE IS FIXED ────────────────────────────────────────────

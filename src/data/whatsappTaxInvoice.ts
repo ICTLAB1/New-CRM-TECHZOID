@@ -40,6 +40,8 @@ export interface TaxInvoiceWhatsAppPreview {
   sent?: boolean;
   wamid?: string;
   error?: string;
+  /** Meta's own error code, when Meta is the one that refused. */
+  code?: number | null;
 }
 
 export interface TaxInvoiceWhatsAppRefusal {
