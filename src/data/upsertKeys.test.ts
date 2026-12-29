@@ -131,6 +131,29 @@ function primaryKeys(): Map<string, string[]> {
       }
     }
   }
+
+  /* ── AND THE KEYS A LATER MIGRATION MOVED ──────────────────────────
+  
+     A primary key is not fixed at `create table`. 089 widens
+     company_profiles from (company_id) to (company_id, arm) so one
+     company can hold a profile per legal arm, and does it the only way
+     Postgres allows: drop the constraint, add it back over more
+     columns.
+  
+     Read AFTER the create-table pass and allowed to replace what it
+     found, because the last statement to run is the key the database
+     ends up with. Without this the test reported 089's own upsert as
+     unmatched — a false alarm, and the kind that gets a real guard
+     switched off. */
+  for (const file of files) {
+    const text = readFileSync(join(SQL_DIR, file), "utf8");
+    for (const m of text.matchAll(
+      /alter\s+table\s+(?:only\s+)?(?:public\.)?([a-z0-9_]+)\s+add\s+(?:constraint\s+[a-z0-9_]+\s+)?primary\s+key\s*\(([^)]+)\)/gi,
+    )) {
+      byTable.set(m[1]!, m[2]!.split(",").map((c) => c.trim()).filter(Boolean));
+    }
+  }
+
   return byTable;
 }
 

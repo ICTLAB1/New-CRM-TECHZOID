@@ -4,6 +4,7 @@ import { Button } from "../../components/primitives";
 import { senderNumber } from "../../domain/outreach/profileMail";
 import { useToast } from "../../components/Toast";
 import { branchSend } from "../../domain/customers/branchSender";
+import { armFor } from "../../domain/company/arms";
 import { Confirm, Modal } from "../../components/Modal";
 import { Field, Input, Select, Textarea } from "../../components/primitives";
 import { WhatsAppDialog } from "../integrations/WhatsAppDialog";
@@ -985,6 +986,14 @@ function EmailDialog({
            look exactly like a customer who had attached nothing. */
         docType: recordType,
         docId: recordId,
+        /* WHICH COMPANY'S INTRODUCTION RIDES ALONG. The same rule that
+           chose the letterhead chooses the profile, from the same
+           country, so the attachment and the document it arrives with
+           can never name two different companies — which is exactly
+           what went out to Elmar Marine: a UAE letterhead was never the
+           problem on its own, the Indian company's profile clipped to
+           it was. */
+        arm: armFor(branchCountry)?.id ?? "default",
       });
       toast(result.via === "microsoft" && result.from ? "Sent from " + result.from : "Email sent", "good");
 

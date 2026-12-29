@@ -53,12 +53,24 @@ const text = (v: unknown): string => (v === null || v === undefined ? "" : Strin
  * that quietly downloads a PDF on every render is a list that is slow on a
  * phone for no reason.
  */
-export async function loadProfileInfo(company: string): Promise<ProfileInfo | null> {
+/**
+ * The profile for one arm.
+ *
+ * NO FALLBACK TO ANOTHER ARM, anywhere in this file. The arms are
+ * different legal persons, and the Indian company's profile sent to a
+ * UAE customer contradicts the letterhead of the quotation it arrives
+ * with — that is the fault this was built for. A missing profile reads
+ * as missing, so the screen can say so and somebody can upload one.
+ */
+export async function loadProfileInfo(
+  company: string, arm = "default",
+): Promise<ProfileInfo | null> {
   if (!hasBackend() || !company) return null;
   const { data, error } = await getDb()
     .from("company_profiles")
     .select("file_name, mime, bytes, updated_at, updated_by")
     .eq("company_id", company)
+    .eq("arm", arm)
     .maybeSingle();
   if (error || !data) return null;
   const r = row(data)!;
@@ -73,13 +85,14 @@ export async function loadProfileInfo(company: string): Promise<ProfileInfo | nu
 
 /** The file itself, for the person who wants to check what is going out. */
 export async function loadProfileFile(
-  company: string,
+  company: string, arm = "default",
 ): Promise<{ fileName: string; mime: string; base64: string } | null> {
   if (!hasBackend() || !company) return null;
   const { data, error } = await getDb()
     .from("company_profiles")
     .select("file_name, mime, content")
     .eq("company_id", company)
+    .eq("arm", arm)
     .maybeSingle();
   if (error || !data) return null;
   const r = row(data)!;
@@ -114,6 +127,7 @@ export async function saveProfile(
   company: string,
   file: File,
   userId: string,
+  arm = "default",
 ): Promise<ProfileInfo> {
   if (!hasBackend()) throw new ProfileError("This preview has no server behind it.");
   if (!company) throw new ProfileError("Choose a company first.");
@@ -140,13 +154,19 @@ export async function saveProfile(
 
   const { error } = await getDb().from("company_profiles").upsert({
     company_id: company,
+    /* PART OF THE KEY, so uploading the UAE profile replaces the UAE
+       profile and leaves the Indian one where it was. With company_id
+       alone as the conflict target the second upload would overwrite
+       the first, and the company would silently be left with one
+       profile again — under whichever name was uploaded last. */
+    arm,
     file_name: name,
     mime: "application/pdf",
     bytes: file.size,
     content: base64,
     updated_at: new Date().toISOString(),
     updated_by: userId || null,
-  }, { onConflict: "company_id" });
+  }, { onConflict: "company_id,arm" });
 
   if (error) {
     /* The policy refusing an unprivileged write is the expected failure, and

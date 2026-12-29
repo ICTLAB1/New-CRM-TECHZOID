@@ -174,13 +174,31 @@ export async function handler(event) {
      never sends it again. */
   let sentProfile = false;
   if (att.attachment) {
+    /* WHICH COMPANY'S INTRODUCTION. The browser works the arm out from
+       the customer's country with the same rule that chose the
+       letterhead — see src/domain/company/arms.ts — so the profile and
+       the document it rides with always name the same company. The name
+       is checked here rather than trusted, because it goes into a
+       query. */
+    const arm = /^[a-z][a-z0-9_-]{0,23}$/.test(String(body.arm ?? ""))
+      ? String(body.arm) : "default";
+
     const profile = await companyProfileAttachment(admin, {
       companyId, userId: user.id, customerId,
-      usedBytes: usedSoFar,
+      usedBytes: usedSoFar, arm,
     });
     if (profile) {
       extras.push(profile);
       sentProfile = true;
+    } else if (arm !== "default") {
+      /* SAID OUT LOUD, because the alternative is what caused this. A
+         UAE quotation that silently arrives without an introduction is
+         a small gap somebody can close; one that silently arrives with
+         the Indian company's introduction is the bug being fixed. */
+      skipped.push({
+        name: "Company profile",
+        reason: "no profile has been uploaded for this company yet",
+      });
     }
   }
 

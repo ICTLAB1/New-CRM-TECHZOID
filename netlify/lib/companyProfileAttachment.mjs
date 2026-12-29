@@ -68,7 +68,7 @@ export const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
  * @returns the attachment to add, or null
  */
 export async function companyProfileAttachment(
-  admin, { companyId, userId, usedBytes = 0, customerId = null } = {},
+  admin, { companyId, userId, usedBytes = 0, customerId = null, arm = "default" } = {},
 ) {
   const id = String(companyId ?? "").trim();
   if (!id || !userId) return null;
@@ -103,13 +103,34 @@ export async function companyProfileAttachment(
       return null;
     }
 
+    /* ── THE ARM'S OWN PROFILE, AND NEVER ANOTHER ARM'S ───────────
+    
+       A quotation to a Dubai customer went out with the Indian
+       company's profile attached. The two arms are different legal
+       persons: the Indian profile names a different registration, a
+       different address and a different company, so to a UAE customer
+       it is not an introduction, it is a contradiction of the
+       letterhead on the quotation it arrived with.
+    
+       SO THERE IS NO FALLBACK. If the UAE arm has no profile uploaded,
+       nothing is attached and the sender is told why. That is the whole
+       point: attaching the wrong company's introduction is the fault
+       being fixed, and quietly reaching for it when the right one is
+       missing would reinstate it under a different name. */
+    const wanted = String(arm ?? "default").trim() || "default";
     const { data: profile, error } = await admin
       .from("company_profiles")
       .select("file_name, mime, content")
       .eq("company_id", id)
+      .eq("arm", wanted)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!profile?.content) return null;
+    if (!profile?.content) {
+      if (wanted !== "default") {
+        console.warn("company profile: none uploaded for arm", wanted, "— nothing attached");
+      }
+      return null;
+    }
 
     /* Re-checked here even though the upload checked it: this row can have
        been written by another route since, or predate a tightened limit. */

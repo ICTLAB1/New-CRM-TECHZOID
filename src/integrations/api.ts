@@ -39,6 +39,16 @@ export interface EmailRequest {
   docType?: string | null;
   docId?: string | null;
   /**
+   * Which legal arm is sending, so the right company profile rides along.
+   *
+   * The browser works it out from the customer's country with the same
+   * rule that chose the letterhead, so the attachment and the document
+   * can never name two different companies. The server checks the shape
+   * of it and falls back to the default arm, because the worst this can
+   * do is fetch a profile of the sender's own company.
+   */
+  arm?: string | null;
+  /**
    * Which customer this is going to, when it is one of ours.
    *
    * ONLY SO THE SERVER CAN TELL A FIRST EMAIL FROM A LATER ONE. The
@@ -381,6 +391,7 @@ export function netlifyApi(): IntegrationsApi {
         customerId: request.customerId ?? null,
         docType: request.docType ?? null,
         docId: request.docId ?? null,
+        arm: request.arm ?? null,
       });
     },
 

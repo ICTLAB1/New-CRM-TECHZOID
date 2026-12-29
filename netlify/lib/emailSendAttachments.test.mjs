@@ -82,3 +82,64 @@ describe("what could not be sent reaches the sender", () => {
     expect(code).toMatch(/if \(result\.ok\) \{/);
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────
+   THE RIGHT COMPANY'S INTRODUCTION, OR NONE.
+
+   The quotation to Elmar Marine Engineering LLC carried
+   TechZoid_Company_Profile.pdf — the Indian company's. The two arms are
+   different legal persons, so that profile names a registration and an
+   address which contradict the letterhead of the document it was
+   clipped to.
+
+   company_profiles was keyed on company_id alone, so there could only
+   ever be one. There are two now, and NOTHING FALLS BACK between them:
+   reaching for the Indian profile when the UAE one is missing would
+   reinstate the exact bug under a different name.
+   ──────────────────────────────────────────────────────────────────── */
+describe("the company profile follows the arm", () => {
+  const lib = readFileSync(
+    new URL("./companyProfileAttachment.mjs", import.meta.url), "utf8",
+  );
+  const fn = readFileSync(
+    new URL("../functions/email-send.mjs", import.meta.url), "utf8",
+  );
+
+  it("asks for the arm's own profile", () => {
+    expect(lib).toMatch(/\.eq\("arm", wanted\)/);
+  });
+
+  /* The guard that keeps the fix a fix. A query filtered by arm with a
+     second unfiltered query behind it is not filtered at all. */
+  it("never reaches for another arm's profile when one is missing", () => {
+    const stripped = lib.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(stripped.match(/from\("company_profiles"\)/g) ?? []).toHaveLength(1);
+  });
+
+  it("takes the arm from the request rather than guessing", () => {
+    expect(fn).toMatch(/usedBytes: usedSoFar, arm/);
+  });
+
+  /* An arm name goes into a query. It comes from the browser, so its
+     shape is checked rather than trusted — the worst a bad one could do
+     is fetch the sender's own company's other profile, which is still
+     not a thing to leave open. */
+  it("checks the shape of the arm name", () => {
+    expect(fn).toMatch(/\^\[a-z\]\[a-z0-9_-\]\{0,23\}\$/);
+  });
+
+  /* SILENCE IS WHAT CAUSED THIS. A UAE quotation arriving with no
+     introduction is a gap somebody can close; one arriving with the
+     wrong company's introduction is the bug. */
+  it("tells the sender when the arm has no profile yet", () => {
+    const i = fn.indexOf('arm !== "default"');
+    expect(i).toBeGreaterThan(0);
+    expect(fn.slice(i, i + 400)).toMatch(/skipped\.push/);
+  });
+
+  it("stays quiet when the default arm simply has none", () => {
+    /* Unchanged behaviour: a company that has never uploaded a profile
+       has always sent without one and does not need telling each time. */
+    expect(fn).toMatch(/\} else if \(arm !== "default"\) \{/);
+  });
+});

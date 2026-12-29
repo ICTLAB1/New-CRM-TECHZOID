@@ -163,12 +163,23 @@ export function ProfileMailerScreen({
     /* eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival */
   }, []);
 
+  /* ── WHICH COMPANY'S PROFILE ───────────────────────────────────────
+  
+     TechZoid trades as two legal persons, and the Indian company's
+     profile sent to a UAE customer contradicts the letterhead of the
+     quotation it arrives with. So there are two profiles, and this
+     chooses which one the screen is looking at and uploading.
+  
+     There is deliberately NO fallback between them: a UAE customer gets
+     the UAE profile or none, never the Indian one. */
+  const [arm, setArm] = useState<"default" | "uae">("default");
+
   useEffect(() => {
     let live = true;
     setLoadingInfo(true);
     void (async () => {
       const [profile, recent, suppressed] = await Promise.all([
-        companyId ? loadProfileInfo(companyId) : Promise.resolve(null),
+        companyId ? loadProfileInfo(companyId, arm) : Promise.resolve(null),
         companyId ? loadRecentSends(companyId) : Promise.resolve([]),
         suppressedAddresses().catch(() => new Set<string>()),
       ]);
@@ -181,7 +192,7 @@ export function ProfileMailerScreen({
       setAlreadySent(seen);
     })();
     return () => { live = false; };
-  }, [companyId]);
+  }, [companyId, arm]);
 
   /** Keep it on their profile, so the next mailshot starts with it set. */
   const saveMobile = async () => {
@@ -381,8 +392,13 @@ export function ProfileMailerScreen({
     if (!companyId) return;
     setUploading(true);
     try {
-      setInfo(await saveProfile(companyId, file, user.id));
-      toast("Company profile saved — every send attaches this file", "good");
+      setInfo(await saveProfile(companyId, file, user.id, arm));
+      toast(
+        arm === "uae"
+          ? "Saved. Customers in the UAE get this one."
+          : "Company profile saved — every send attaches this file",
+        "good",
+      );
     } catch (err) {
       toast(err instanceof ProfileError ? err.message : "That file could not be saved.", "bad");
     }
@@ -391,7 +407,7 @@ export function ProfileMailerScreen({
 
   const download = async () => {
     if (!companyId) return;
-    const file = await loadProfileFile(companyId);
+    const file = await loadProfileFile(companyId, arm);
     if (!file) {
       toast("There is no company profile on file yet.", "warn");
       return;
@@ -549,6 +565,28 @@ export function ProfileMailerScreen({
 
       {/* ── the attachment ─────────────────────────────────────────── */}
       <Card title="What is attached">
+        {/* ── TWO COMPANIES, TWO PROFILES ──────────────────────────────
+        
+            A quotation to a Dubai customer carried the Indian company's
+            profile. The arms are different legal persons, so the Indian
+            profile introduces the wrong one — it names a registration
+            and an address that contradict the letterhead of the
+            quotation it is clipped to.
+        
+            Switching here switches which profile is shown, uploaded and
+            downloaded. Nothing falls back: a UAE customer gets the UAE
+            profile or no profile, and the send says which it was. */}
+        <div className="row-tight" style={{ marginBottom: 10 }}>
+          <Button
+            tone={arm === "default" ? "primary" : "quiet"} size="sm"
+            onClick={() => setArm("default")}
+          >India &amp; the rest</Button>
+          <Button
+            tone={arm === "uae" ? "primary" : "quiet"} size="sm"
+            onClick={() => setArm("uae")}
+          >United Arab Emirates</Button>
+        </div>
+
         {loadingInfo ? (
           <div className="muted">Looking…</div>
         ) : info ? (
@@ -559,10 +597,14 @@ export function ProfileMailerScreen({
           </div>
         ) : (
           <Empty
-            title="No company profile on file yet"
+            title={arm === "uae"
+              ? "No profile for TechZoid Technologies - F.Z.E yet"
+              : "No company profile on file yet"}
             body={
               canManageProfile
-                ? `Upload the PDF once and every send attaches it. Keep it under ${MAX_PROFILE_BYTES / 1048576} MB — Microsoft refuses an email much over 4 MB, and encoding adds a third.`
+                ? (arm === "uae"
+                  ? `Until this is uploaded, a quotation to a UAE customer goes out with no profile — the Indian company's is never substituted, because it names a different company from the one on the letterhead. Under ${MAX_PROFILE_BYTES / 1048576} MB.`
+                  : `Upload the PDF once and every send attaches it. Keep it under ${MAX_PROFILE_BYTES / 1048576} MB — Microsoft refuses an email much over 4 MB, and encoding adds a third.`)
                 : "An admin or a manager has to upload it before it can be sent."
             }
             action={canManageProfile ? <Button onClick={() => fileInput.current?.click()}>Upload the PDF</Button> : undefined}
