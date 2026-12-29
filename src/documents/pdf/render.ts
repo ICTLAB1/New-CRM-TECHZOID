@@ -174,8 +174,22 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
      both its office addresses, none of which a setting can reach inside
      a PNG to correct. The model decides now, because the model is what
      knows which legal person is selling. */
-  const BANDED = m.header.suppliedArtwork
+  /* ── THE SAME LAYOUT, FROM TWO DIFFERENT SOURCES ─────────────────
+  
+     ARTWORK for the Indian company, whose masthead and footer were
+     supplied as PNGs. TYPE for a legal arm, which gets the same bands
+     drawn from its own details — because the supplied artwork has the
+     Indian name, the ISO marks and both office addresses printed into
+     it, and no setting can reach inside a PNG to correct any of them.
+     PLAIN for every other tenant on this CRM, which has neither. */
+  const ARTWORK_BANDS = m.header.suppliedArtwork
     && /^\s*techzoid\b/i.test(m.header.companyName);
+  const TYPE_BANDS = m.header.typesetBands;
+  /* Everything downstream — where the footer sits, how tall the closing
+     line's reserve is, which fill the grand total takes — asks only
+     whether there ARE bands, not which kind. That is the point: the
+     geometry is the format, and the format is what was asked for. */
+  const BANDED = ARTWORK_BANDS || TYPE_BANDS;
   const bandH = (b: DocBand): number => (b.h / b.w) * A4.w;
   const drawBand = (b: DocBand, yy: number, scale = 1): void => {
     const w = A4.w * scale;
@@ -183,7 +197,11 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   };
   /* The footer is artwork now, so the closing line and the page number sit
      above it rather than at the foot of the sheet. */
+  /* The typeset bands take the artwork's exact heights, so every
+     measurement below is the same on both and neither needs a special
+     case. */
   const FOOT_BAND_H = BANDED ? bandH(DOC_FOOTER) : 0;
+  const HEAD_BAND_H = bandH(DOC_MASTHEAD);
 
   /* ── the footer band, measured before anything is laid out ──────────
      The closing line is a legal disclaimer of no fixed length, and the page
@@ -1503,9 +1521,119 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /* ════════════════ the supplied design, page one ════════════════ */
 
   /** Masthead artwork, the document's name, and the reference card. */
+  /**
+   * The masthead, drawn rather than placed.
+   *
+   * SAME BAND, SAME HEIGHT, SAME WEIGHT as the supplied artwork, so
+   * everything measured from it below is unchanged. What differs is
+   * where the words come from: the model, which knows which legal
+   * person is selling, instead of a picture that has one company's name
+   * baked into it forever.
+   *
+   * THE LOGO SITS ON A WHITE PLATE. The supplied F.Z.E wordmark is
+   * black type with a blue-and-orange mark, drawn to sit on white; on
+   * the navy band it would be very nearly invisible — checked against
+   * a navy swatch before writing this, not assumed. Recolouring it to a
+   * white knockout would be modifying the logo, which the brand rules
+   * forbid outright, so the band gives it the background it was drawn
+   * for instead. A supplied white version would let this plate go.
+   */
+  function drawMastheadTypeset(): void {
+    const H = HEAD_BAND_H;
+    pdf.setFillColor(...BRAND);
+    pdf.rect(0, 0, A4.w, H, "F");
+
+    /* The orange keyline along the foot of the band, as the supplied
+       design has it — the one piece of the artwork that is pure
+       geometry and so can simply be drawn. */
+    pdf.setFillColor(...D_ORANGE);
+    pdf.rect(0, H - 1.6, A4.w, 1.6, "F");
+
+    let textX = M;
+    const logo = m.header.logo;
+    if (logo) {
+      const box = fitBox(logo, 44, 13);
+      const plateX = M - 2.5;
+      const plateY = (H - 1.6 - box.h) / 2 - 2.2;
+      pdf.setFillColor(255, 255, 255);
+      pdf.roundedRect(plateX, plateY, box.w + 5, box.h + 4.4, 1.6, 1.6, "F");
+      pdf.addImage(logo.src, "PNG", M, plateY + 2.2, box.w, box.h, undefined, "FAST");
+      textX = plateX + box.w + 5 + 6;
+    }
+
+    /* The identity in words beside the mark. On the supplied artwork
+       this is part of the picture; here it is the model's own
+       companyName, so it says whichever company is actually issuing. */
+    const midY = (H - 1.6) / 2;
+    pdf.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(
+      fitFont(m.header.companyName, A4.w - M - textX, 13, "line", 8),
+    );
+    pdf.text(m.header.companyName, textX, midY - 0.4);
+
+    const sub = m.header.registration.join("  ·  ");
+    if (sub) {
+      pdf.setFont("helvetica", "normal").setFontSize(7.4);
+      /* Not pure white: at this size solid white on navy halates and
+         reads heavier than the name above it. */
+      pdf.setTextColor(206, 219, 238);
+      pdf.text(sub, textX, midY + 4.4);
+    }
+    pdf.setTextColor(0, 0, 0);
+  }
+
+  /**
+   * The footer band, drawn rather than placed.
+   *
+   * The supplied footer prints the India office AND the UAE office side
+   * by side, with the Indian website, mailbox and telephone number. On
+   * an F.Z.E document that is a different company's contact block under
+   * the F.Z.E name, inviting a reply to the wrong legal entity — so
+   * this prints the issuing arm's office and nobody else's.
+   */
+  function drawFooterTypeset(yy: number): void {
+    const H = FOOT_BAND_H;
+    pdf.setFillColor(...BRAND);
+    pdf.rect(0, yy, A4.w, H, "F");
+    pdf.setFillColor(...D_ORANGE);
+    pdf.rect(0, yy, A4.w, 1.2, "F");
+
+    const label = (t: string, x: number, yb: number) => {
+      pdf.setFont("helvetica", "bold").setFontSize(7.2).setTextColor(...D_ORANGE);
+      pdf.text(t.toUpperCase(), x, yb);
+    };
+    const lines = (ls: string[], x: number, yb: number, w: number) => {
+      pdf.setFont("helvetica", "normal").setFontSize(7.4).setTextColor(236, 242, 250);
+      let yy2 = yb;
+      for (const l of ls) {
+        for (const part of pdf.splitTextToSize(l, w) as string[]) {
+          pdf.text(part, x, yy2);
+          yy2 += 3.3;
+        }
+      }
+    };
+
+    const colW = (CW - 10) / 2;
+    /* The office's own country, not a slice of the company name. The
+       first attempt stripped "TECHZOID TECHNOLOGIES - " off the front
+       and labelled the block "F.Z.E OFFICE", which is a legal form,
+       not a place. The last address line is the country, which is what
+       the supplied design labels these blocks with. */
+    const country = m.header.addressLines[m.header.addressLines.length - 1] ?? "";
+    const place = /,/.test(country) ? country.split(",").pop()!.trim() : country.trim();
+    label((place || "Registered") + " Office", M, yy + 6.4);
+    lines(m.header.addressLines, M, yy + 10.2, colW);
+
+    const rx = M + colW + 10;
+    label("Contact", rx, yy + 6.4);
+    lines(m.header.contactLine.split(" · ").filter(Boolean), rx, yy + 10.2, colW);
+
+    pdf.setTextColor(0, 0, 0);
+  }
+
   function drawHeaderBanded(): void {
-    drawBand(DOC_MASTHEAD, 0);
-    const top = bandH(DOC_MASTHEAD) + 3;
+    if (TYPE_BANDS) drawMastheadTypeset();
+    else drawBand(DOC_MASTHEAD, 0);
+    const top = HEAD_BAND_H + 3;
 
     /* The number, the two dates and the revision — the four the design
        puts in the card. Taken from the model's own labels so a proforma
@@ -2166,7 +2294,14 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        is our supplier, who does not need to be sold to — and 60mm of
        artwork is the difference between an order a supplier works from on
        one page and one spread over three. */
-    if (!m.isPurchaseOrder) drawStripsOnFirstPage();
+    /* The SECOND place the partner badges are drawn, and the one that
+       actually printed them on the UAE page — the foot-of-page call was
+       guarded and this was not, so the render still showed Microsoft,
+       Adobe, Autodesk, Cisco, HP and Lenovo under an F.Z.E quotation.
+       Only looking at the page found it. See the note on the other
+       call: these badges assert who holds the authorisation, and that
+       is not a fact this system holds for the UAE arm. */
+    if (ARTWORK_BANDS && !m.isPurchaseOrder) drawStripsOnFirstPage();
     drawHsnSummary();
     drawNoteBlocks();
     /* ON A PURCHASE ORDER the acknowledgement box and the signature card
@@ -2210,7 +2345,22 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /* AFTER the terms, at the foot of the last page. They used to sit above
      them, which put a partner wall and a GeM banner between the quotation
      and its own conditions. Asked for: these close the document. */
-  if (BANDED && !m.isPurchaseOrder) drawStripsBanded({ atFoot: true });
+  /* ── THE PARTNER STRIP IS ARTWORK, AND IT IS NOT CLAIMED HERE ─────
+  
+     The strip prints Microsoft Solutions Partner, Adobe Certified
+     Reseller, Autodesk Authorized Reseller and the rest, and the card
+     below it says the company is on GeM — the Indian government
+     marketplace, which an Ajman free-zone company is not on at all.
+  
+     Those badges are an assertion about WHO HOLDS the authorisation.
+     They were granted to the Indian company; whether any of them
+     extends to TECHZOID TECHNOLOGIES - F.Z.E is a fact this system does
+     not hold and must not guess, because printing a partner badge for a
+     company that was never granted it is a misrepresentation to the
+     customer and to the vendor. It stays off until somebody who knows
+     says otherwise — a strip that is missing can be added in a minute;
+     one that is wrong has already gone out. */
+  if (ARTWORK_BANDS && !m.isPurchaseOrder) drawStripsBanded({ atFoot: true });
 
   /* Closing line and page numbers, stamped on every page inside the band
      measured above — so they cannot collide with content, or with each
@@ -2220,7 +2370,8 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   const closingCx = M + closingW / 2;
   for (let i = 1; i <= pages; i++) {
     pdf.setPage(i);
-    if (BANDED) drawBand(DOC_FOOTER, A4.h - FOOT_BAND_H);
+    if (TYPE_BANDS) drawFooterTypeset(A4.h - FOOT_BAND_H);
+    else if (BANDED) drawBand(DOC_FOOTER, A4.h - FOOT_BAND_H);
     else rule(footRule);
     pdf.setFont("helvetica", "normal").setFontSize(FOOT_SIZE).setTextColor(...MUTED);
     footLines.forEach((line, li) => {

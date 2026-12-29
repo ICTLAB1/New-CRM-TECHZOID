@@ -152,7 +152,23 @@ describe("the supplied artwork belongs to one legal person", () => {
     const src = readFileSync(
       new URL("../../documents/pdf/render.ts", import.meta.url), "utf8",
     ).replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(src).toMatch(/const BANDED = m\.header\.suppliedArtwork/);
+    /* ASSERTED AS INTENT, NOT AS A LINE OF SOURCE. This pinned the
+       exact spelling `const BANDED = m.header.suppliedArtwork`, and
+       broke the moment the renderer grew a third band mode — typeset
+       bands for an arm — even though what it was protecting was
+       untouched. A test that fails on a rename it does not care about
+       teaches people to edit tests to make builds go green.
+
+       What matters is unchanged: the decision comes from the MODEL,
+       which knows which legal person is selling, and never from
+       inspecting the company's name. */
+    expect(src).toMatch(/m\.header\.suppliedArtwork/);
+    /* The name test may still narrow the artwork path — TechZoid's own
+       PNGs are not every tenant's — but it must not be the whole of
+       it, which is what sent the UAE company's documents out under
+       artwork naming the Indian one. */
+    const decision = src.slice(src.indexOf("ARTWORK_BANDS ="), src.indexOf("ARTWORK_BANDS =") + 200);
+    expect(decision).toContain("m.header.suppliedArtwork");
   });
 });
 

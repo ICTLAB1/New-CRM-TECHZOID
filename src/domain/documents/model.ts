@@ -124,6 +124,17 @@ export interface DocumentModel {
      * header — plainer, and correct.
      */
     suppliedArtwork: boolean;
+    /**
+     * Draw the banded design as TYPE instead of as artwork.
+     *
+     * The supplied masthead and footer are PNGs with the Indian
+     * company's name, its ISO marks and BOTH office addresses printed
+     * into them — Settings cannot reach inside a PNG. Under the F.Z.E
+     * name they would contradict every word of the letterhead, so the
+     * UAE arm gets the same LAYOUT drawn from its own details rather
+     * than the same PICTURE.
+     */
+    typesetBands: boolean;
     /** The uploaded company logo, or null to print the wordmark instead.
      *  On the MODEL rather than passed to each renderer separately, because
      *  the preview and the PDF disagreeing about the company's own logo is
@@ -710,7 +721,16 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
            row at all, so Taxable Value sat next to Grand Total and a reader
            could not tell nil-on-purpose from forgotten. `nilTaxRow` says
            which, and only calls it an export when the country agrees. */
-        ? [nilTaxRow(billCountry)]
+        /* AN ARM IS NOT EXPORTING FROM INDIA. "GST (zero-rated
+           export)" describes a shipment leaving India under Indian GST
+           law. On a document the Ajman company issues to a Dubai
+           customer nothing leaves India and no GST is in play at all,
+           so naming the Indian tax there is simply a false statement
+           about which tax regime the sale sits under. The arm's own
+           tax label is used, or a plain "Nil" when it has none. */
+        ? [arm
+          ? { label: arm.tax.label || "Tax", value: "Nil" }
+          : nilTaxRow(billCountry)]
         : [{ label: taxTypeLabel(taxType) + " @ " + gstPct + "%", value: money(t.taxTotal) }];
 
   /* ---- the discount rows ----
@@ -780,7 +800,13 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
   const bankRows: Pair[] = (
     [
       ["Bank Name", bank.name],
-      ["Account Name", bank.accountName || c.name],
+      /* WHOSE ACCOUNT IT IS. Falling back to the group's name put
+         "TechZoid Technologies Private Limited" over an AED account on
+         an F.Z.E quotation — a payment instruction naming a different
+         company from the one invoicing, which is the one line on the
+         page a bank actually checks. The account's own name still wins
+         when it has been entered; the fallback now matches the issuer. */
+      ["Account Name", bank.accountName || (arm ? arm.legalName : c.name)],
       /* NOT WHEN IT IS THE IBAN AGAIN. Until this document had an IBAN
          field, the only way to make a foreign account print was to type
          the IBAN into the account-number box — so accounts carrying it in
@@ -1004,16 +1030,30 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
      supplier acknowledging an order. */
   const showAcceptance = isPurchaseOrder || (!isProforma && !isInvoice && isOn(SEC.customerAcceptance));
   const signature: DocumentModel["signature"] = {
-    forLine: (L.forCompanyPrefix || "For") + " " + (c.name || "TechZoid Technologies Private Limited"),
+    /* WHO IS SIGNING. The render showed "For TechZoid Technologies
+       Private Limited" at the foot of an F.Z.E quotation — the Indian
+       company undertaking to supply on a document the Ajman company
+       issued. Nothing in the tests had an opinion about it. */
+    forLine: (L.forCompanyPrefix || "For") + " "
+      + (arm ? arm.legalName : (c.name || "TechZoid Technologies Private Limited")),
     signatoryName: s.signatoryName || "",
     signatoryDesignation: s.signatoryDesignation || "",
     /* An uploaded stamp wins; otherwise the company's own, which ships
        with the app. Only ever a complete one: without its natural size a
        square seal is drawn as an oval, so a half-configured upload falls
        back rather than printing wrong. */
-    stamp: c.stamp && c.stampW && c.stampH
-      ? { src: String(c.stamp), w: Number(c.stampW), h: Number(c.stampH) }
-      : COMPANY_STAMP,
+    /* THE ROUND SEAL IS THE INDIAN COMPANY'S, in artwork: it reads
+       "TechZoid Technologies Private Limited" and "New Delhi - 110034,
+       India" around its rim. Printed over an F.Z.E signature it is a
+       different legal person's seal on this company's undertaking. No
+       seal is drawn for an arm until one exists for it — a signature
+       with no seal is ordinary; a signature under the wrong company's
+       seal is not. */
+    stamp: arm
+      ? null
+      : (c.stamp && c.stampW && c.stampH
+        ? { src: String(c.stamp), w: Number(c.stampW), h: Number(c.stampH) }
+        : COMPANY_STAMP),
     acceptance: showAcceptance
       ? isPurchaseOrder
         ? {
@@ -1111,6 +1151,9 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     header: {
       companyName: arm ? arm.legalName : (c.name || ""),
       suppliedArtwork: !arm,
+      /* Only an arm asks for them: every other tenant on this CRM has
+         no artwork of its own and keeps the plain header it had. */
+      typesetBands: !!arm,
       /* Only a logo with its natural size is usable: without both, a
          renderer cannot preserve the aspect ratio and would stretch it. */
       /* THE ARM'S MARK WINS OUTRIGHT, and does not fall back to the
