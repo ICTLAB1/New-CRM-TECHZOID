@@ -1540,42 +1540,60 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
    */
   function drawMastheadTypeset(): void {
     const H = HEAD_BAND_H;
-    pdf.setFillColor(...BRAND);
+
+    /* A LIGHT BAND, BECAUSE THE WORDMARK IS DARK.
+    
+       The first version filled this band navy, like the supplied
+       artwork, and set the logo on a white plate so it stayed legible.
+       The plate read as a white box stuck on the design, so it is gone
+       — and with it the navy, because the two go together: the supplied
+       F.Z.E wordmark is black type with a blue-and-orange mark, drawn
+       for a white ground, and on navy without a plate it does not fade,
+       it disappears. The file itself is transparent: checked, 31.7% of
+       its pixels opaque, corner alpha 0. The white was never in the
+       logo.
+    
+       Knocking the wordmark out to white would solve it the other way,
+       and is exactly what the brand rules forbid — and it would throw
+       away the blue and orange that are the mark's only colour. So the
+       band takes the ground the logo was drawn for, and carries the
+       navy in its rule and its type instead of its fill. */
+    pdf.setFillColor(252, 252, 253);
     pdf.rect(0, 0, A4.w, H, "F");
 
-    /* The orange keyline along the foot of the band, as the supplied
-       design has it — the one piece of the artwork that is pure
-       geometry and so can simply be drawn. */
+    /* The navy and the orange still close the band, as they do on the
+       supplied design — moved from the fill into the keyline. */
+    pdf.setFillColor(...BRAND);
+    pdf.rect(0, H - 2.2, A4.w, 2.2, "F");
     pdf.setFillColor(...D_ORANGE);
-    pdf.rect(0, H - 1.6, A4.w, 1.6, "F");
+    pdf.rect(0, H - 2.2, A4.w * 0.34, 2.2, "F");
 
     let textX = M;
     const logo = m.header.logo;
     if (logo) {
-      const box = fitBox(logo, 44, 13);
-      const plateX = M - 2.5;
-      const plateY = (H - 1.6 - box.h) / 2 - 2.2;
-      pdf.setFillColor(255, 255, 255);
-      pdf.roundedRect(plateX, plateY, box.w + 5, box.h + 4.4, 1.6, 1.6, "F");
-      pdf.addImage(logo.src, "PNG", M, plateY + 2.2, box.w, box.h, undefined, "FAST");
-      textX = plateX + box.w + 5 + 6;
+      const box = fitBox(logo, 52, 15);
+      pdf.addImage(
+        logo.src, "PNG", M, (H - 2.2 - box.h) / 2, box.w, box.h, undefined, "FAST",
+      );
+      textX = M + box.w + 8;
     }
 
-    /* The identity in words beside the mark. On the supplied artwork
-       this is part of the picture; here it is the model's own
-       companyName, so it says whichever company is actually issuing. */
-    const midY = (H - 1.6) / 2;
-    pdf.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(
-      fitFont(m.header.companyName, A4.w - M - textX, 13, "line", 8),
+    /* A hairline between the mark and the words, so the two read as one
+       lockup rather than as two things that happen to be adjacent. */
+    if (logo) {
+      pdf.setDrawColor(214, 221, 232).setLineWidth(0.3);
+      pdf.line(textX - 4, 6, textX - 4, H - 6.5);
+    }
+
+    const midY = (H - 2.2) / 2;
+    pdf.setTextColor(...BRAND).setFont("helvetica", "bold").setFontSize(
+      fitFont(m.header.companyName, A4.w - M - textX, 12.5, "line", 8),
     );
     pdf.text(m.header.companyName, textX, midY - 0.4);
 
-    const sub = m.header.registration.join("  ·  ");
+    const sub = m.header.registration.join("  \u00b7  ");
     if (sub) {
-      pdf.setFont("helvetica", "normal").setFontSize(7.4);
-      /* Not pure white: at this size solid white on navy halates and
-         reads heavier than the name above it. */
-      pdf.setTextColor(206, 219, 238);
+      pdf.setFont("helvetica", "normal").setFontSize(7.4).setTextColor(108, 122, 143);
       pdf.text(sub, textX, midY + 4.4);
     }
     pdf.setTextColor(0, 0, 0);
