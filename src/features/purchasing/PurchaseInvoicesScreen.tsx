@@ -241,7 +241,21 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
                   {shown.map((b) => (
                     <tr key={b.id}>
                       <td data-label="Invoice" className="mono">
-                        {b.invoiceNo}
+                        {/* REPORTED: "not able to open invoice as there is no
+                            clicking option to open or edit it." The only way
+                            in was a button labelled "File", off at the end of
+                            the row — which reads as a noun and sat where
+                            nobody looks. The invoice number is what somebody
+                            actually goes to click. */}
+                        <button
+                          type="button"
+                          className="row-open"
+                          disabled={busy === b.id}
+                          title={`Open the file attached to ${b.invoiceNo}`}
+                          onClick={() => void openFile(b)}
+                        >
+                          {b.invoiceNo}
+                        </button>
                         <div className="muted">{taxShape(b)}</div>
                       </td>
                       <td data-label="Vendor">
@@ -276,7 +290,7 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
                           title={`Open the file attached to ${b.invoiceNo}`}
                           onClick={() => void openFile(b)}
                         >
-                          {busy === b.id ? "Opening…" : "File"}
+                          {busy === b.id ? "Opening…" : "Open"}
                         </button>
                         {b.status === "open" || b.status === "disputed" ? (
                           <button
@@ -301,6 +315,7 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
       <ChooseOrderDialog
         open={choosing}
         orders={purchaseOrders}
+        bills={bills ?? []}
         onNewOrder={onOpenOrders ? () => { setChoosing(false); onOpenOrders(); } : undefined}
         onPick={(order) => { setChoosing(false); setBilling(order); }}
         onClose={() => setChoosing(false)}

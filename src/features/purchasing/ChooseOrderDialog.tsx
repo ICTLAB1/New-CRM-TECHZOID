@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { splitBillable } from "../../domain/purchasing/stillBillable";
 import { Button, Empty, Field, Input } from "../../components/primitives";
 import { Modal } from "../../components/Modal";
 import { moneyList } from "../../domain/currency/format";
@@ -38,26 +39,31 @@ export interface OrderChoice {
   status?: string;
 }
 
-/** Orders nobody should be billing against. A cancelled order is not a
- *  commitment, and a draft was never sent to the vendor. */
-const BILLABLE_OUT = new Set(["cancelled", "draft", "rejected"]);
-
 export function ChooseOrderDialog({
-  open, orders, onPick, onClose, onNewOrder,
+  open, orders, bills = [], onPick, onClose, onNewOrder,
 }: {
   open: boolean;
   orders: readonly OrderChoice[];
+  /** Every invoice already filed, so a settled order can drop out. */
+  bills?: readonly { poId: string; total?: number }[];
   onPick: (order: OrderChoice) => void;
   onClose: () => void;
   /** Takes them to the Purchase orders screen to raise one. */
   onNewOrder?: () => void;
 }) {
   const [query, setQuery] = useState("");
+  /* REPORTED: "once a PO is settled with invoice it must not show in
+     the list to file an invoice." It used to filter on STATUS alone,
+     which says whether an order was ever billable, not whether it still
+     is — so a fully invoiced order sat here for ever beside the ones
+     actually waiting. See domain/purchasing/stillBillable. */
+  const [showSettled, setShowSettled] = useState(false);
 
-  const billable = useMemo(
-    () => orders.filter((o) => !BILLABLE_OUT.has(String(o.status ?? "").toLowerCase())),
-    [orders],
+  const { open: waiting, done: settled } = useMemo(
+    () => splitBillable(orders, bills),
+    [orders, bills],
   );
+  const billable = showSettled ? [...waiting, ...settled] : waiting;
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -82,6 +88,21 @@ export function ChooseOrderDialog({
         Every vendor invoice is filed against the order it answers, so the figures and the
         file hang off something that was actually ordered.
       </p>
+
+      {/* NOTHING DISAPPEARS SILENTLY. Treating "has an invoice" as
+          settled is a judgement, and an order billed in two parts with
+          no value recorded would drop off after the first — so the ones
+          taken out are counted, and can be put back. */}
+      {settled.length > 0 ? (
+        <p className="field-hint">
+          {settled.length === 1
+            ? "One order is already fully invoiced and is not shown."
+            : `${settled.length} orders are already fully invoiced and are not shown.`}{" "}
+          <button type="button" className="linkish" onClick={() => setShowSettled((v) => !v)}>
+            {showSettled ? "Hide them" : "Show them anyway"}
+          </button>
+        </p>
+      ) : null}
 
       {billable.length === 0 ? (
         <Empty
