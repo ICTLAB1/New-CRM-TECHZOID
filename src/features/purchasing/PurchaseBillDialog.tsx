@@ -8,6 +8,8 @@ import { moneyList } from "../../domain/currency/format";
 import { checkFile } from "../../domain/attachments/files";
 import { attachmentsAvailable, uploadAttachment } from "../../data/attachments";
 import { blankPurchaseBill, savePurchaseBill } from "../../data/purchaseBills";
+import { scanPurchaseInvoice } from "../../data/paymentTracker";
+import { billFromScan } from "../../domain/purchasing/billFromScan";
 import { sendBillToAccountant, type BillNoticeApi } from "../../data/billNoticeSend";
 import { accountantEmail } from "../../domain/purchasing/billNotice";
 import { fileAsBase64 } from "../customers/invoiceMessage";
@@ -111,6 +113,15 @@ export function PurchaseBillDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /* WE are the buyer on a vendor's invoice, so this is how the reader
+     knows which of the two parties on the page is the vendor. */
+  const ourNames = useMemo(
+    () => [String((settings?.["company"] as { name?: string } | undefined)?.name ?? "").trim()]
+      .filter(Boolean),
+    [settings],
+  );
+  const [reading, setReading] = useState(false);
+  const [scanNotes, setScanNotes] = useState<string[]>([]);
 
   const set = (patch: Partial<PurchaseBill>) => setB((cur) => ({ ...cur, ...patch }));
 
@@ -139,12 +150,48 @@ export function PurchaseBillDialog({
   const warning = billWarning(current);
   const worked = computedTotal(current);
 
-  const pick = (chosen: File | null) => {
+  /**
+   * REPORTED: "this asking me to fill everything manually. it must gets
+   * fulfilled after uploading the invoice."
+   *
+   * It did not read the file at all — it checked the size, kept it, and
+   * left every figure to be typed off a PDF open next to the form. That
+   * is how a bill ends up with the FILE NAME in its invoice-number box:
+   * it is the only thing to hand.
+   *
+   * The reader fills what is empty and never argues with what the order
+   * already established — see domain/purchasing/billFromScan. Whatever
+   * it could not do, or disagrees about, is said out loud rather than
+   * left for somebody to notice.
+   */
+  const pick = async (chosen: File | null) => {
     setError(null);
+    setScanNotes([]);
     if (!chosen) { setFile(null); return; }
     const check = checkFile(chosen);
     if (!check.ok) { setError(check.reason ?? "That file can't be attached."); setFile(null); return; }
     setFile(chosen);
+
+    setReading(true);
+    try {
+      const result = await scanPurchaseInvoice(chosen, ourNames);
+      const { bill: filled, notes } = billFromScan(b, result.fields ?? null, {
+        fileName: result.fileName,
+        error: result.error ?? "",
+      });
+      setB(filled);
+      setScanNotes(notes);
+    } catch (err) {
+      /* A READER THAT FELL OVER NEVER COSTS SOMEBODY THE FILE they just
+         chose. The bill can be typed; being thrown back to the start
+         because the reading failed cannot be. */
+      setScanNotes([
+        `${chosen.name} could not be read — ${err instanceof Error ? err.message : String(err)}. `
+        + "Everything below has to be filled in by hand.",
+      ]);
+    } finally {
+      setReading(false);
+    }
   };
 
   const save = async () => {
@@ -414,15 +461,32 @@ export function PurchaseBillDialog({
             type="file"
             accept=".pdf,.png,.jpg,.jpeg,.webp"
             style={{ display: "none" }}
-            onChange={(e) => pick(e.target.files?.[0] ?? null)}
+            onChange={(e) => { void pick(e.target.files?.[0] ?? null); e.target.value = ""; }}
           />
           <div className="row-tight">
-            <Button tone="quiet" onClick={() => fileInput.current?.click()}>
+            <Button tone="quiet" loading={reading} onClick={() => fileInput.current?.click()}>
               <FileUp size={15} /> {file ? "Choose another" : "Choose the file"}
             </Button>
             {file ? <span className="muted">{file.name}</span> : null}
           </div>
+          {/* SAID WHILE IT HAPPENS. Reading takes seconds, and a form
+              that sits there unchanged reads as one that did nothing —
+              which is what it used to do. */}
+          {reading ? (
+            <p className="field-msg">Reading the invoice and filling in what it says…</p>
+          ) : null}
         </Field>
+
+        {/* WHAT THE READER COULD NOT DO, OR DISAGREES ABOUT. A figure it
+            could not read is worth more said than left blank for
+            somebody to discover after filing. */}
+        {scanNotes.length > 0 ? (
+          <div className="notice notice-warn">
+            <div className="stack">
+              {scanNotes.map((n) => <span key={n}>{n}</span>)}
+            </div>
+          </div>
+        ) : null}
 
         {!file ? (
           <p className="field-msg">

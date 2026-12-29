@@ -586,7 +586,18 @@ const SAMPLE_SCAN: ScannedInvoice = {
 };
 
 /** Read one invoice file with AI. Never throws — errors come back per file. */
-export async function scanInvoice(file: File, sellerNames: string[]): Promise<ScanResult> {
+/**
+ * Send one invoice to the reader and hand back what it found.
+ *
+ * SHARED BY BOTH SIDES OF THE DESK. A sales invoice and a vendor's
+ * invoice need opposite things read off them, but everything around the
+ * reading — what file types are allowed, the size limit, turning a PDF
+ * into a data URL, shrinking a photo, the token — is identical, and was
+ * worth having once rather than copied into the purchase screen.
+ */
+async function sendToReader(
+  file: File, names: string[], mode: "sales" | "purchase", sample: unknown,
+): Promise<{ fileName: string; fields?: unknown; error?: string }> {
   const fileName = file.name || "invoice";
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(fileName);
   const isImage = file.type.startsWith("image/");
@@ -595,7 +606,7 @@ export async function scanInvoice(file: File, sellerNames: string[]): Promise<Sc
 
   if (!hasBackend()) {
     await new Promise((r) => setTimeout(r, 900));
-    return { fileName, fields: { ...SAMPLE_SCAN } };
+    return { fileName, fields: sample };
   }
 
   try {
@@ -606,14 +617,74 @@ export async function scanInvoice(file: File, sellerNames: string[]): Promise<Sc
     const resp = await fetch(fnPath("payment-invoice-read"), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ ...payload, fileName, sellerNames }),
+      /* `sellerNames` on both, because to the reader it means "the names
+         that are OURS" — which side of the invoice that puts us on is
+         what `mode` says. */
+      body: JSON.stringify({ ...payload, fileName, sellerNames: names, mode }),
     });
-    const json = (await resp.json().catch(() => ({}))) as { fields?: ScannedInvoice; error?: string };
+    const json = (await resp.json().catch(() => ({}))) as { fields?: unknown; error?: string };
     if (!resp.ok || !json.fields) return { fileName, error: json.error || `Could not read it (${resp.status}).` };
     return { fileName, fields: json.fields };
   } catch (err) {
     return { fileName, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export async function scanInvoice(file: File, sellerNames: string[]): Promise<ScanResult> {
+  const got = await sendToReader(file, sellerNames, "sales", { ...SAMPLE_SCAN });
+  return { fileName: got.fileName, error: got.error, fields: got.fields as ScannedInvoice | undefined };
+}
+
+/** What a vendor's invoice says, for the purchase ledger. */
+export interface ScannedPurchaseInvoice {
+  invoiceNo: string;
+  invoiceDate: string;
+  vendorName: string;
+  vendorGstin: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  total: number;
+  currency: string;
+  dueDate: string;
+  poNumber: string;
+  notes: string;
+}
+
+export interface PurchaseScanResult {
+  fileName: string;
+  fields?: ScannedPurchaseInvoice;
+  error?: string;
+}
+
+const SAMPLE_PURCHASE_SCAN: ScannedPurchaseInvoice = {
+  invoiceNo: "MCL/2026-27/1368", invoiceDate: "2026-12-29",
+  vendorName: "Microgenesis Cadsoft Limited", vendorGstin: "33AAACR5074P1ZK",
+  taxableValue: 300200, cgst: 27018, sgst: 27018, igst: 0, total: 354236,
+  currency: "INR", dueDate: "", poNumber: "", notes: "",
+};
+
+/**
+ * Read a vendor's invoice for the purchase ledger.
+ *
+ * REPORTED: "this asking me to fill everything manually. it must gets
+ * fulfilled after uploading the invoice." The purchase dialog attached
+ * the file and read nothing, so every figure on a vendor bill was typed
+ * off a PDF sitting right next to the form.
+ *
+ * @param buyerNames our own company's names — WE are the buyer here, so
+ *   this is how the reader knows which party on the page is the vendor.
+ */
+export async function scanPurchaseInvoice(
+  file: File, buyerNames: string[],
+): Promise<PurchaseScanResult> {
+  const got = await sendToReader(file, buyerNames, "purchase", { ...SAMPLE_PURCHASE_SCAN });
+  return {
+    fileName: got.fileName,
+    error: got.error,
+    fields: got.fields as ScannedPurchaseInvoice | undefined,
+  };
 }
 
 interface CustomerLike { id: string; company?: string; contact?: string; email?: string; phone?: string; gstin?: string }

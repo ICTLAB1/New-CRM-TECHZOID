@@ -2,7 +2,8 @@ import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import {
-  ACCEPTED_TYPES, EXTRACT_TOOL, MAX_BASE64, cleanExtraction, readerFailure, systemPrompt,
+  ACCEPTED_TYPES, EXTRACT_TOOL, MAX_BASE64, PURCHASE_EXTRACT_TOOL, cleanExtraction,
+  cleanPurchaseExtraction, purchaseSystemPrompt, readerFailure, systemPrompt,
 } from "../lib/invoiceExtract.mjs";
 
 /**
@@ -44,6 +45,20 @@ export async function handler(event) {
   }
 
   const sellerNames = Array.isArray(body.sellerNames) ? body.sellerNames.map((s) => String(s).slice(0, 120)).slice(0, 4) : [];
+
+  /* ── WHICH SIDE OF THE DESK ──────────────────────────────────────
+     A sales invoice and a vendor's invoice are the same document read
+     for opposite purposes: on one we are the seller and want the buyer,
+     on the other we are the buyer and want the seller, plus the tax
+     split the purchase ledger needs. One endpoint, because everything
+     around the reading — the auth, the rate limit, the size checks, the
+     file handling — is identical and worth having in one place.
+
+     Anything that is not exactly "purchase" reads as the sales invoice
+     it always did, so an older client that sends no mode at all is
+     unaffected. */
+  const purchase = String(body.mode ?? "") === "purchase";
+  const tool = purchase ? PURCHASE_EXTRACT_TOOL : EXTRACT_TOOL;
   const fileBlock = mediaType === "application/pdf"
     ? { type: "document", source: { type: "base64", media_type: mediaType, data } }
     : { type: "image", source: { type: "base64", media_type: mediaType, data } };
@@ -59,9 +74,9 @@ export async function handler(event) {
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
         max_tokens: 1000,
-        system: systemPrompt(sellerNames),
-        tools: [EXTRACT_TOOL],
-        tool_choice: { type: "tool", name: EXTRACT_TOOL.name },
+        system: purchase ? purchaseSystemPrompt(sellerNames) : systemPrompt(sellerNames),
+        tools: [tool],
+        tool_choice: { type: "tool", name: tool.name },
         messages: [{
           role: "user",
           content: [fileBlock, { type: "text", text: "Read this invoice and record its details." }],
@@ -76,10 +91,12 @@ export async function handler(event) {
       return fail(event, refusal.status, refusal.message);
     }
 
-    const call = (result.content ?? []).find((c) => c?.type === "tool_use" && c?.name === EXTRACT_TOOL.name);
+    const call = (result.content ?? []).find((c) => c?.type === "tool_use" && c?.name === tool.name);
     if (!call) return fail(event, 502, "Nothing could be read from that file.");
 
-    const fields = cleanExtraction(call.input ?? {});
+    const fields = purchase
+      ? cleanPurchaseExtraction(call.input ?? {})
+      : cleanExtraction(call.input ?? {});
     if (!fields.isInvoice) return fail(event, 422, "That doesn't look like an invoice.");
     return json(event, 200, { fields });
   } catch (err) {

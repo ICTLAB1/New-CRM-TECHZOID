@@ -39,6 +39,60 @@ export const EXTRACT_TOOL = {
   },
 };
 
+/**
+ * ── THE SAME JOB FROM THE OTHER SIDE OF THE DESK ─────────────────────
+ *
+ * A vendor's invoice is read for the purchase ledger, and almost nothing
+ * about it maps onto the sales reader above. There WE are the buyer, so
+ * the party worth recording is the one the sales reader is told never to
+ * record. And the accountant needs the tax split — taxable value, CGST,
+ * SGST, IGST — which a sales bill never asked for, because the payment
+ * tracker only ever chased a grand total.
+ *
+ * REPORTED: "this asking me to fill everything manually. it must gets
+ * fulfilled after uploading the invoice." It was: the purchase dialog
+ * attached the file and read nothing, so every figure on a vendor bill
+ * was typed off the PDF by hand, into a form sitting next to it.
+ */
+export const PURCHASE_EXTRACT_TOOL = {
+  name: "record_purchase_invoice",
+  description: "Record the details read from one invoice RECEIVED FROM A SUPPLIER.",
+  input_schema: {
+    type: "object",
+    properties: {
+      is_invoice: { type: "boolean", description: "False if this is not an invoice/bill at all." },
+      invoice_no: { type: "string", description: "The supplier's invoice number exactly as printed. Never the file name." },
+      invoice_date: { type: "string", description: "Invoice date as YYYY-MM-DD." },
+      vendor_name: { type: "string", description: "The SELLER / supplier who ISSUED this invoice — not the bill-to party, which is us." },
+      vendor_gstin: { type: "string", description: "The SELLER's GSTIN, printed near their name and address. Not the bill-to GSTIN." },
+      taxable_value: { type: "number", description: "Total taxable value before GST, as a plain number." },
+      cgst: { type: "number", description: "Total CGST. 0 if the invoice charges IGST instead." },
+      sgst: { type: "number", description: "Total SGST/UTGST. 0 if the invoice charges IGST instead." },
+      igst: { type: "number", description: "Total IGST. 0 if the invoice charges CGST and SGST instead." },
+      total: { type: "number", description: "Grand total payable including all taxes and round-off." },
+      currency: { type: "string", description: "ISO code, e.g. INR, USD, AED." },
+      due_date: { type: "string", description: "Payment due date as YYYY-MM-DD if printed." },
+      po_number: { type: "string", description: "OUR purchase order number, if the invoice quotes one." },
+      notes: { type: "string", description: "Anything the person checking should know, e.g. a figure that was hard to read." },
+    },
+    required: ["is_invoice"],
+  },
+};
+
+export function purchaseSystemPrompt(buyerNames = []) {
+  const buyer = buyerNames.filter(Boolean).join(", ");
+  return [
+    "You read invoices RECEIVED FROM SUPPLIERS for an Indian company's purchase ledger, and record the details with the record_purchase_invoice tool.",
+    buyer
+      ? `WE are the buyer: ${buyer}. We are the bill-to party. Record the OTHER party — the supplier who issued the invoice — as the vendor, with THEIR GSTIN.`
+      : "Record the supplier who ISSUED the invoice as the vendor, with their GSTIN — not the bill-to party.",
+    "The tax split matters: record taxable value, and CGST/SGST or IGST as printed. An invoice charges either CGST+SGST or IGST, never both.",
+    "Indian invoices write 1,18,000.00 for 118000.",
+    "Dates on Indian invoices are usually day-first (05/10/2026 is 5 October 2026). Return YYYY-MM-DD.",
+    "Leave a field out rather than guess. Only call the tool once.",
+  ].join("\n");
+}
+
 export function systemPrompt(sellerNames = []) {
   const seller = sellerNames.filter(Boolean).join(", ");
   return [
@@ -127,4 +181,27 @@ export function readerFailure(status) {
   }
   /* Genuinely transient: overloaded (529) and the rest of the 5xx family. */
   return { status: 502, message: "The invoice reader is busy. Try again in a moment." };
+}
+
+/** The purchase tool's raw input, made safe to drop into the form. */
+export function cleanPurchaseExtraction(raw = {}) {
+  return {
+    isInvoice: raw.is_invoice !== false,
+    invoiceNo: str(raw.invoice_no, 60),
+    invoiceDate: cleanDate(raw.invoice_date),
+    vendorName: str(raw.vendor_name, 160),
+    /* Upper-cased and stripped of spacing: a GSTIN read off a scan comes
+       back spaced or lower-cased often enough, and it is matched against
+       the vendor master by exact string. */
+    vendorGstin: str(raw.vendor_gstin, 20).replace(/\s+/g, "").toUpperCase(),
+    taxableValue: cleanAmount(raw.taxable_value),
+    cgst: cleanAmount(raw.cgst),
+    sgst: cleanAmount(raw.sgst),
+    igst: cleanAmount(raw.igst),
+    total: cleanAmount(raw.total),
+    currency: str(raw.currency, 8).toUpperCase(),
+    dueDate: cleanDate(raw.due_date),
+    poNumber: str(raw.po_number, 60),
+    notes: str(raw.notes, 400),
+  };
 }
