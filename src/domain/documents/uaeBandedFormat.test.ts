@@ -113,27 +113,43 @@ describe("the five things that were still the Indian company's", () => {
   });
 });
 
-/* ── AND THE BADGES, WHICH ARE A CLAIM ABOUT WHO HOLDS WHAT ─────────
-   Microsoft Solutions Partner, Adobe Certified Reseller, Autodesk
-   Authorized Reseller — and a card saying the company is on GeM, the
-   Indian government marketplace, which an Ajman free-zone company is
-   not on at all. Whether any of those authorisations extends to the
-   F.Z.E is a fact this system does not hold, and a partner badge
-   printed for a company that was never granted it misrepresents the
-   seller to the customer and to the vendor. */
-describe("the partner badges", () => {
+/* ── THE BADGES, AND THE ONE THAT DOES NOT TRAVEL ───────────────────
+   The vendor authorisations — Microsoft Solutions Partner, Adobe
+   Certified Reseller, Autodesk Authorized Reseller and the rest — were
+   held off the UAE document until it was confirmed who holds them,
+   because a partner badge printed for a company that was never granted
+   it misrepresents the seller to the customer and to the vendor. They
+   are held at group level, so they print on both.
+
+   GeM is not one of them. It is not a vendor authorisation at all: it
+   says the Indian government admitted the company to the Government
+   e-Marketplace, a register of suppliers to Indian public buyers. An
+   Ajman free-zone company cannot hold it and a UAE customer has no use
+   for it. That distinction is the whole of this block, and it is the
+   kind that gets flattened by someone tidying up a conditional. */
+describe("the marks at the foot of the page", () => {
   const render = readFileSync(
     new URL("../../documents/pdf/render.ts", import.meta.url), "utf8",
   ).replace(/\/\*[\s\S]*?\*\//g, "");
 
-  it("are drawn only where the artwork is", () => {
-    const calls = render.match(/drawStrips(?:Banded|OnFirstPage)\(/g) ?? [];
-    /* Two definitions and two calls. BOTH calls must be guarded: the
-       foot-of-page one was, the first-page one was not, and the render
-       showed six vendor badges under an F.Z.E quotation. */
-    expect(calls.length).toBeGreaterThanOrEqual(4);
-    for (const m of render.matchAll(/^.*drawStrips(?:Banded|OnFirstPage)\(\{?[^)]*\)\s*;.*$/gm)) {
-      expect(m[0]).toContain("ARTWORK_BANDS");
-    }
+  it("prints the vendor badges wherever there are bands", () => {
+    const calls = [...render.matchAll(
+      /^.*drawStrips(?:Banded|OnFirstPage)\(\{?[^)]*\)\s*;.*$/gm,
+    )].map((mm) => mm[0]);
+    expect(calls.length).toBe(2);
+    /* Not ARTWORK_BANDS: that was the hold, and the hold is lifted. */
+    for (const c of calls) expect(c).toMatch(/\bBANDED\b/);
+    for (const c of calls) expect(c).not.toContain("ARTWORK_BANDS");
+  });
+
+  it("keeps the GeM strip on the artwork document only", () => {
+    /* Both the height it reserves and the band it draws have to be
+       conditional. Reserving the height without drawing the strip
+       leaves a 13mm hole; drawing it without reserving overlaps the
+       footer. */
+    const gem = render.slice(render.indexOf("function drawStripsBanded"));
+    const body = gem.slice(0, gem.indexOf("\n  }"));
+    expect(body).toMatch(/const gem = ARTWORK_BANDS \? bandH\(DOC_GEM\) : 0/);
+    expect(body).toMatch(/if \(gem\) drawBand\(DOC_GEM/);
   });
 });

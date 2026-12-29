@@ -2137,9 +2137,20 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
     y = top + h + 3;
   }
 
-  /** The partner block and the GeM strip, as supplied. */
+  /**
+   * The partner block and the GeM strip, as supplied.
+   *
+   * THE GeM STRIP IS NOT A PARTNER BADGE, and it is the one mark here
+   * that does not travel with the group. The others say a vendor
+   * authorised TechZoid to resell; GeM says the Indian government
+   * admitted it to the Government e-Marketplace, which is a register of
+   * suppliers to Indian public buyers. An Ajman free-zone company
+   * cannot hold that registration, and a UAE customer has no use for
+   * it, so it stays on the Indian document only.
+   */
   function drawStripsBanded({ atFoot = false } = {}): void {
-    const h = bandH(DOC_PARTNERS) + bandH(DOC_GEM);
+    const gem = ARTWORK_BANDS ? bandH(DOC_GEM) : 0;
+    const h = bandH(DOC_PARTNERS) + gem;
     /* FULL WIDTH, ALWAYS. An earlier cut shrank these to whatever room
        was left so the document would not grow a page — and a partner wall
        set at half size in the middle of the sheet reads as a mistake,
@@ -2158,7 +2169,7 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        above the content already there, which is what the max is for. */
     const top = atFoot ? Math.max(y, A4.h - footReserve - h - 2) : y;
     drawBand(DOC_PARTNERS, top);
-    drawBand(DOC_GEM, top + bandH(DOC_PARTNERS));
+    if (gem) drawBand(DOC_GEM, top + bandH(DOC_PARTNERS));
     y = top + h + 4;
   }
 
@@ -2312,14 +2323,9 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
        is our supplier, who does not need to be sold to — and 60mm of
        artwork is the difference between an order a supplier works from on
        one page and one spread over three. */
-    /* The SECOND place the partner badges are drawn, and the one that
-       actually printed them on the UAE page — the foot-of-page call was
-       guarded and this was not, so the render still showed Microsoft,
-       Adobe, Autodesk, Cisco, HP and Lenovo under an F.Z.E quotation.
-       Only looking at the page found it. See the note on the other
-       call: these badges assert who holds the authorisation, and that
-       is not a fact this system holds for the UAE arm. */
-    if (ARTWORK_BANDS && !m.isPurchaseOrder) drawStripsOnFirstPage();
+    /* The one-row cut of the same wall. See the note on the other call
+       site: the vendor authorisations are the group's. */
+    if (BANDED && !m.isPurchaseOrder) drawStripsOnFirstPage();
     drawHsnSummary();
     drawNoteBlocks();
     /* ON A PURCHASE ORDER the acknowledgement box and the signature card
@@ -2363,22 +2369,20 @@ export function renderDocumentPdf(opts: RenderOptions): jsPDF {
   /* AFTER the terms, at the foot of the last page. They used to sit above
      them, which put a partner wall and a GeM banner between the quotation
      and its own conditions. Asked for: these close the document. */
-  /* ── THE PARTNER STRIP IS ARTWORK, AND IT IS NOT CLAIMED HERE ─────
+  /* ── THE VENDOR BADGES ARE THE GROUP'S, AND TRAVEL WITH IT ────────
   
-     The strip prints Microsoft Solutions Partner, Adobe Certified
-     Reseller, Autodesk Authorized Reseller and the rest, and the card
-     below it says the company is on GeM — the Indian government
-     marketplace, which an Ajman free-zone company is not on at all.
+     Microsoft Solutions Partner, Adobe Certified Reseller, Autodesk
+     Authorized Reseller and the rest were held back from the UAE
+     document until somebody who knows could say whether they extend to
+     TECHZOID TECHNOLOGIES - F.Z.E, because a partner badge printed for
+     a company that was never granted it misrepresents the seller to the
+     customer and to the vendor. Confirmed: the authorisations are held
+     at group level, so they print on both companies' documents.
   
-     Those badges are an assertion about WHO HOLDS the authorisation.
-     They were granted to the Indian company; whether any of them
-     extends to TECHZOID TECHNOLOGIES - F.Z.E is a fact this system does
-     not hold and must not guess, because printing a partner badge for a
-     company that was never granted it is a misrepresentation to the
-     customer and to the vendor. It stays off until somebody who knows
-     says otherwise — a strip that is missing can be added in a minute;
-     one that is wrong has already gone out. */
-  if (ARTWORK_BANDS && !m.isPurchaseOrder) drawStripsBanded({ atFoot: true });
+     The GeM strip is the exception and is handled inside the function:
+     it is a government supplier registration, not a vendor
+     authorisation, and only the Indian company holds it. */
+  if (BANDED && !m.isPurchaseOrder) drawStripsBanded({ atFoot: true });
 
   /* Closing line and page numbers, stamped on every page inside the band
      measured above — so they cannot collide with content, or with each
