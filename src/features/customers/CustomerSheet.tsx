@@ -63,6 +63,7 @@ import { buildEmailHtml } from "../../domain/integrations/emailTemplate";
 import { orderStatusBody } from "../../domain/orders/orderStatus";
 import { emailCompanyFrom } from "../../domain/integrations/emailIdentity";
 import { senderNumber } from "../../domain/outreach/profileMail";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * The tabs across the account, and which part of the record each shows.
@@ -460,18 +461,25 @@ export function CustomerSheet({
    */
   const openInvoiceFile = async (row: LedgerRow) => {
     const billId = row.id.slice("invoice:".length);
+    /* CLAIMED ON THE CLICK, before either round trip below. A browser
+       allows a new tab only while it can still see the click that asked
+       for it, and that permission does not survive an await — so the
+       old `window.open` down at the bottom was refused, silently, every
+       single time. The button did nothing and said nothing. */
+    const tab = openPendingTab();
     setSendingFiled(row.id);
     try {
       const [newest] = await filedInvoices(billId);
       if (!newest) {
+        tab.close();
         toast(`No invoice file is filed against ${row.invoiceNo || row.label}. Upload it and it will show here.`, "warn");
         return;
       }
       const url = await attachmentUrl(newest);
-      /* noopener: the link is signed, and the tab it opens must not be
-         able to reach back into this one. */
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(url);
     } catch (err) {
+      tab.close();
       toast(err instanceof Error ? err.message : String(err), "bad");
     } finally {
       setSendingFiled("");

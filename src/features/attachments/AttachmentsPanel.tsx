@@ -12,6 +12,7 @@ import {
 import {
   attachmentsAvailable, attachmentUrl, listAttachments, removeAttachment, uploadAttachment,
 } from "../../data/attachments";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * Files kept against a customer or a document.
@@ -179,12 +180,15 @@ export function AttachmentsPanel({
      .zip. Everything previewable opens in the viewer instead, so looking at a
      scanned PO does not mean leaving the record you were reading. */
   const download = async (row: Attachment) => {
+    /* Claimed on the click: see openTab.ts. It clears the new tab's
+       opener, which is the protection `noopener` used to buy here. */
+    const tab = openPendingTab();
     try {
       const url = await attachmentUrl(row);
-      /* noopener because the link is signed and short-lived, but the tab it
-         opens must still not be able to reach back into this one. */
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(url);
     } catch {
+      tab.close();
       toast("Couldn't open that file.", "bad");
     }
   };

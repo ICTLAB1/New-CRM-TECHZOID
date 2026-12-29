@@ -16,6 +16,7 @@ import {
 import { ChooseOrderDialog, type OrderChoice } from "./ChooseOrderDialog";
 import { PurchaseBillDialog } from "./PurchaseBillDialog";
 import { MatchChip, MatchNotice, matchFor, type MatchableOrder } from "./MatchNotice";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * Every vendor invoice, in one place, against the order it answers.
@@ -106,19 +107,23 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
   /** Open the vendor's own file. Signed and short-lived, so it is fetched
    *  on demand rather than held as a link in the page. */
   const openFile = async (bill: PurchaseBill) => {
+    /* Claimed on the click, before the two round trips below: see
+       openTab.ts. The old call sat after both and was refused. */
+    const tab = openPendingTab();
     setBusy(bill.id);
     try {
       const files = await listAttachments("purchase_bill", bill.id);
       const invoice = files.find((f) => f.kind === "Vendor invoice") ?? files[0];
       if (!invoice) {
+        tab.close();
         toast(`No file is attached to ${bill.invoiceNo} yet.`, "warn");
         return;
       }
       const url = await attachmentUrl(invoice);
-      /* noopener: the link is signed, and the tab it opens must not be
-         able to reach back into this one. */
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(url);
     } catch (err) {
+      tab.close();
       toast(err instanceof Error ? err.message : String(err), "bad");
     } finally {
       setBusy("");

@@ -6,6 +6,7 @@ import { attachmentUrl, attachmentsAvailable, listAttachmentsForMany } from "../
 import { formatBytes, isPreviewable } from "../../domain/attachments/files";
 import type { Attachment } from "../../domain/attachments/files";
 import { useToast } from "../../components/Toast";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * The invoices uploaded against this customer's bills.
@@ -64,12 +65,15 @@ export function BillFilesPanel({ billIds }: Props) {
   }, [key]);
 
   const download = async (row: Attachment) => {
+    /* Claimed on the click: see openTab.ts. It clears the new tab's
+       opener, which is the protection `noopener` used to buy here. */
+    const tab = openPendingTab();
     try {
       const url = await attachmentUrl(row);
-      /* noopener because the link is signed and short-lived, but the tab it
-         opens must still not be able to reach back into this one. */
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(url);
     } catch {
+      tab.close();
       toast("Couldn't open that file.", "bad");
     }
   };

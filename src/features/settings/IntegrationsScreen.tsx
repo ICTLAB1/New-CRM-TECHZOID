@@ -9,6 +9,7 @@ import { integrationStatus, testVerificationConnection, type IntegrationStatus }
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
 import { defaultAccountsMailbox, readInvoiceFrom } from "../../domain/customers/invoiceSender";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * Settings → Integrations.
@@ -1099,6 +1100,8 @@ function AdminConsent() {
   useEffect(() => { void load(); }, [load]);
 
   async function open() {
+    /* Claimed on the click, before the fetch below: see openTab.ts. */
+    const tab = openPendingTab();
     setBusy(true);
     try {
       /* Re-fetched rather than reusing what was loaded: the link carries a
@@ -1110,9 +1113,12 @@ function AdminConsent() {
         throw new Error(String(payload?.error ?? "Could not build the approval link."));
       }
       /* A new tab, so nothing half-filled on this screen is lost, and so the
-         admin can come back and read the rest. */
-      window.open(String(payload.url), "_blank", "noopener,noreferrer");
+         admin can come back and read the rest. Claimed on the click —
+         the fetch above costs this call its permission otherwise. */
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(String(payload.url));
     } catch (err) {
+      tab.close();
       toast(err instanceof Error ? err.message : "Could not build the approval link.", "bad");
     } finally {
       setBusy(false);

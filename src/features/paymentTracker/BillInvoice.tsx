@@ -6,6 +6,7 @@ import {
   attachmentUrl, attachmentsAvailable, listAttachments, uploadAttachment,
 } from "../../data/attachments";
 import { checkFile, formatBytes, type Attachment } from "../../domain/attachments/files";
+import { POPUP_BLOCKED, openPendingTab } from "../../app/openTab";
 
 /**
  * The invoice this bill is chasing, on the bill itself.
@@ -57,10 +58,15 @@ export function BillInvoice({
   }, [billId]);
 
   const open = async (file: Attachment) => {
+    /* Claimed on the click: see openTab.ts. A `window.open` after the
+       await below is refused as an unprompted popup, silently. */
+    const tab = openPendingTab();
     try {
       const url = await attachmentUrl(file);
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (!tab.opened) { toast(POPUP_BLOCKED, "warn"); return; }
+      tab.go(url);
     } catch (err) {
+      tab.close();
       toast(err instanceof Error ? err.message : "That file could not be opened.", "bad");
     }
   };
