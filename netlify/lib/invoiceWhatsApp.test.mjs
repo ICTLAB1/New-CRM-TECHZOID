@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FX_TEMPLATE, INR_TEMPLATE, invoiceTemplateFor, planInvoiceWhatsApp } from "./invoiceWhatsApp.mjs";
+import {
+  FX_TEMPLATE, INR_TEMPLATE, invoiceTemplateFor, planInvoiceWhatsApp, senderBody,
+} from "./invoiceWhatsApp.mjs";
 import { TEMPLATES } from "./whatsappTemplates.mjs";
 
 /**
@@ -207,5 +209,41 @@ describe("the number Meta is given", () => {
   it("never sends a + or a space", () => {
     const to = planInvoiceWhatsApp(inr({ phone: "+91 98100 12345" }), { hasDocument: true }).to;
     expect(to).toMatch(/^\d+$/);
+  });
+});
+
+describe("the body the WhatsApp Sender is given", () => {
+  const LINK = "https://crm.ttpldelhi.com/api/invoice-pdf?t=abc.def";
+
+  it("carries the blanks as a flat array in order", () => {
+    const body = senderBody(planInvoiceWhatsApp(inr(), { hasDocument: true }), LINK);
+    expect(Array.isArray(body.variables)).toBe(true);
+    expect(body.variables).toHaveLength(5);
+    expect(body.variables[1]).toBe("TZ/INV/2026-27/0033");
+  });
+
+  it("names the customer and the template", () => {
+    const body = senderBody(planInvoiceWhatsApp(inr(), { hasDocument: true }), LINK);
+    expect(body.name).toBe("Gateway Educonnect");
+    expect(body.template).toBe("tax_invoice_notification");
+    expect(body.language).toBe("en");
+    expect(body.to).toBe("919810012345");
+  });
+
+  it("says where it came from", () => {
+    const body = senderBody(planInvoiceWhatsApp(inr(), { hasDocument: true }), LINK);
+    expect(body.source).toBe("CRM invoice");
+  });
+
+  it("sends the header link and filename for the rupee template", () => {
+    const body = senderBody(planInvoiceWhatsApp(inr(), { hasDocument: true }), LINK);
+    expect(body.header).toEqual({ link: LINK, filename: "TZ-INV-2026-27-0033.pdf" });
+  });
+
+  /* A header sent to a template that declares none is refused outright. */
+  it("sends no header key at all for the foreign-currency template", () => {
+    const body = senderBody(planInvoiceWhatsApp(aed(), {}), "");
+    expect(body.header).toBeUndefined();
+    expect(body.variables).toHaveLength(4);
   });
 });

@@ -14,11 +14,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * guards before any request was made. These tests used to assert that
  * relay's body shape, which is why they said nothing about the failure.
  *
- * What matters, and cannot be checked in the pure rules: that the
- * message is built from the BILL and not from anything the browser sent,
- * that the PDF is handed to META rather than linked, that an invoice in
- * a foreign currency takes the other template, and that EVERY outcome is
- * written where the delivery webhook can find it.
+ * The relay STAYS — it logs every outbound message into the admin's
+ * chat panel, and a direct Meta send would bypass that. So what matters
+ * here, and cannot be checked in the pure rules: that the message is
+ * built from the BILL and not from anything the browser sent, that the
+ * header link is sent only for the template that declares one, that an
+ * invoice in a foreign currency takes the other template, and that
+ * EVERY outcome is written where the delivery webhook can find it.
  */
 
 /* ── a stand-in database ────────────────────────────────────────────── */
@@ -69,23 +71,14 @@ vi.mock("./auth.mjs", () => ({
   isAdmin: (r) => r === "Admin",
 }));
 
-/* ── Meta, stood in for ─────────────────────────────────────────────── */
-const uploaded = [];
+/* ── the WhatsApp Sender, stood in for ──────────────────────────────── */
 const sent = [];
-let uploadAnswer = { ok: true, id: "media-1" };
-let sendAnswer = { ok: true, id: "wamid.HBgMOTE5ODE4MDU1NTE5" };
-let connected = true;
+let senderStatus = 200;
+let senderAnswer = { ok: true, wamid: "wamid.HBgMOTE5ODE4MDU1NTE5" };
+let senderThrows = false;
 
-vi.mock("./whatsappMeta.mjs", () => ({
-  metaConfigured: () => connected,
-  uploadDocument: async (args) => { uploaded.push(args); return uploadAnswer; },
-  sendTemplate: async (args) => { sent.push(args); return sendAnswer; },
-}));
-
-/* The PDF is read out of blob storage before it goes to Meta. */
-vi.mock("../../lib/azureBlob.mjs", () => ({
-  getBlobs: async () => ({ sign: async (p) => `https://blob.example/${p}?sig=x` }),
-}));
+/** What the relay was actually POSTed. */
+const bodyOf = (i = 0) => JSON.parse(sent[i].init.body);
 
 const { handler } = await import("../functions/whatsapp-tax-invoice.mjs");
 
@@ -119,15 +112,22 @@ beforeEach(() => {
   }];
   DB.whatsapp_messages = [];
 
-  uploaded.length = 0;
   sent.length = 0;
-  uploadAnswer = { ok: true, id: "media-1" };
-  sendAnswer = { ok: true, id: "wamid.HBgMOTE5ODE4MDU1NTE5" };
-  connected = true;
+  senderStatus = 200;
+  senderAnswer = { ok: true, wamid: "wamid.HBgMOTE5ODE4MDU1NTE5" };
+  senderThrows = false;
 
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(
-    new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 },
-  )));
+  process.env.WA_SENDER_API_KEY = "sender-key-not-in-any-response";
+  process.env.CRM_PUBLIC_URL = "https://crm.ttpldelhi.com";
+  process.env.JWT_SECRET = "a-long-server-side-signing-secret";
+
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    sent.push({ url, init });
+    if (senderThrows) throw new Error("ECONNREFUSED");
+    return new Response(JSON.stringify(senderAnswer), {
+      status: senderStatus, headers: { "content-type": "application/json" },
+    });
+  }));
 });
 
 afterEach(() => { vi.unstubAllGlobals(); signedIn.mockClear(); });
@@ -178,35 +178,48 @@ describe("previewing the message", () => {
 });
 
 describe("sending it", () => {
-  it("hands the PDF to Meta rather than a link to it", async () => {
+  it("posts to the WhatsApp Sender with the key in the header", async () => {
     await ask({ billId: "b1", mode: "send" });
-    expect(uploaded).toHaveLength(1);
-    expect(uploaded[0].filename).toBe("TZ-INV-2026-27-0033.pdf");
-    expect(uploaded[0].bytes.byteLength).toBeGreaterThan(0);
+    expect(sent).toHaveLength(1);
+    expect(String(sent[0].url)).toMatch(/wa\.techzoidtechnologies\.com/);
+    expect(sent[0].init.headers["x-api-key"]).toBe("sender-key-not-in-any-response");
   });
 
-  it("sends the uploaded media as the document header", async () => {
+  it("sends the approved name, language and five variables", async () => {
     await ask({ billId: "b1", mode: "send" });
-    expect(sent[0].document).toEqual({ id: "media-1", filename: "TZ-INV-2026-27-0033.pdf" });
+    const body = bodyOf();
+    expect(body.template).toBe("tax_invoice_notification");
+    expect(body.language).toBe("en");
+    expect(body.variables).toHaveLength(5);
+    expect(body.source).toBe("CRM invoice");
   });
 
-  it("sends the approved name and five values", async () => {
+  /* Meta fetches this itself, so it has to be public HTTPS. */
+  it("sends a public header link and the invoice's own filename", async () => {
     await ask({ billId: "b1", mode: "send" });
-    expect(sent[0].templateName).toBe("tax_invoice_notification");
-    expect(sent[0].values).toHaveLength(5);
-    expect(sent[0].languageCode).toBe("en");
+    const body = bodyOf();
+    expect(body.header.link).toMatch(/^https:\/\/crm\.ttpldelhi\.com\/api\/invoice-pdf\?t=/);
+    expect(body.header.filename).toBe("TZ-INV-2026-27-0033.pdf");
   });
 
-  it("returns the wamid Meta gave back", async () => {
+  it("returns the wamid the Sender gave back", async () => {
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));
     expect(out.sent).toBe(true);
     expect(out.wamid).toBe("wamid.HBgMOTE5ODE4MDU1NTE5");
   });
 
+  it("never returns the key, in a success or in an error", async () => {
+    const good = (await ask({ billId: "b1", mode: "send" })).body;
+    senderAnswer = { error: "Template name does not exist." };
+    const bad = (await ask({ billId: "b1", mode: "send" })).body;
+    expect(good).not.toMatch(/sender-key/);
+    expect(bad).not.toMatch(/sender-key/);
+  });
+
   /* The row the delivery webhook updates. Without it, "sent" could never
      become "delivered" or "failed" — which is how a failure stayed
      invisible even when a message did leave. */
-  it("writes the send down against the wamid, where the webhook looks", async () => {
+  it("writes the send down against the wamid, where applyStatus looks", async () => {
     await ask({ billId: "b1", mode: "send" });
     const [row] = logged();
     expect(row.wa_message_id).toBe("wamid.HBgMOTE5ODE4MDU1NTE5");
@@ -218,36 +231,45 @@ describe("sending it", () => {
 });
 
 describe("nothing fails silently", () => {
-  it("reports Meta's own refusal instead of claiming it went", async () => {
-    sendAnswer = { ok: false, code: 132000, error: "Number of parameters does not match." };
+  it("reports the Sender's own error instead of claiming it went", async () => {
+    senderAnswer = { error: "Number of parameters does not match." };
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));
     expect(out.sent).toBe(false);
     expect(out.error).toMatch(/parameters/i);
-    expect(out.code).toBe(132000);
   });
 
-  it("records the refusal with Meta's code on the invoice", async () => {
-    sendAnswer = { ok: false, code: 131026, error: "Receiver is incapable of receiving this message." };
+  it("records that refusal on the invoice", async () => {
+    senderAnswer = { error: "Receiver is incapable of receiving this message." };
     await ask({ billId: "b1", mode: "send" });
     const [row] = logged();
     expect(row.status).toBe("failed");
-    expect(row.error).toMatch(/131026/);
+    expect(row.error).toMatch(/incapable/i);
     expect(row.record_id).toBe("b1");
   });
 
-  it("records a PDF Meta would not take, and sends nothing after it", async () => {
-    uploadAnswer = { ok: false, code: 131053, error: "Media upload error." };
+  /* A non-200 is a failure even with no {error} in the body. */
+  it("treats a non-200 as a failure even when the body says nothing", async () => {
+    senderStatus = 502;
+    senderAnswer = {};
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));
     expect(out.sent).toBe(false);
-    expect(sent).toHaveLength(0);
-    expect(logged()[0].error).toMatch(/131053/);
+    expect(out.error).toMatch(/502/);
+    expect(logged()[0].status).toBe("failed");
   });
 
-  it("says so, and records it, when WhatsApp is not connected at all", async () => {
-    connected = false;
+  /* And a 200 with no wamid is not a send, whatever it claims. */
+  it("refuses to call it sent when no wamid came back", async () => {
+    senderAnswer = { ok: true };
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));
     expect(out.sent).toBe(false);
-    expect(out.error).toMatch(/WHATSAPP_TOKEN/);
+    expect(logged()[0].status).toBe("failed");
+  });
+
+  it("says so plainly when the Sender cannot be reached", async () => {
+    senderThrows = true;
+    const out = answerOf(await ask({ billId: "b1", mode: "send" }));
+    expect(out.sent).toBe(false);
+    expect(out.error).toMatch(/could not be reached/i);
     expect(logged()[0].status).toBe("failed");
   });
 
@@ -255,8 +277,24 @@ describe("nothing fails silently", () => {
     DB.payment_bills[0].phone = "";
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));
     expect(out.ok).toBe(false);
-    expect(logged()[0].status).toBe("failed");
+    expect(sent).toHaveLength(0);
     expect(logged()[0].error).toMatch(/WhatsApp number/i);
+  });
+
+  it("refuses rather than sending a link it cannot sign", async () => {
+    delete process.env.JWT_SECRET;
+    const out = answerOf(await ask({ billId: "b1", mode: "send" }));
+    expect(out.sent).toBe(false);
+    expect(out.error).toMatch(/CRM_PUBLIC_URL and JWT_SECRET/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("refuses when the Sender key is not set", async () => {
+    delete process.env.WA_SENDER_API_KEY;
+    const out = answerOf(await ask({ billId: "b1", mode: "send" }));
+    expect(out.sent).toBe(false);
+    expect(out.error).toMatch(/WA_SENDER_API_KEY/);
+    expect(sent).toHaveLength(0);
   });
 });
 
@@ -269,36 +307,40 @@ describe("no PDF, no send", () => {
     expect(out.ok).toBe(false);
     expect(out.missing.join(" ")).toMatch(/upload it first/i);
     expect(sent).toHaveLength(0);
-    expect(uploaded).toHaveLength(0);
   });
 });
 
 describe("the currency decides the template", () => {
-  it("sends a dirham invoice on invoice_sent, with four values", async () => {
+  it("sends a dirham invoice on invoice_sent, with four variables", async () => {
     DB.payment_bills[0].currency = "AED";
     DB.payment_bills[0].amount = 4500;
     await ask({ billId: "b1", mode: "send" });
-    expect(sent[0].templateName).toBe("invoice_sent");
-    expect(sent[0].values).toHaveLength(4);
+    const body = bodyOf();
+    expect(body.template).toBe("invoice_sent");
+    expect(body.variables).toHaveLength(4);
   });
 
-  /* invoice_sent declares no header; sending a component a template does
-     not declare is refused outright. */
-  it("sends no document with the foreign-currency template", async () => {
+  /* invoice_sent declares no header, and a header sent to a template
+     without one is refused outright. */
+  it("sends no header at all with the foreign-currency template", async () => {
     DB.payment_bills[0].currency = "USD";
     await ask({ billId: "b1", mode: "send" });
-    expect(sent[0].document).toBe(null);
-    expect(uploaded).toHaveLength(0);
+    expect(bodyOf().header).toBeUndefined();
   });
 
   it("puts the currency code in the amount, nothing preceding that blank", async () => {
     DB.payment_bills[0].currency = "AED";
     DB.payment_bills[0].amount = 4500;
     await ask({ billId: "b1", mode: "send" });
-    expect(sent[0].values[2]).toBe("AED 4,500");
+    expect(bodyOf().variables[2]).toBe("AED 4,500");
   });
 
-  it("still sends a dirham invoice even with no PDF filed", async () => {
+  it("strips INR only for the rupee template, which already says it", async () => {
+    await ask({ billId: "b1", mode: "send" });
+    expect(bodyOf().variables[3]).toBe("17,27,258");
+  });
+
+  it("still sends a dirham invoice with no PDF filed", async () => {
     DB.attachments = [];
     DB.payment_bills[0].currency = "AED";
     const out = answerOf(await ask({ billId: "b1", mode: "send" }));

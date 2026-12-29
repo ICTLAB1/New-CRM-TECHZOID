@@ -18,22 +18,25 @@ import { invoiceFilename } from "./taxInvoiceTemplate.mjs";
  * made. There was no Meta response to read, no error code, and no wamid,
  * because nothing ever left the building.
  *
- * Meanwhile the correct machinery was already here and unused:
- * whatsappTemplates.mjs holds the approved table and the gate, and
- * whatsappMeta.mjs talks to the Graph API and can hand Meta the PDF
- * itself. This module joins the two for an invoice.
+ * Meanwhile the gate was already here and unused: whatsappTemplates.mjs
+ * holds the approved table and the rules Meta enforces. This module
+ * points an invoice at it.
  *
- * ── THE PDF GOES TO META, NOT A LINK TO IT ───────────────────────────
+ * ── THE RELAY IS THE TRANSPORT, DELIBERATELY ─────────────────────────
  *
- * The old design handed Meta a URL and asked it to fetch the file. That
- * is the single most common way a document template fails (131053): the
- * link needs to be public HTTPS, live at the moment Meta reaches for it,
- * and served as a PDF. A link behind a sign-in, an expired signature or
- * a host Meta cannot reach all fail after the send looks accepted.
+ * Sends go through the WhatsApp Sender at wa.techzoidtechnologies.com,
+ * not straight to the Graph API, BECAUSE THE SENDER LOGS EVERY OUTBOUND
+ * MESSAGE INTO THE ADMIN'S CHAT PANEL. A direct send would arrive at the
+ * customer and never appear there, which is worse than the bug this
+ * replaces: a message nobody can see is one nobody can answer for.
  *
- * Uploading the bytes first removes that class of failure completely.
- * The media id Meta gives back cannot expire between the upload and the
- * send a second later, and nothing outside has to be reachable.
+ * The cost of that choice is the header LINK. Meta fetches the PDF URL
+ * itself, so it must be public HTTPS, live when Meta reaches for it, and
+ * served as a PDF — the commonest document-template failure (131053).
+ * The link is /api/invoice-pdf?t=<token>, checked from outside: public,
+ * no sign-in in front of it, and the token is good for 48 hours, well
+ * past the hour Meta needs. JWT_SECRET must be set for it to be minted
+ * at all; without it the send refuses rather than sending a dead link.
  *
  * ── TWO TEMPLATES, AND THE CURRENCY DECIDES ──────────────────────────
  *
@@ -128,4 +131,29 @@ export function planInvoiceWhatsApp(facts = {}, { hasDocument = false } = {}) {
     needsDocument: templateName === INR_TEMPLATE,
     filename: invoiceFilename(facts.invoiceNo),
   };
+}
+
+/**
+ * The request body the WhatsApp Sender accepts.
+ *
+ * Confirmed against the Sender's own code: `variables` is a flat array
+ * in blank order, and `header` is present ONLY for a template that
+ * declares one. Sending a header to a template without one is refused
+ * by Meta outright, the same rule that governs any undeclared component.
+ *
+ * THE KEY IS NOT BUILT IN HERE. It is read from the environment at the
+ * edge, where it can be checked for and never logged — a key that
+ * passes through a pure function is a key that ends up in a fixture.
+ */
+export function senderBody(plan, link = "") {
+  const body = {
+    to: plan.to,
+    name: plan.values[0],
+    template: plan.templateName,
+    language: plan.language,
+    variables: plan.values,
+    source: "CRM invoice",
+  };
+  if (plan.needsDocument) body.header = { link, filename: plan.filename };
+  return body;
 }

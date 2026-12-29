@@ -1,8 +1,9 @@
 import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { str } from "../lib/validate.mjs";
-import { planInvoiceWhatsApp } from "../lib/invoiceWhatsApp.mjs";
-import { metaConfigured, sendTemplate, uploadDocument } from "../lib/whatsappMeta.mjs";
+import { planInvoiceWhatsApp, senderBody } from "../lib/invoiceWhatsApp.mjs";
+import { invoiceLinkFor, mintInvoiceToken } from "../lib/invoicePdfLink.mjs";
+import { SENDER_URL } from "../lib/taxInvoiceTemplate.mjs";
 
 /**
  * "Send the tax invoice on WhatsApp."
@@ -22,18 +23,24 @@ import { metaConfigured, sendTemplate, uploadDocument } from "../lib/whatsappMet
  * request was made. There was no Meta response to read, no error code
  * and no wamid, because nothing ever left the building.
  *
- * It now goes to the Graph API through whatsappMeta.mjs, which was
- * already here, already correct, and used by every other send.
+ * Both are now set, and the three real faults behind them are fixed:
+ * the currency never chose the template, no failure was ever visible,
+ * and the send was written where the delivery webhook never looks.
  *
- * ── THE PDF GOES TO META, NOT A LINK TO IT ───────────────────────────
+ * ── THE RELAY STAYS, DELIBERATELY ────────────────────────────────────
  *
- * The old design asked Meta to fetch a URL. That is the commonest way a
- * document template fails (131053): the link must be public HTTPS, live
- * at the moment Meta reaches for it, and served as a PDF — and when it
- * is not, the send still looks accepted and the failure arrives later,
- * if anyone is watching. Uploading the bytes first removes that class of
- * failure outright: the media id cannot expire in the second between the
- * upload and the send, and nothing outside has to be reachable.
+ * It would be less fragile to hand Meta the PDF bytes and skip the link
+ * entirely. We do not, BECAUSE THE SENDER LOGS EVERY OUTBOUND MESSAGE
+ * INTO THE ADMIN'S CHAT PANEL and a direct send would bypass it. A
+ * message that reaches the customer but appears nowhere internally is
+ * worse than the bug this replaces.
+ *
+ * The price is the header LINK, which Meta fetches itself: public
+ * HTTPS, live when Meta reaches for it, served as a PDF, or the send is
+ * accepted and fails afterwards (131053). /api/invoice-pdf?t=<token>
+ * was checked from outside — public, nothing in front of it — and the
+ * token is good for 48 hours. It needs JWT_SECRET to be minted; without
+ * it this refuses rather than sending a link that cannot be verified.
  *
  * ── NO FAILURE IS SILENT ─────────────────────────────────────────────
  *
@@ -54,11 +61,8 @@ import { metaConfigured, sendTemplate, uploadDocument } from "../lib/whatsappMet
  * the values, and confirms. Nothing here runs on a timer.
  */
 
-/** A tax invoice is a few hundred kilobytes. This is a sanity bound. */
-const MAX_PDF_BYTES = 10 * 1024 * 1024;
-
-/** How long a signed read of the stored PDF stays good. Seconds. */
-const READ_SECONDS = 300;
+/** The Sender should answer in a second or two; it is not a long job. */
+const TIMEOUT_MS = 20_000;
 
 export async function handler(event) {
   const stop = guard(event);
@@ -152,67 +156,59 @@ export async function handler(event) {
 
   if (mode === "preview") return json(event, 200, preview);
 
-  if (!metaConfigured()) {
-    const why = "WhatsApp is not connected on the server. An admin needs to set WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID.";
+  const key = String(process.env.WA_SENDER_API_KEY ?? "").trim();
+  if (!key) {
+    const why = "The WhatsApp Sender key is not set on the server. An admin needs to add WA_SENDER_API_KEY.";
     await record(admin, { bill, who, plan, reason: why });
     return json(event, 200, { ...preview, sent: false, error: why });
   }
 
-  /* ── the PDF, handed to Meta itself ──────────────────────────────── */
-  let document = null;
+  /* ── the link Meta will fetch ─────────────────────────────────────
+     Only for the template that declares a header. invoice_sent does
+     not, and a header sent to a template without one is refused. */
+  let link = "";
   if (plan.needsDocument) {
-    let bytes;
-    try {
-      /* Imported here, not at module scope: this is the one line needing
-         the storage SDK, and a deployment without attachments configured
-         must still load every other handler. */
-      const { getBlobs } = await import("../../lib/azureBlob.mjs");
-      const blobs = await getBlobs();
-      if (!blobs) throw new Error("storage is not configured");
-
-      const url = await blobs.sign(file.path, "r", READ_SECONDS);
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`storage answered ${response.status}`);
-
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (!buffer.byteLength || buffer.byteLength > MAX_PDF_BYTES) {
-        throw new Error(`unexpected size ${buffer.byteLength}`);
-      }
-      bytes = buffer;
-    } catch (err) {
-      const why = `The invoice PDF could not be read to send it (${err?.message ?? err}).`;
+    link = invoiceLinkFor(mintInvoiceToken(billId));
+    if (!link) {
+      const why = "The server cannot build a public link to the invoice PDF. An admin needs to set CRM_PUBLIC_URL and JWT_SECRET.";
       await record(admin, { bill, who, plan, reason: why });
       return json(event, 200, { ...preview, sent: false, error: why });
     }
-
-    const up = await uploadDocument({ bytes, filename: plan.filename });
-    if (!up?.ok || !up.id) {
-      /* META'S OWN WORDS, kept. "Could not send" tells nobody whether to
-         retry, fix the file, or call Meta. */
-      const why = up?.error || "Meta would not accept the invoice PDF.";
-      await record(admin, { bill, who, plan, reason: why, code: up?.code });
-      return json(event, 200, { ...preview, sent: false, error: why, code: up?.code ?? null });
-    }
-    document = { id: up.id, filename: plan.filename };
   }
 
-  const result = await sendTemplate({
-    to: plan.to,
-    templateName: plan.templateName,
-    values: plan.values,
-    languageCode: plan.language,
-    document,
-  });
-
-  if (!result?.ok) {
-    const why = result?.error || "Meta would not accept that message.";
-    await record(admin, { bill, who, plan, reason: why, code: result?.code });
-    return json(event, 200, {
-      ...preview, sent: false, error: why, code: result?.code ?? null,
+  let answer;
+  let status = 0;
+  try {
+    const response = await fetch(SENDER_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key },
+      body: JSON.stringify(senderBody(plan, link)),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    status = response.status;
+    answer = await response.json().catch(() => ({}));
+  } catch (err) {
+    /* The key is in the request this failed on. The message is ours. */
+    console.error("whatsapp-tax-invoice: the Sender could not be reached —", err?.name ?? err);
+    const why = "The WhatsApp Sender could not be reached. Try again.";
+    await record(admin, { bill, who, plan, reason: why });
+    return json(event, 200, { ...preview, sent: false, error: why });
   }
 
-  const wamid = str(result.id, 200);
+  const wamid = str(answer?.wamid, 200);
+
+  /* A NON-200 IS A FAILURE EVEN WITHOUT AN {error}, and an {error} is a
+     failure even with a 200. Either alone would let a send that never
+     happened be reported as one that did. */
+  if (status < 200 || status >= 300 || answer?.error || !wamid) {
+    const why = str(answer?.error, 300)
+      || (status && (status < 200 || status >= 300)
+        ? `The WhatsApp Sender refused that message (${status}).`
+        : "The WhatsApp Sender did not accept that message.");
+    await record(admin, { bill, who, plan, reason: why });
+    return json(event, 200, { ...preview, sent: false, error: why });
+  }
+
   await record(admin, { bill, who, plan, wamid });
 
   return json(event, 200, { ...preview, sent: true, wamid });
