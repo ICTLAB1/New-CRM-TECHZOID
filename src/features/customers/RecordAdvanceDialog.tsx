@@ -218,8 +218,15 @@ export function RecordAdvanceDialog({
     <Modal
       open
       wide
-      title="Record an advance"
-      description={`${customer.company || customer.contact || "This customer"} — and issue the receipt voucher`}
+      /* CALLED WHAT THE PERSON CAME HERE TO DO. "Advance" is what the
+         money IS to the books — received against no invoice — and it is
+         still exactly that below and in the data. It was the wrong word
+         on the way IN: somebody holding a payment does not first decide
+         it is an advance and then look for the button, they look for the
+         button that records a payment. The receipt voucher the dialog
+         issues says advance where it matters, on the document. */
+      title="Record a payment"
+      description={`${customer.company || customer.contact || "This customer"} — received against no invoice, and issue the receipt voucher`}
       onClose={onClose}
       footer={
         <>

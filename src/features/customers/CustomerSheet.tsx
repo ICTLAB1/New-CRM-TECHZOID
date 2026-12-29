@@ -1133,7 +1133,7 @@ export function CustomerSheet({
                     who takes an advance has to issue a receipt voucher,
                     and there was nowhere in the CRM to record one. */}
                 <Button tone="default" onClick={() => setTakingAdvance(true)}>
-                  <IndianRupee size={15} /> Record an advance
+                  <IndianRupee size={15} /> Record a payment
                 </Button>
                 {/* Where the order has got to, in the customer's inbox.
                     The same button covers both moments — confirmed and
