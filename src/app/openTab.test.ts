@@ -97,7 +97,7 @@ describe("claiming the tab", () => {
    What is checked is the ordering that the bug was: the claim has to
    come before the first await, in the handler's own body. */
 const HANDLERS: readonly [string, string][] = [
-  ["src/features/customers/CustomerSheet.tsx", "const openInvoiceFile = async"],
+  ["src/features/customers/CustomerSheet.tsx", "const openFiledInvoice = async"],
   ["src/features/paymentTracker/BillInvoice.tsx", "const open = async"],
   ["src/features/customers/BillFilesPanel.tsx", "const download = async"],
   ["src/features/attachments/AttachmentsPanel.tsx", "const download = async"],

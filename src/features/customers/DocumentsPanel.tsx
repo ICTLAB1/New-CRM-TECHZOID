@@ -35,7 +35,7 @@ const TONE: Record<string, string> = {
  * statement, to be matched up by eye.
  */
 export function DocumentsPanel({
-  documents, paid, billedBy, settledBy, onOpen, onCopy, title = "Quotations, proformas and invoices",
+  documents, paid, billedBy, settledBy, onOpen, onOpenBill, onCopy, title = "Quotations, proformas and invoices",
 }: {
   documents: Row[];
   /** What has been paid against each invoice number — see paidAgainst. */
@@ -58,6 +58,16 @@ export function DocumentsPanel({
    */
   settledBy?: Map<string, Settlement>;
   onOpen?: (source: OpenableSource, id: string) => void;
+  /**
+   * Open the invoice PDF filed against a payment-tracker bill.
+   *
+   * REPORTED: "now showing invoice but not able to click it to download
+   * or show preview." A row naming an invoice should open the invoice.
+   * There is no document screen behind a bill, but there IS a file
+   * filed against it, and that is what somebody clicking the number
+   * wants to see.
+   */
+  onOpenBill?: (billId: string, label: string) => void;
   /**
    * Copy one, for the same customer.
    *
@@ -110,7 +120,12 @@ export function DocumentsPanel({
                  button, which is this panel's existing rule for a row
                  that cannot be followed. */
               const goes = d.source === "bill" ? null : (d.source as OpenableSource);
-              const openRow = onOpen && goes ? () => onOpen(goes, d.id) : undefined;
+              /* A document goes to its screen; a bill opens the invoice
+                 filed against it. Both are "follow this row", which is
+                 what the number looks like it promises. */
+              const openRow = goes
+                ? (onOpen ? () => onOpen(goes, d.id) : undefined)
+                : (onOpenBill ? () => onOpenBill(d.id, d.number) : undefined);
               return (
                 <tr
                   key={`${d.source}:${d.id}`}
@@ -183,19 +198,22 @@ export function DocumentsPanel({
                   <td data-label="Value" className="num strong">{moneyList(d.amount, d.currency)}</td>
                   {onCopy ? (
                     <td data-label="Copy">
+                      {/* Nothing to copy on a bill: the copy is made by
+                          the screen that owns the document type, and no
+                          such screen owns a payment-tracker row. An
+                          empty cell rather than a dead button, so the
+                          column still lines up. */}
+                      {!goes ? null : (
                       <button
                         type="button"
                         className="btn btn-quiet btn-sm"
                         /* The row's own click opens the document; this one
                            must not do both. */
                         onClick={(e) => { e.stopPropagation(); if (goes) onCopy(goes, d.id); }}
-                        /* A bill has nothing to copy: the copy is made by
-                           the screen that owns the document type, and no
-                           such screen owns a payment-tracker row. */
-                        disabled={!goes}
                       >
                         Copy
                       </button>
+                      )}
                     </td>
                   ) : null}
                 </tr>

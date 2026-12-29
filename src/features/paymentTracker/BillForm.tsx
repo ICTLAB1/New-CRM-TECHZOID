@@ -94,7 +94,27 @@ export function BillForm({
   const chosenDoc = offered.find((d) => d.id === againstId) ?? null;
   const billedWarning = alreadyBilledWarning(againstId, existing, b.id);
 
-  const [paidAlready, setPaidAlready] = useState(false);
+  /* ── PAID, OR ON CREDIT? ─────────────────────────────────────────
+     REPORTED TWICE. The checkbox below this was the first answer and it
+     was not enough, because a thing you have to NOTICE is a thing that
+     gets missed: the form opened pre-filled with thirty days credit and
+     the box unticked, so an invoice raised after the money landed — a
+     licence activated on payment, which is most of this business — was
+     filed as unpaid, chased by the reminders, and emailed to the
+     customer with a due date on it.
+
+     Nothing is preselected now and the bill will not save until one of
+     the two is picked. A default is a guess the form makes on the
+     person's behalf and then never mentions again; this is the one
+     question where that guess is wrong often enough, and expensively
+     enough, to be worth stopping for.
+
+     An EXISTING bill starts as "credit" and never shows the question:
+     it records its payments through the Payment Tracker, which has the
+     whole history, and a second way in here is how the same money gets
+     entered twice. */
+  const [basis, setBasis] = useState<"" | "paid" | "credit">(isNew ? "" : "credit");
+  const paidAlready = basis === "paid";
   const [paidText, setPaidText] = useState("");
   const [paidOn, setPaidOn] = useState(bill.invoiceDate || "");
   const [paidMethod, setPaidMethod] = useState("Bank Transfer / NEFT / RTGS");
@@ -144,7 +164,8 @@ export function BillForm({
     amount <= 0 && "Enter the invoice amount.",
     !b.invoiceDate && "Enter the invoice date.",
     b.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email.trim()) && "That email address does not look right.",
-    paidAlready && paidNow <= 0 && "Enter what was received, or untick that it has been paid.",
+    isNew && !basis && "Say whether this invoice has been paid or is on credit.",
+    paidAlready && paidNow <= 0 && "Enter what was received, or file it as on credit instead.",
     paidAlready && paidNow > amount + 0.005 && "More has been received than the invoice is for. Check the figure.",
     paidAlready && !paidOn && "Enter the date the payment was received.",
   ].filter(Boolean) as string[];
@@ -349,6 +370,39 @@ export function BillForm({
         {/* The resulting date, said here. It used to be the hint under the
             Due date box, and folding that box away took the answer with it:
             picking "30 days" told you nothing about when that falls. */}
+        {/* ASKED BEFORE EITHER ANSWER IS SHOWN, so neither is the one
+            that happens by default. The credit period appears only once
+            somebody has said this is on credit, and the payment fields
+            only once they have said it is paid. */}
+        {isNew ? (
+          <Field
+            label="How is this invoice being paid?"
+            hint={basis ? undefined : "Pick one — this decides whether the Payment Tracker chases it."}
+          >
+            <div className="pt-terms">
+              <button
+                type="button"
+                className={"pt-term" + (basis === "paid" ? " is-on" : "")}
+                onClick={() => setBasis("paid")}
+              >
+                Already paid
+              </button>
+              <button
+                type="button"
+                className={"pt-term" + (basis === "credit" ? " is-on" : "")}
+                onClick={() => setBasis("credit")}
+              >
+                On credit
+              </button>
+            </div>
+          </Field>
+        ) : null}
+
+        {/* On a new bill this is the answer to "on credit" and is not
+            shown until that is said. A paid invoice with something still
+            outstanding gets it too, because the remainder has a due date
+            like any other balance. */}
+        {!isNew || basis === "credit" || (basis === "paid" && paidNow > 0 && paidNow < amount - 0.005) ? (
         <Field
           label="Credit period"
           hint={b.dueDate
@@ -369,22 +423,18 @@ export function BillForm({
             ))}
           </div>
         </Field>
+        ) : null}
 
-        {/* HAS THE MONEY ALREADY COME IN? Asked where the invoice is
-            being filed, because the answer changes three things at once:
+        {/* WHAT CAME IN, once the question above has been answered with
+            "already paid". The answer changes three things at once:
             whether it is chased, what the statement says, and whether
-            the customer is emailed a due date or thanked. */}
-        {isNew ? (
+            the customer is emailed a due date or thanked.
+
+            The tickbox that used to stand here is gone — it was the
+            thing that had to be noticed. */}
+        {isNew && paidAlready ? (
           <div className="stack">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={paidAlready}
-                onChange={(e) => setPaidAlready(e.target.checked)}
-              />
-              <span>Payment for this invoice has already been received</span>
-            </label>
-            {paidAlready ? (
+            {(
               <>
                 <div className="grid grid-2">
                   <Field
@@ -416,7 +466,7 @@ export function BillForm({
                     : `${moneyList(Math.max(0, amount - paidNow), b.currency)} will still be shown as owed, and the customer's copy will name both figures.`}
                 </p>
               </>
-            ) : null}
+            )}
           </div>
         ) : null}
 

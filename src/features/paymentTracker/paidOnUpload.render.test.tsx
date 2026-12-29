@@ -59,19 +59,33 @@ const show = (documents: typeof QUOTE[] = []) => {
   );
 };
 
-const tickPaid = () =>
-  fireEvent.click(screen.getByLabelText(/already been received/i, { selector: "input" }));
+/* The question is now two buttons with neither preselected, in place
+   of a tickbox that could be left alone without anybody deciding
+   anything. Both answers are driven the same way. */
+const tickPaid = () => fireEvent.click(screen.getByRole("button", { name: /^Already paid$/ }));
+const onCredit = () => fireEvent.click(screen.getByRole("button", { name: /^On credit$/ }));
 
 const saveIt = () => fireEvent.click(screen.getByRole("button", { name: /save|add/i }));
 
 describe("filing an invoice that has already been paid", () => {
-  it("asks the question at all", () => {
+  it("asks the question, with neither answer preselected", () => {
     show();
-    expect(screen.getByText(/Payment for this invoice has already been received/)).toBeTruthy();
+    expect(screen.getByText(/How is this invoice being paid\?/)).toBeTruthy();
+    const paid = screen.getByRole("button", { name: /^Already paid$/ });
+    const credit = screen.getByRole("button", { name: /^On credit$/ });
+    /* NEITHER IS ON. A default here is a guess the form makes on the
+       person's behalf and then never mentions again — which is how an
+       invoice already paid got filed as thirty-day credit and chased. */
+    expect(paid.className).not.toContain("is-on");
+    expect(credit.className).not.toContain("is-on");
   });
 
-  it("asks when it is due, as it always did", () => {
+  it("asks when it is due once it is told this is on credit", () => {
     show();
+    /* Not before: the credit period is the answer to "on credit", and
+       showing it unasked is what made it look already decided. */
+    expect(screen.queryByText(/Credit period/)).toBeNull();
+    onCredit();
     expect(screen.getByText(/Credit period/)).toBeTruthy();
     /* And it says WHEN that falls, not just "30 days". */
     expect(screen.getAllByText(/Payment due 16 Jan 2027/).length).toBeGreaterThan(0);
@@ -119,14 +133,85 @@ describe("filing an invoice that has already been paid", () => {
     expect(saveBill).not.toHaveBeenCalled();
   });
 
-  it("records nothing at all when the question is left alone", async () => {
-    /* The ordinary case must not change: an invoice filed to be chased. */
+  /* ── THE PREMISE OF THIS TEST IS DELIBERATELY REVERSED ───────────
+     It used to assert that leaving the question alone filed the invoice
+     to be chased. That WAS the bug: an invoice already paid, left alone
+     by somebody who did not notice the tickbox, got filed as unpaid and
+     emailed to the customer with a due date on it. Leaving it alone is
+     no longer an answer. */
+  it("will not file the invoice until the question is answered", async () => {
     show();
     saveIt();
+    await waitFor(() =>
+      expect(screen.getByText(/Say whether this invoice has been paid or is on credit/)).toBeTruthy());
+    expect(saveBill).not.toHaveBeenCalled();
+  });
+
+  it("files it to be chased when told it is on credit", async () => {
+    /* The ordinary case still has to be one click away. */
+    show();
+    onCredit();
+    saveIt();
     await waitFor(() => expect(saveBill).toHaveBeenCalled());
-    const saved = saveBill.mock.calls[0]?.[0] as { payments: unknown[]; status: string };
+    const saved = saveBill.mock.calls[0]?.[0] as { payments: unknown[]; status: string; dueDate: string };
     expect(saved.payments).toHaveLength(0);
     expect(saved.status).toBe("open");
+    /* AND IT CARRIES THE DUE DATE THE TRACKER CHASES. */
+    expect(saved.dueDate).toBe("2027-01-16");
+  });
+});
+
+describe("the credit period, once asked for", () => {
+  it("offers the usual terms and a free field for anything else", () => {
+    show();
+    onCredit();
+    for (const t of ["Immediate", "7 days", "15 days", "30 days", "90 days"]) {
+      expect(screen.getByRole("button", { name: t })).toBeTruthy();
+    }
+  });
+
+  it("moves the due date the tracker chases when the term changes", async () => {
+    show();
+    onCredit();
+    fireEvent.click(screen.getByRole("button", { name: "15 days" }));
+    /* 17 Dec + 15 days. The due date is what the follow-ups run off, so
+       changing the term has to move it and not merely be recorded. */
+    saveIt();
+    await waitFor(() => expect(saveBill).toHaveBeenCalled());
+    const saved = saveBill.mock.calls[0]?.[0] as { dueDate: string; creditDays: number };
+    expect(saved.creditDays).toBe(15);
+    expect(saved.dueDate).toBe("2027-01-01");
+  });
+
+  /* THE OTHER WAY THE DUE DATE MOVES. The term chips set it directly;
+     the invoice date sets it through the form's patch handler, which is
+     a separate path and was not covered. A corrected invoice date that
+     leaves the due date where it was puts the invoice into the
+     follow-up queue on the wrong day. */
+  it("moves the due date when the invoice date is corrected", async () => {
+    show();
+    onCredit();
+    fireEvent.change(screen.getByDisplayValue("2026-12-17"), { target: { value: "2026-12-20" } });
+    saveIt();
+    await waitFor(() => expect(saveBill).toHaveBeenCalled());
+    const saved = saveBill.mock.calls[0]?.[0] as { dueDate: string };
+    /* 20 Dec + the 30 days already chosen. */
+    expect(saved.dueDate).toBe("2027-01-19");
+  });
+
+  /* An invoice paid in full has nothing left to fall due. */
+  it("is not asked for when the whole invoice is already paid", () => {
+    show();
+    tickPaid();
+    expect(screen.queryByText(/Credit period/)).toBeNull();
+  });
+
+  /* A part payment does: the remainder is a balance like any other. */
+  it("is asked for when only part of it has been paid", () => {
+    show();
+    tickPaid();
+    fireEvent.change(screen.getByPlaceholderText("221250"), { target: { value: "100000" } });
+    expect(screen.getByText(/Credit period/)).toBeTruthy();
   });
 });
 
@@ -145,6 +230,7 @@ describe("saying which quotation an invoice bills", () => {
     /* One glance and no typing in the common case; still confirmed by a
        person, because the wrong quotation is worse than none. */
     show([QUOTE]);
+    onCredit();
     saveIt();
     await waitFor(() => expect(saveBill).toHaveBeenCalled());
     const saved = saveBill.mock.calls[0]?.[0] as { against: unknown };
@@ -158,6 +244,7 @@ describe("saying which quotation an invoice bills", () => {
        would leave money owed with nothing chasing it. */
     show([QUOTE]);
     fireEvent.change(screen.getByDisplayValue(/TZ\/QT\/2627\/0117/), { target: { value: "" } });
+    onCredit();
     saveIt();
     await waitFor(() => expect(saveBill).toHaveBeenCalled());
     expect((saveBill.mock.calls[0]?.[0] as { against: unknown }).against).toBeNull();

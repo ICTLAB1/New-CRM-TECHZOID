@@ -141,6 +141,44 @@ describe("the paperwork list", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  /* ── THE INVOICE ROW OPENS THE INVOICE ───────────────────────────
+     REPORTED: "now showing invoice but not able to click it to download
+     or show preview." A row naming an invoice that cannot be opened is
+     a row that sends the reader off to find the same invoice somewhere
+     else, which is the errand this list exists to save them. */
+  const billRow = {
+    id: "b1", number: "TTPL/2026-27/412", kind: "Tax invoice",
+    date: "2026-12-29", status: "Paid", amount: "71980",
+    currency: "INR", source: "bill" as const,
+  };
+
+  it("opens the file filed against an invoice row", () => {
+    const onOpenBill = vi.fn();
+    render(<DocumentsPanel documents={[billRow]} onOpenBill={onOpenBill} />);
+    fireEvent.click(screen.getByRole("button", { name: "TTPL/2026-27/412" }));
+    expect(onOpenBill).toHaveBeenCalledWith("b1", "TTPL/2026-27/412");
+  });
+
+  it("does not send a bill to the document navigator, which has nowhere to put it", () => {
+    const onOpen = vi.fn();
+    const onOpenBill = vi.fn();
+    render(<DocumentsPanel documents={[billRow]} onOpen={onOpen} onOpenBill={onOpenBill} />);
+    fireEvent.click(screen.getByRole("button", { name: "TTPL/2026-27/412" }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpenBill).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Copy on a bill, there being no screen to copy it from", () => {
+    const onCopy = vi.fn();
+    render(<DocumentsPanel documents={[billRow]} onCopy={onCopy} />);
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+  });
+
+  it("still leaves an invoice row plain when nothing can open it", () => {
+    render(<DocumentsPanel documents={[billRow]} />);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
   it("does not dress a row as a button where nothing can open it", () => {
     render(<DocumentsPanel documents={rows()} />);
     expect(screen.queryAllByRole("button")).toHaveLength(0);

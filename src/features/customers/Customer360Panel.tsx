@@ -31,7 +31,7 @@ export type AccountSection =
   | "people" | "activity" | "notes";
 
 export function Customer360Panel({
-  profile, unavailable = [], section = "all", onOpenDocument, onCopyDocument, onRefundAdvance, onApplyAdvance,
+  profile, unavailable = [], section = "all", onOpenDocument, onOpenBillFile, onCopyDocument, onRefundAdvance, onApplyAdvance,
   onDownloadAdvance, onSendAdvance, sendingAdvanceId, onRetractEntry, retractingId,
   onSendInvoice, sendingInvoiceId, onWhatsAppInvoice, onOpenInvoiceFile, settledBy,
 }: {
@@ -39,6 +39,8 @@ export function Customer360Panel({
   unavailable?: string[];
   section?: AccountSection;
   onOpenDocument?: (source: OpenableSource, id: string) => void;
+  /** Open the invoice PDF filed against a payment-tracker bill. */
+  onOpenBillFile?: (billId: string, label: string) => void;
   /** Copy one of this customer's documents, as a fresh draft. */
   onCopyDocument?: (source: OpenableSource, id: string) => void;
   onRefundAdvance?: (advanceId: string) => void;
@@ -155,6 +157,9 @@ export function Customer360Panel({
                taken against it. */
             settledBy={settledBy}
             onOpen={onOpenDocument}
+            /* So the invoice row opens the invoice, rather than naming
+               one and sending the reader off to find it again. */
+            onOpenBill={onOpenBillFile}
             onCopy={onCopyDocument}
           />
         )

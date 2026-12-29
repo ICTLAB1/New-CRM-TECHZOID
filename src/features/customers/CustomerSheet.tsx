@@ -460,20 +460,33 @@ export function CustomerSheet({
    * not need to come back into this tab to be looked at, and a link that
    * expires in minutes is the right shape for one.
    */
-  const openInvoiceFile = async (row: LedgerRow) => {
-    const billId = row.id.slice("invoice:".length);
+  /**
+   * Open the invoice PDF filed against one bill.
+   *
+   * TAKES THE BILL ID, not a statement row, because two places ask for
+   * the same thing: the statement's PDF button and the invoice's own row
+   * in the documents list above it. REPORTED, of that row: "now showing
+   * invoice but not able to click it to download or show preview" —
+   * which is the right instinct. A line naming an invoice should open
+   * the invoice; being told to go and find the same invoice again in a
+   * different panel is the sort of thing this list exists to stop.
+   *
+   * `busyKey` is what gets the spinner, so each caller can mark whatever
+   * it is that the person actually clicked.
+   */
+  const openFiledInvoice = async (billId: string, label: string, busyKey: string) => {
     /* CLAIMED ON THE CLICK, before either round trip below. A browser
        allows a new tab only while it can still see the click that asked
        for it, and that permission does not survive an await — so the
        old `window.open` down at the bottom was refused, silently, every
        single time. The button did nothing and said nothing. */
     const tab = openPendingTab();
-    setSendingFiled(row.id);
+    setSendingFiled(busyKey);
     try {
       const [newest] = await filedInvoices(billId);
       if (!newest) {
         tab.close();
-        toast(`No invoice file is filed against ${row.invoiceNo || row.label}. Upload it and it will show here.`, "warn");
+        toast(`No invoice file is filed against ${label}. Upload it and it will show here.`, "warn");
         return;
       }
       const url = await attachmentUrl(newest);
@@ -486,6 +499,9 @@ export function CustomerSheet({
       setSendingFiled("");
     }
   };
+
+  const openInvoiceFile = (row: LedgerRow) =>
+    openFiledInvoice(row.id.slice("invoice:".length), row.invoiceNo || row.label, row.id);
 
   /**
    * What each document has been paid, from the receipts taken against
@@ -1213,6 +1229,9 @@ export function CustomerSheet({
                template by itself: a tax invoice on somebody's phone is a
                document, and the number it goes to is a decision. */
             onOpenInvoiceFile={(row) => void openInvoiceFile(row)}
+                /* The same file, reached from the invoice's own row in
+                   the documents list above. */
+                onOpenBillFile={(billId, label) => void openFiledInvoice(billId, label, `bill:${billId}`)}
             settledBy={settledByDoc}
             onWhatsAppInvoice={currentUser ? (row) => setWhatsAppInvoice({
               billId: row.id.slice("invoice:".length),

@@ -122,6 +122,11 @@ describe("uploading an invoice a won deal already has", () => {
     vi.spyOn(tracker, "scanInvoice").mockResolvedValue({ fileName: "invoice.pdf", fields: SCAN });
     show();
     const dialog = await choose();
+    /* The bill will not file until somebody says whether it is paid or
+       on credit — see paidOnUpload.render.test.tsx. These three are
+       about the FILE being kept against the bill, so they answer it the
+       ordinary way and carry on. */
+    fireEvent.click(within(dialog).getByRole("button", { name: /^On credit$/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Add bill/ }));
 
     await waitFor(() => expect(uploaded).toHaveLength(1));
@@ -150,6 +155,11 @@ describe("uploading an invoice a won deal already has", () => {
     });
     show();
     const dialog = await choose();
+    /* The bill will not file until somebody says whether it is paid or
+       on credit — see paidOnUpload.render.test.tsx. These three are
+       about the FILE being kept against the bill, so they answer it the
+       ordinary way and carry on. */
+    fireEvent.click(within(dialog).getByRole("button", { name: /^On credit$/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Add bill/ }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]!.customerId).toBe("cust-7");
@@ -186,6 +196,11 @@ describe("uploading an invoice a won deal already has", () => {
     vi.spyOn(attachments, "uploadAttachment").mockRejectedValue(new Error("The bucket is full."));
     show();
     const dialog = await choose();
+    /* The bill will not file until somebody says whether it is paid or
+       on credit — see paidOnUpload.render.test.tsx. These three are
+       about the FILE being kept against the bill, so they answer it the
+       ordinary way and carry on. */
+    fireEvent.click(within(dialog).getByRole("button", { name: /^On credit$/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Add bill/ }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(await screen.findByText(/could not be attached.*bucket is full/i)).toBeTruthy();
