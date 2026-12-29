@@ -1,3 +1,4 @@
+import { arabicLabel } from "../documents/arabicLabels";
 import { reviewInviteHtml, reviewInviteText } from "./reviewInvite";
 import { automatedNotice, type AutomatedKind } from "./automated";
 /**
@@ -155,6 +156,16 @@ export interface EmailQuotation {
   /** Where a purchase order should be sent. Grounded in the terms: order
    *  confirmation is subject to receipt of a valid PO. */
   confirmTo?: string;
+  /**
+   * Print the Arabic beside the English on the fixed furniture.
+   *
+   * FOLLOWS THE DOCUMENT, never the customer's country. The editor
+   * already has a per-document Arabic switch, and a covering email in
+   * two languages carrying a PDF in one would look like a mistake in
+   * whichever language the reader trusted. One decision, taken once, on
+   * the document.
+   */
+  arabic?: boolean;
 }
 
 /**
@@ -368,6 +379,33 @@ const REVIEW_BRAND = { accent: SAFFRON, ink: BRAND_NAVY, muted: MUTED, rule: LIN
  * Sons" breaks the markup, and a quotation body is typed by hand into a
  * field that has never been constrained.
  */
+/**
+ * The Arabic beside an English label, or nothing at all.
+ *
+ * THE SAME SOURCE THE PDF USES — src/domain/documents/arabicLabels — so a
+ * term cannot be said one way on the quotation and another way in the
+ * email carrying it, and a term nobody has translated goes English-only
+ * in both rather than being guessed at in one.
+ *
+ * `dir="rtl"` on the span and nothing wider: marking the whole card RTL
+ * would flip the money columns, and a right-aligned column of figures
+ * beside a left-aligned one is how a total ends up read against the
+ * wrong row. The English stays the structure; the Arabic sits beside it.
+ */
+function arabicBeside(english: string, on: boolean | undefined): string {
+  if (!on) return "";
+  const ar = arabicLabel(english);
+  if (!ar) return "";
+  return `<span dir="rtl" style="font-size:0.92em;color:${MUTED};">${escapeHtml(ar)}</span>`;
+}
+
+/** The same, for the plain-text alternative: " — <arabic>" or "". */
+function arabicAfter(english: string, on: boolean | undefined): string {
+  if (!on) return "";
+  const ar = arabicLabel(english);
+  return ar ? ` \u2014 ${ar}` : "";
+}
+
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -705,28 +743,54 @@ function headlineHtml(company: EmailCompany, q: EmailQuotation, body: string): s
 }
 
 /** The figures a reader opens this to find. */
+/** Written once: this exact string is also the key its Arabic is looked up
+ *  under, so the sentence and its translation cannot drift apart. */
+const OFFER_CAVEAT =
+  "This is a quotation, not an invoice. No payment is due on it and no tax is payable until an invoice is raised.";
+
 function quoteSummaryHtml(company: EmailCompany, q: EmailQuotation): string {
-  const row = (ic: string, label: string, value: string) => {
+  /* The Arabic sits under the English rather than beside it: these cells
+     are `white-space:nowrap` so a figure never wraps mid-number, and a
+     second word on the same nowrap line would push the amount column off
+     a phone. */
+  const row = (ic: string, label: string, value: string, arKey = label) => {
     const mark = iconPic(company, ic, 19);
+    const ar = arabicBeside(arKey, q.arabic);
     return `<tr>
       ${mark ? `<td width="30" style="width:30px;padding:10px 0 10px 13px;" valign="middle">${mark}</td>` : `<td width="13" style="width:13px;">&nbsp;</td>`}
-      <td style="padding:10px 4px;font-size:12.5px;color:${INK};white-space:nowrap;border-bottom:1px solid ${LINE};" valign="middle">${escapeHtml(label)}</td>
+      <td style="padding:10px 4px;font-size:12.5px;color:${INK};white-space:nowrap;border-bottom:1px solid ${LINE};" valign="middle">${escapeHtml(label)}${ar ? `<br>${ar}` : ""}</td>
       <td style="padding:10px 12px 10px 4px;font-size:12.5px;font-weight:700;color:${INK};text-align:right;white-space:nowrap;border-bottom:1px solid ${LINE};" valign="middle">${escapeHtml(value)}</td>
     </tr>`;
   };
   const coins = iconPic(company, "row-total", 21);
 
-  return `${ribbonHtml(company, `${escapeHtml(q.label)} Summary`, BRAND_NAVY)}
+  /* The ribbon names the document, so its Arabic is the document's own
+     title — "عرض سعر" for a quotation — taken from the same table the
+     PDF's title comes from. */
+  const ribbonAr = q.arabic ? arabicLabel(q.label) : "";
+  const ribbonSummaryAr = q.arabic ? arabicLabel("Summary") : "";
+  /* THE ARABIC IN ITS OWN MARKED SPAN, like every other piece. Left
+     unmarked it is an RTL run sitting after a middle dot in a
+     left-to-right line, and the dot is neutral — which side of it the
+     separator lands on is then up to the client's bidi algorithm rather
+     than up to us. A test that checks every Arabic run is marked caught
+     this one; the first version of that test did not. */
+  const ribbonText = ribbonAr && ribbonSummaryAr
+    ? `${escapeHtml(q.label)} Summary &nbsp;·&nbsp; `
+      + `<span dir="rtl">${escapeHtml(`${ribbonAr} ${ribbonSummaryAr}`)}</span>`
+    : `${escapeHtml(q.label)} Summary`;
+
+  return `${ribbonHtml(company, ribbonText, BRAND_NAVY)}
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${SUM_W}"
          style="width:${SUM_W}px;border:1px solid ${LINE};border-radius:9px;background:${CARD};">
-    ${row("row-doc", `${q.label} No.`, q.number)}
+    ${row("row-doc", `${q.label} No.`, q.number, "No.")}
     ${row("row-date", "Date of Issue", q.date)}
     ${q.validUntil ? row("row-valid", q.validLabel, q.validUntil) : ""}
     <tr><td colspan="3" style="padding:9px;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;background:${CREAM};border-radius:7px;">
         <tr>
           ${coins ? `<td width="34" style="width:34px;padding:12px 0 12px 11px;" valign="middle">${coins}</td>` : `<td width="11">&nbsp;</td>`}
-          <td style="padding:12px 5px;font-size:16px;font-weight:700;color:${BRAND_NAVY};" valign="middle">Total</td>
+          <td style="padding:12px 5px;font-size:16px;font-weight:700;color:${BRAND_NAVY};" valign="middle">Total${arabicBeside("Total", q.arabic) ? `<br>${arabicBeside("Total", q.arabic)}` : ""}</td>
           <td style="padding:12px 12px 12px 5px;font-size:15px;font-weight:700;color:${BRAND_NAVY};text-align:right;" valign="middle">${escapeHtml(q.grand)}</td>
         </tr>
         ${/* THE AMOUNT IN WORDS, AND WHAT THIS DOCUMENT IS NOT. Both were
@@ -740,7 +804,15 @@ function quoteSummaryHtml(company: EmailCompany, q: EmailQuotation): string {
       </table>
     </td></tr>
     ${q.isOffer ? `<tr><td colspan="3" style="padding:0 12px 12px;font-size:12px;line-height:1.5;color:${MUTED};">
-      This is a quotation, not an invoice. No payment is due on it and no tax is payable until an invoice is raised.
+      ${escapeHtml(OFFER_CAVEAT)}
+      ${/* THE ONE SENTENCE THAT IS TRANSLATED. It is what stops a
+            quotation being filed as an invoice, paid, or entered as tax
+            payable — and it protects nobody who cannot read it. A UAE
+            finance clerk reading Arabic gets no warning at all from the
+            English alone. Its own paragraph, RTL, because a sentence
+            reads as a sentence or not at all. */ ""}
+      ${q.arabic && arabicLabel(OFFER_CAVEAT)
+        ? `<div dir="rtl" style="margin-top:6px;">${escapeHtml(arabicLabel(OFFER_CAVEAT))}</div>` : ""}
     </td></tr>` : ""}
   </table>`;
 }
@@ -979,9 +1051,13 @@ function itemsHtml(q: EmailQuotation): string {
   if (!q.items.length) return "";
   const num = `text-align:right;font-variant-numeric:tabular-nums;`;
 
+  const th = (label: string) => {
+    const ar = arabicBeside(label, q.arabic);
+    return `${label}${ar ? `<br>${ar}` : ""}`;
+  };
   const head = `<tr>
-    <th align="left"  style="padding:8px 6px;font-size:12px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE};">Item</th>
-    <th align="right" style="padding:8px 6px;font-size:12px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE};${num}">Amount</th>
+    <th align="left"  style="padding:8px 6px;font-size:12px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE};">${th("Item")}</th>
+    <th align="right" style="padding:8px 6px;font-size:12px;font-weight:600;color:${MUTED};border-bottom:1px solid ${RULE};${num}">${th("Amount")}</th>
   </tr>`;
 
   const rows = q.items.map((it, i) => {
@@ -1001,8 +1077,12 @@ function itemsHtml(q: EmailQuotation): string {
 
   /* Tax is always shown as its own line or lines. A single tax-inclusive
      figure with no split tells a finance team nothing and invites a call. */
+  /* Subtotal, VAT, discount — the names of the totals, which is exactly
+     what arabicLabels holds. One a UAE admin has renamed in Settings has
+     no Arabic and prints English alone, rather than printing the Arabic
+     for the name it used to have. */
   const money = q.moneyRows.map(([label, value]) => `<tr>
-    <td style="padding:5px 6px;font-size:14px;color:${MUTED};text-align:right;">${escapeHtml(label)}</td>
+    <td style="padding:5px 6px;font-size:14px;color:${MUTED};text-align:right;">${escapeHtml(label)}${arabicBeside(label, q.arabic) ? ` ${arabicBeside(label, q.arabic)}` : ""}</td>
     <td style="padding:5px 6px;font-size:14px;color:${INK};${num}">${escapeHtml(value)}</td>
   </tr>`).join("");
 
@@ -1010,7 +1090,7 @@ function itemsHtml(q: EmailQuotation): string {
     style="width:100%;border-collapse:collapse;margin:0 0 20px;">
     ${head}${rows}${money}
     <tr>
-      <td style="padding:10px 6px 0;font-size:14px;font-weight:700;color:${HEAD};text-align:right;border-top:2px solid ${HEAD};">Total</td>
+      <td style="padding:10px 6px 0;font-size:14px;font-weight:700;color:${HEAD};text-align:right;border-top:2px solid ${HEAD};">Total${arabicBeside("Total", q.arabic) ? ` ${arabicBeside("Total", q.arabic)}` : ""}</td>
       <td style="padding:10px 6px 0;font-size:14px;font-weight:700;color:${HEAD};border-top:2px solid ${HEAD};${num}">${escapeHtml(q.grand)}</td>
     </tr>
   </table>`;
@@ -1541,6 +1621,11 @@ export function buildEmailText(content: EmailContent): string {
         "This is a quotation, not an invoice. No payment is due on it and",
         "no tax is payable until an invoice is raised.",
       );
+      /* Unwrapped, on its own line: Arabic is right-to-left and hard
+         wrapping it at a guessed column, as the English above is wrapped,
+         breaks it in the middle of a phrase. Let the client wrap it. */
+      const ar = q.arabic ? arabicLabel(OFFER_CAVEAT) : "";
+      if (ar) out.push("", ar);
     }
 
     if (q.items.length) {
@@ -1554,9 +1639,15 @@ export function buildEmailText(content: EmailContent): string {
     }
 
     if (q.moneyRows.length) {
-      out.push("", ...q.moneyRows.map(([label, value]) => `  ${label}: ${value}`));
+      out.push("", ...q.moneyRows.map(
+        ([label, value]) => `  ${label}${arabicAfter(label, q.arabic)}: ${value}`,
+      ));
     }
-    out.push("", `  TOTAL: ${q.grand}`);
+    /* THE TEXT ALTERNATIVE GETS IT TOO. It is not a courtesy copy: it is
+       what a screen reader reads and what a client with HTML turned off
+       shows, and a reader who needs the Arabic is no less likely to be
+       one of those. */
+    out.push("", `  TOTAL${arabicAfter("Total", q.arabic)}: ${q.grand}`);
 
     out.push(
       "",

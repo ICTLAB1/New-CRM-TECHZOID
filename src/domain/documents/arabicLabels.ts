@@ -94,6 +94,30 @@ const LABELS: Record<string, string> = {
   "Customer Acceptance": "موافقة العميل",
   "Authorised Signatory": "التوقيع المعتمد",
   "TRN": "الرقم الضريبي",
+  "Item": "الصنف",
+  "Summary": "ملخص",
+  "No.": "رقم",
+  "Date of Issue": "تاريخ الإصدار",
+
+  /* ── THE ONE SENTENCE IN HERE, AND WHY IT EARNS ITS PLACE ──────────
+  
+     Everything above is a label. This is a sentence, which this file
+     otherwise refuses on the grounds that machine-translating prose onto
+     a document that commits the company to a price is inventing words
+     and attributing them to TechZoid.
+  
+     It is here because it is the line that PROTECTS the company, and it
+     protects nobody it cannot be read by. It stops a quotation being
+     filed as an invoice, paid, or entered as tax payable — and a UAE
+     finance clerk who reads Arabic and not English gets no warning at
+     all from an English-only version of it. A label losing its Arabic
+     costs a little clarity; this losing its Arabic costs the thing it
+     was written for.
+  
+     It is still fixed furniture: the same words on every quotation,
+     written once, never assembled from anything anybody typed. */
+  "This is a quotation, not an invoice. No payment is due on it and no tax is payable until an invoice is raised.":
+    "هذا عرض سعر وليس فاتورة. لا يستحق أي دفع بموجبه ولا تستحق أي ضريبة حتى تصدر فاتورة.",
 };
 
 /**

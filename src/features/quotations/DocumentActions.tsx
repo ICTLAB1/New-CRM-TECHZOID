@@ -336,6 +336,12 @@ export function DocumentActions({
     /* Only a real quotation is an offer. Saying "not an invoice" on a tax
        invoice would be a lie. */
     isOffer: docType === "quotation",
+    /* THE EMAIL FOLLOWS THE DOCUMENT. The same per-document switch that
+       makes the PDF bilingual makes its covering email bilingual, so the
+       two can never disagree — a two-language email carrying a
+       one-language PDF reads as a mistake in whichever language the
+       customer trusted. */
+    arabic: doc.arabic === true,
     confirmTo: currentUser?.email || undefined,
   };
 
