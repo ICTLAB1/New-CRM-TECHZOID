@@ -155,3 +155,53 @@ describe("the supplied artwork belongs to one legal person", () => {
     expect(src).toMatch(/const BANDED = m\.header\.suppliedArtwork/);
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────
+   WHAT SETTINGS SAVES HAS TO REACH THE PAGE.
+
+   A settings screen that writes somewhere the renderer never reads is
+   worse than no screen: somebody fills it in, sees it saved, and sends
+   a document that ignored every word of it.
+   ──────────────────────────────────────────────────────────────────── */
+describe("the UAE company's saved details reach the document", () => {
+  const withArm = (uaeArm: Record<string, unknown>) => {
+    const doc: any = {
+      number: "TZ/QT/2026-27/0353", date: "2026-12-28",
+      billName: "Elmar Marine Engineering LLC",
+      billCountry: "United Arab Emirates", currency: "AED", taxType: "none",
+      items: [{ id: "l1", description: "Autodesk AutoCAD", qty: 1, rate: 1000, gst: 0 }],
+    };
+    const settings = { ...SETTINGS, uaeArm };
+    return buildDocumentModel({
+      doc, settings, totals: computeDocument(doc, "Delhi"),
+      docType: "quote" as any, template: DEFAULT_DOC_TEMPLATE,
+      bankAccount: { name: "HDFC Bank Ltd", account: "50200058982457", ifsc: "HDFC0000331" },
+    });
+  };
+
+  it("puts the saved UAE email and website on the letterhead", () => {
+    const contact = withArm({
+      email: "accounts@techzoid.ae", website: "www.techzoid.ae",
+    }).header.contactLine;
+    expect(contact).toContain("accounts@techzoid.ae");
+    expect(contact).toContain("www.techzoid.ae");
+    /* The point of entering them: a UAE customer replying should not
+       land on the Indian company. */
+    expect(contact).not.toContain("techzoidtechnologies.com");
+  });
+
+  it("puts a saved TRN on the letterhead once VAT is registered", () => {
+    const reg = withArm({
+      registration: ["TRN 100123456700003", "Licence No. 42287 · Ajman Free Zone"],
+      tax: { kind: "vat", label: "VAT", rate: 5 },
+    }).header.registration.join(" ");
+    expect(reg).toContain("TRN 100123456700003");
+  });
+
+  /* Filling in one box must not wipe the ones taken from the papers. */
+  it("keeps the certified details for anything left blank", () => {
+    const m = withArm({ email: "accounts@techzoid.ae" });
+    expect(m.header.companyName).toBe("TECHZOID TECHNOLOGIES - F.Z.E");
+    expect(m.header.registration.join(" ")).toContain("42287");
+  });
+});
