@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { Confirm } from "../../components/Modal";
+import { DELETE_IS_ADMIN_ONLY, mayDelete } from "../../domain/permissions/mayDelete";
 import { IndianRupee } from "lucide-react";
 
 import { PageHead } from "../../app/AppShell";
@@ -8,7 +10,7 @@ import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { attachmentUrl, listAttachments } from "../../data/attachments";
 import {
-  cancelPurchaseBill, listPurchaseBills, payPurchaseBill, purchaseBillsAvailable,
+  cancelPurchaseBill, deletePurchaseBill, listPurchaseBills, payPurchaseBill, purchaseBillsAvailable,
 } from "../../data/purchaseBills";
 import {
   outstandingOf, payablesByVendor, taxShape, type PurchaseBill,
@@ -66,6 +68,9 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
   const [filter, setFilter] = useState<Filter>("unpaid");
   const [reloads, setReloads] = useState(0);
   const [paying, setPaying] = useState<PurchaseBill | null>(null);
+  /* Asked for separately, and never assumed: an outright delete is
+     confirmed by name, because there is nothing to undo it with. */
+  const [deleting, setDeleting] = useState<PurchaseBill | null>(null);
   /* Two steps, deliberately: which order, then the bill against it. */
   const [choosing, setChoosing] = useState(false);
   const [billing, setBilling] = useState<OrderChoice | null>(null);
@@ -302,6 +307,25 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
                             Pay
                           </button>
                         ) : null}
+                        {/* DELETE IS ADMIN-ONLY and deliberately last.
+                            Cancel is the ordinary way to undo a bill —
+                            it keeps the number and the trail — so this
+                            is for the row that should never have
+                            existed. Hidden rather than disabled for
+                            everyone else: a button that refuses reads
+                            as a fault in the CRM. The database refuses
+                            it too, whatever the browser shows. */}
+                        {mayDelete(currentUser) ? (
+                          <button
+                            type="button"
+                            className="row-open danger"
+                            disabled={busy === b.id}
+                            title={`Delete ${b.invoiceNo} outright. Cancel instead to keep it on the record.`}
+                            onClick={() => setDeleting(b)}
+                          >
+                            Delete
+                          </button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -311,6 +335,44 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
           </>
         )}
       </Card>
+
+      {/* NAMED, not "are you sure". The invoice number and the
+          vendor are what tell two rows apart in a list of forty, and
+          this is the one action with nothing to undo it. */}
+      <Confirm
+        open={!!deleting}
+        title="Delete this vendor invoice?"
+        body={<>
+          <strong>{deleting?.invoiceNo || "This invoice"}</strong>
+          {deleting?.vendorName ? <> from {deleting.vendorName}</> : null} will be
+          removed completely, along with its payment history. There is no undo.
+          <br /><br />
+          To keep it on the record instead, close this and cancel the invoice —
+          that keeps its number and its trail, which is what an auditor expects.
+        </>}
+        confirmLabel="Delete for good"
+        tone="danger"
+        onConfirm={() => {
+          const bill = deleting;
+          setDeleting(null);
+          if (!bill) return;
+          void (async () => {
+            setBusy(bill.id);
+            try {
+              await deletePurchaseBill(bill);
+              /* Re-read rather than splice the row out: a delete the
+                 database refused would otherwise vanish from the screen
+                 and come back on the next load. */
+              setReloads((n) => n + 1);
+            } catch (e) {
+              setProblem(e instanceof Error ? e.message : DELETE_IS_ADMIN_ONLY);
+            } finally {
+              setBusy("");
+            }
+          })();
+        }}
+        onCancel={() => setDeleting(null)}
+      />
 
       <ChooseOrderDialog
         open={choosing}

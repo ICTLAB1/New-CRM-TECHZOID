@@ -250,3 +250,38 @@ export async function payPurchaseBill(bill: PurchaseBill, payment: PurchasePayme
 export async function cancelPurchaseBill(bill: PurchaseBill): Promise<PurchaseBill> {
   return savePurchaseBill({ ...bill, status: "cancelled" });
 }
+
+/**
+ * Delete one outright, leaving nothing behind.
+ *
+ * ASKED FOR: "No delete options anywhere either", then "admin only can
+ * delete". Until now there was no delete call on this table at all —
+ * the row-level policy allowed one, but nothing in the CRM could ask
+ * for it, so a bill filed against the wrong order could only be
+ * cancelled and left sitting in the list.
+ *
+ * CANCEL REMAINS THE ORDINARY ROUTE, and the screen says so. This is
+ * for the row that should never have existed: a test entry, or a
+ * duplicate filed twice. After it there is nothing left to explain the
+ * gap, which is exactly why 085_admin_only_deletes narrows it to an
+ * Admin.
+ *
+ * THE DATABASE IS THE GUARD, not this function. Row-level security
+ * refuses a delete from anyone else whatever the browser believes, so
+ * the role is not re-checked here — a second check in the client would
+ * read as the real one and invite somebody to relax it.
+ */
+export async function deletePurchaseBill(bill: PurchaseBill): Promise<void> {
+  if (!bill?.id) return;
+  if (!hasBackend()) {
+    /* The demo list is the whole store when there is no backend. */
+    const at = (demo ?? []).findIndex((b) => b.id === bill.id);
+    if (at >= 0) (demo ?? []).splice(at, 1);
+    return;
+  }
+  const { error } = await getDb().from("purchase_bills").delete().eq("id", bill.id);
+  /* RLS reports a refusal as zero rows rather than an error, so a
+     caller that wants certainty re-reads the list. What must not happen
+     is a silent success message over a failed delete. */
+  if (error) throw new Error(error.message);
+}

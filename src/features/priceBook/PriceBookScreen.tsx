@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { roleMaySeeCost } from "../../domain/permissions/maySeeCost";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs } from "../../components/primitives";
 import { Confirm } from "../../components/Modal";
@@ -51,8 +52,12 @@ export function PriceBookScreen({
   company: string;
   role: Role;
 }) {
-  const privileged = role === "Admin" || role === "Manager";
-  const isAdmin = role === "Admin";
+  /* COST AND PROFIT ARE ADMIN-ONLY, which is what the price book's own
+     tables have enforced since 056. This line used to read Admin OR
+     Manager, so a Manager was offered three tabs the database would
+     then refuse to fill. See domain/permissions/maySeeCost. */
+  const privileged = roleMaySeeCost(role);
+  const isAdmin = roleMaySeeCost(role);
 
   const tabs = useMemo(
     () => [
