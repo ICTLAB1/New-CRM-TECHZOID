@@ -3,6 +3,9 @@ import { ChevronLeft } from "lucide-react";
 import { Button, Card, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
 import { MoreFields } from "../../components/MoreFields";
 import { SearchSelect } from "../../components/SearchSelect";
+import { listVendors, vendorsAvailable } from "../../data/vendors";
+import { applyVendor, vendorMatching } from "../../domain/purchasing/applyVendor";
+import type { Vendor } from "../../domain/purchasing/vendor";
 import { customerSubtitle } from "../../domain/customers/search";
 import { DocumentActions } from "./DocumentActions";
 import { FollowUpStrip } from "./FollowUpStrip";
@@ -190,6 +193,54 @@ export function DocumentEditor({
   /* Warned about, never resolved — see domain/tax/exportTax.ts. */
   const taxMismatch = exportPosture(doc.billCountry, doc.currency).mismatch;
   const isPo = docType === "purchase_order";
+
+  /**
+   * The vendor master, for the Supplier box on a purchase order.
+   *
+   * REPORTED: "why supplier list not coming here" — typing into Supplier
+   * offered nothing. Nothing was wrong with the master: this screen
+   * never had it. The box was a plain text input, so every purchase
+   * order had its supplier's name, GSTIN, address and state typed out
+   * again from a record the CRM already held — and the state is what
+   * decides CGST+SGST versus IGST on what they charge you.
+   *
+   * LOADED HERE, as VendorsScreen and RequisitionsScreen both do, rather
+   * than threaded down from the workbench: nothing above this editor
+   * holds vendors, and only a purchase order wants them.
+   */
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  useEffect(() => {
+    if (!isPo || !vendorsAvailable()) return undefined;
+    let live = true;
+    void listVendors(companyId ?? null)
+      .then((rows) => { if (live) setVendors(rows); })
+      /* A master that cannot be read leaves the typed box working, which
+         is what there was before. It is not worth an error here. */
+      .catch(() => { if (live) setVendors([]); });
+    return () => { live = false; };
+  }, [isPo, companyId]);
+
+  const vendorOptions = useMemo(
+    () => vendors.map((v) => ({
+      value: v.id,
+      label: v.name || "(no name)",
+      hint: [v.city, v.state].filter(Boolean).join(", "),
+      /* What somebody has to hand when they cannot recall the name: a
+         GSTIN off an invoice, or what the vendor actually supplies. */
+      keywords: [v.gstin, v.city, v.state, (v.brands ?? []).join(" ")]
+        .filter(Boolean).join(" "),
+    })),
+    [vendors],
+  );
+
+  /* The document carries a name, not an id, so the picker finds its own
+     selection again by name. See domain/purchasing/applyVendor. */
+  const pickedVendorId = vendorMatching(vendors, doc.vendorName)?.id ?? "";
+
+  const pickVendor = (id: string) => {
+    const vendor = vendors.find((v) => v.id === id) ?? null;
+    setDoc((d) => applyVendor(d, vendor));
+  };
   /* "As specified" is what every document starts with, so it is a
      placeholder and not somebody's decision. Only a term actually typed
      counts as a reason to keep the references group open. */
@@ -910,7 +961,33 @@ export function DocumentEditor({
                         taken from Settings — you do not type it here.
                       </p>
                       <div className="grid grid-2">
-                        <Field label="Supplier"><Input value={doc.vendorName ?? ""} onChange={set("vendorName")} placeholder="Distributor name" /></Field>
+                        <Field
+                          label="Supplier"
+                          hint={vendors.length
+                            ? "Pick one and their GSTIN, address and state come with it."
+                            : undefined}
+                        >
+                          {/* THE PICKER AND THE BOX, both. A supplier who
+                              is not on the master yet still has to be
+                              typeable — that is how most of them start —
+                              so choosing one fills the name in here and
+                              it stays correctable. */}
+                          {vendorOptions.length ? (
+                            <SearchSelect
+                              value={pickedVendorId}
+                              options={vendorOptions}
+                              onChange={pickVendor}
+                              title="Which supplier?"
+                              searchHint="Name, GSTIN, city, or what they supply"
+                              emptyLabel="Type one instead"
+                            />
+                          ) : null}
+                          <Input
+                            value={doc.vendorName ?? ""}
+                            onChange={set("vendorName")}
+                            placeholder="Distributor name"
+                          />
+                        </Field>
                         <Field label="Contact"><Input value={doc.vendorContact ?? ""} onChange={set("vendorContact")} /></Field>
                         <Field label="GSTIN"><Input className="mono" value={doc.vendorGstin ?? ""} onChange={set("vendorGstin")} /></Field>
                         <Field label="Phone"><Input value={doc.vendorPhone ?? ""} onChange={set("vendorPhone")} /></Field>
