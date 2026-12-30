@@ -71,6 +71,10 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
   /* Asked for separately, and never assumed: an outright delete is
      confirmed by name, because there is nothing to undo it with. */
   const [deleting, setDeleting] = useState<PurchaseBill | null>(null);
+  /* The filed bill being corrected. The order it answers comes from
+     the bill itself, so an invoice can be opened straight from this
+     list without going back through "which purchase order is this". */
+  const [editing, setEditing] = useState<PurchaseBill | null>(null);
   /* Two steps, deliberately: which order, then the bill against it. */
   const [choosing, setChoosing] = useState(false);
   const [billing, setBilling] = useState<OrderChoice | null>(null);
@@ -307,6 +311,21 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
                             Pay
                           </button>
                         ) : null}
+                        {/* CORRECTING WHAT WAS FILED. Cancelled bills are
+                            left out: a cancelled invoice is a statement
+                            that it should not have been filed, and
+                            editing one would resurrect a record the
+                            books have accounted for. */}
+                        {b.status !== "cancelled" ? (
+                          <button
+                            type="button"
+                            className="row-open"
+                            title={`Correct the figures on ${b.invoiceNo}`}
+                            onClick={() => setEditing(b)}
+                          >
+                            Edit
+                          </button>
+                        ) : null}
                         {/* DELETE IS ADMIN-ONLY and deliberately last.
                             Cancel is the ordinary way to undo a bill —
                             it keeps the number and the trail — so this
@@ -401,6 +420,27 @@ export function PurchaseInvoicesScreen({ companyId, currentUser, settings, purch
           companyId={companyId}
           settings={settings}
           onClose={() => { setBilling(null); setReloads((n) => n + 1); }}
+        />
+      ) : null}
+
+      {/* THE SAME DIALOG AS FILING, given the bill to correct. One form,
+          so the duplicate check, the tax-shape warning and the reader
+          behave identically whether an invoice is being filed or fixed. */}
+      {editing ? (
+        <PurchaseBillDialog
+          open
+          bill={editing}
+          order={{
+            id: editing.poId,
+            number: editing.poNumber,
+            vendorName: editing.vendorName,
+            vendorGstin: editing.vendorGstin,
+            currency: editing.currency,
+          }}
+          currentUser={{ id: currentUser.id, name: currentUser.name }}
+          companyId={companyId}
+          settings={settings}
+          onClose={() => { setEditing(null); setReloads((n) => n + 1); }}
         />
       ) : null}
 

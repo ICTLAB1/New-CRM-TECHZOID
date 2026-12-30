@@ -8,6 +8,7 @@ import { moneyList } from "../../domain/currency/format";
 import { checkFile } from "../../domain/attachments/files";
 import { attachmentsAvailable, uploadAttachment } from "../../data/attachments";
 import { blankPurchaseBill, savePurchaseBill } from "../../data/purchaseBills";
+import { editProblem, editWarnings, mayEditBill } from "../../domain/purchasing/editBill";
 import { scanPurchaseInvoice } from "../../data/paymentTracker";
 import { billFromScan } from "../../domain/purchasing/billFromScan";
 import { sendBillToAccountant, type BillNoticeApi } from "../../data/billNoticeSend";
@@ -51,10 +52,25 @@ import {
 
 
 
+/** A stored figure as the text box wants it; zero shows as empty. */
+const fig = (n: number | undefined) => (Number(n ?? 0) ? String(n) : "");
+
 export function PurchaseBillDialog({
-  open, order, currentUser, companyId, settings, api = integrations, onClose, onSaved,
+  open, order, bill: filed, currentUser, companyId, settings, api = integrations, onClose, onSaved,
 }: {
   open: boolean;
+  /**
+   * The bill being CORRECTED, when there is one.
+   *
+   * ASKED FOR: "now do the edit option for filed vendor bills".
+   *
+   * Absent, this dialog files a new invoice as it always has. Present,
+   * it opens that one for correction — the same form deliberately, not
+   * a second one: a bill corrected in a hurry is exactly the one that
+   * most needs the duplicate check and the tax-shape warning, and two
+   * forms would drift apart within a month.
+   */
+  bill?: PurchaseBill | null;
   /** The purchase order this invoice answers. Never absent. */
   order: {
     id: string; number: string; vendorName?: string; vendorGstin?: string; currency?: string;
@@ -74,7 +90,10 @@ export function PurchaseBillDialog({
   onSaved?: (bill: PurchaseBill) => void;
 }) {
   const toast = useToast();
-  const [b, setB] = useState<PurchaseBill>(() => blankPurchaseBill({
+  const editing = !!filed;
+  /* Mounted fresh each time the caller opens it, so the initialisers
+     below run against the bill in hand rather than a stale one. */
+  const [b, setB] = useState<PurchaseBill>(() => filed ? { ...filed } : blankPurchaseBill({
     ownerId: currentUser.id,
     companyId,
     poId: order.id,
@@ -97,6 +116,10 @@ export function PurchaseBillDialog({
    * billing ahead of delivery.
    */
   const [lines, setLines] = useState<BillLine[]>(() =>
+    /* CORRECTING A BILL STARTS FROM WHAT WAS FILED, not from the order
+       again: the lines already on it are the ones that were checked and
+       adjusted, and re-deriving them would throw that work away. */
+    filed?.lines?.length ? filed.lines.map((l) => ({ ...l })) :
     (order.items ?? []).map((it, i) => ({
       id: `bl-${i + 1}`,
       itemId: it.id,
@@ -107,7 +130,9 @@ export function PurchaseBillDialog({
       hsn: String(it.hsn ?? ""),
     })),
   );
-  const [withLines, setWithLines] = useState(true);
+  /* A bill filed without lines stays without them unless somebody adds
+     them: an empty list would read as "the supplier billed nothing". */
+  const [withLines, setWithLines] = useState(() => (editing ? !!filed?.lines?.length : true));
 
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -128,7 +153,13 @@ export function PurchaseBillDialog({
   /* Typed as text and converted on the way out: a number input that
      rewrites "1800" to 1800 while somebody is still typing "18000" is
      how a tax figure ends up an order of magnitude wrong. */
-  const [figures, setFigures] = useState({ taxable: "", cgst: "", sgst: "", igst: "", total: "" });
+  /* Seeded from the filed bill so a correction starts from what is on
+     the record. A blank box on an edit form reads as "this invoice has
+     no tax", which is a different claim from "nobody typed it yet". */
+  const [figures, setFigures] = useState(() => filed ? {
+    taxable: fig(filed.taxableValue), cgst: fig(filed.cgst), sgst: fig(filed.sgst),
+    igst: fig(filed.igst), total: fig(filed.total),
+  } : { taxable: "", cgst: "", sgst: "", igst: "", total: "" });
   const money = (s: string) => {
     const n = Number(String(s).trim());
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
@@ -146,8 +177,15 @@ export function PurchaseBillDialog({
     total: money(figures.total),
   }), [b, figures, lines, withLines]);
 
-  const problem = billProblem(current);
+  /* THE EDIT'S OWN OBJECTIONS COME FIRST. billProblem asks whether this
+     is a coherent invoice; these ask whether this CHANGE to an invoice
+     already on the record is one. A bill can be perfectly well-formed
+     and still not be a legitimate correction of what was filed. */
+  const blocked = editing && filed ? editProblem(filed, current) : "";
+  const locked = editing ? mayEditBill(filed ?? null) : { ok: true, why: "" };
+  const problem = locked.why || blocked || billProblem(current);
   const warning = billWarning(current);
+  const editNotes = editing && filed ? editWarnings(filed, current) : [];
   const worked = computedTotal(current);
 
   /**
@@ -200,6 +238,7 @@ export function PurchaseBillDialog({
     setError(null);
     try {
       const saved = await savePurchaseBill(current);
+      const what = editing ? "updated" : "filed";
 
       if (file) {
         try {
@@ -214,17 +253,25 @@ export function PurchaseBillDialog({
             kind: "Vendor invoice",
             note: saved.poNumber ? `Against ${saved.poNumber}` : "",
           });
-          toast(`${saved.invoiceNo} filed against ${saved.poNumber}, with ${file.name} attached.`, "good");
+          toast(`${saved.invoiceNo} ${what} against ${saved.poNumber}, with ${file.name} attached.`, "good");
         } catch (err) {
           /* THE BILL STANDS. Reported, not rolled back: it is what the
              accountant works from, and the file can be attached again. */
           toast(
-            `${saved.invoiceNo} filed, but the file could not be attached: ${err instanceof Error ? err.message : String(err)}`,
+            `${saved.invoiceNo} ${what}, but the file could not be attached: ${err instanceof Error ? err.message : String(err)}`,
             "bad",
           );
         }
       } else {
-        toast(`${saved.invoiceNo} filed against ${saved.poNumber}. No file attached yet.`, "warn");
+        /* On an edit the file that is already on the record stays
+           there — saying "no file attached yet" would read as having
+           lost it. */
+        toast(
+          editing
+            ? `${saved.invoiceNo} updated. The file already on it is unchanged.`
+            : `${saved.invoiceNo} filed against ${saved.poNumber}. No file attached yet.`,
+          editing ? "good" : "warn",
+        );
       }
 
       /* ── AND IT GOES TO THE ACCOUNTANT, BY ITSELF ─────────────────
@@ -236,26 +283,40 @@ export function PurchaseBillDialog({
          somebody hears about it. A send that fails is said out loud
          rather than swallowed, because an accountant who was never
          told is indistinguishable from one who was. */
-      let attachment: { base64: string; filename: string } | null = null;
-      if (file) {
-        try {
-          attachment = { base64: await fileAsBase64(file), filename: file.name };
-        } catch {
-          /* The notice still goes, and says the file is not on it. */
-          attachment = null;
+      /* ── THE NOTICE GOES ONCE, WHEN IT IS FILED ──────────────────
+         Asked for: "when purchase invoice is added here, it must
+         automatically go to kuldeep.k@techzoidtechnologies.com".
+
+         ADDED, not amended. An accountant who gets a fresh copy every
+         time somebody fixes a GSTIN stops reading them, and then the
+         one that mattered goes unread too. A correction worth telling
+         them about is flagged on the form instead, so the person making
+         it decides.
+
+         The edit warnings say so where it counts — changing the invoice
+         number means the copy they already filed carries the old one. */
+      if (!editing) {
+        let attachment: { base64: string; filename: string } | null = null;
+        if (file) {
+          try {
+            attachment = { base64: await fileAsBase64(file), filename: file.name };
+          } catch {
+            /* The notice still goes, and says the file is not on it. */
+            attachment = null;
+          }
         }
-      }
-      const notice = await sendBillToAccountant(api, {
-        bill: saved,
-        to: accountantEmail(settings),
-        attachment,
-        filedBy: currentUser.name,
-        companyId,
-      });
-      if (notice.emailed) {
-        toast(`Sent to ${notice.emailed}${notice.attached ? " with the invoice attached" : ", without the file"}.`, notice.attached ? "good" : "warn");
-      } else {
-        toast(`Filed, but not sent to the accountant: ${notice.error}`, "bad");
+        const notice = await sendBillToAccountant(api, {
+          bill: saved,
+          to: accountantEmail(settings),
+          attachment,
+          filedBy: currentUser.name,
+          companyId,
+        });
+        if (notice.emailed) {
+          toast(`Sent to ${notice.emailed}${notice.attached ? " with the invoice attached" : ", without the file"}.`, notice.attached ? "good" : "warn");
+        } else {
+          toast(`Filed, but not sent to the accountant: ${notice.error}`, "bad");
+        }
       }
 
       onSaved?.(saved);
@@ -273,15 +334,20 @@ export function PurchaseBillDialog({
     <Modal
       open
       side
-      title="The vendor's invoice"
-      description={`Against ${order.number}. The figures go to the accountant; the file is what they file.`}
+      title={editing ? "Correct this invoice" : "The vendor's invoice"}
+      description={editing
+        ? `${filed?.invoiceNo || "This invoice"}, against ${order.number}. `
+          + "Corrections only — the accountant is not sent a fresh copy."
+        : `Against ${order.number}. The figures go to the accountant; the file is what they file.`}
       unsavedChanges
       onClose={onClose}
       onSubmit={() => void save()}
       footer={
         <>
           <Button tone="quiet" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button tone="primary" loading={saving} onClick={() => void save()}>File this invoice</Button>
+          <Button tone="primary" loading={saving} disabled={editing && !locked.ok} onClick={() => void save()}>
+            {editing ? "Save the correction" : "File this invoice"}
+          </Button>
         </>
       }
     >
@@ -488,10 +554,29 @@ export function PurchaseBillDialog({
           </div>
         ) : null}
 
-        {!file ? (
+        {/* WHAT HAS ALREADY HAPPENED TO THIS BILL. Not refusals — an
+            accountant correcting a bill that has been paid is doing
+            something ordinary — but the record has been acted on, and
+            they should know before they save, not after. */}
+        {editNotes.length > 0 ? (
+          <div className="notice notice-warn">
+            <div className="stack">
+              {editNotes.map((n) => <span key={n}>{n}</span>)}
+            </div>
+          </div>
+        ) : null}
+
+        {!file && !editing ? (
           <p className="field-msg">
             It can be filed without the file and the file added later — but the accountant cannot
             make the entry until it is there.
+          </p>
+        ) : null}
+
+        {editing && !file ? (
+          <p className="field-msg">
+            The file already attached to this invoice stays as it is. Choosing one above adds
+            another rather than replacing it.
           </p>
         ) : null}
 
