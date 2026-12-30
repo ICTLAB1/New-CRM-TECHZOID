@@ -120,8 +120,13 @@ export function LineItemsEditor({
               {/* Multi-line: the design's description cell runs to five or six
                   lines of specification, and a single-line input silently
                   joined them into one. */}
+              {/* Three rows, not two. A licensing specification runs to
+                  five or six lines, and at two rows the box was always
+                  scrolled to the middle of its own text — which is what
+                  made it look, in the report, like it was overlapping the
+                  description above it. */}
               <Textarea
-                rows={2}
+                rows={3}
                 value={String(item.subDesc ?? "")}
                 onChange={(e) => setSpecs(item.id, e.target.value)}
                 placeholder="Specification, term, seat count — one per line, printed beneath the description"
@@ -141,7 +146,11 @@ export function LineItemsEditor({
                 <label className="label">Brand
                   <Input value={String(item.brand ?? "")} onChange={(e) => set(item.id, "brand", e.target.value)} />
                 </label>
-                <label className="label">Part / SKU
+                {/* Takes the whole row once the pane is narrow — see
+                    .field-wide. A part number read half-way is worse than
+                    one not shown: it is what gets quoted to the
+                    distributor. */}
+                <label className="label field-wide">Part / SKU
                   <Input value={String(item.sku ?? "")} onChange={(e) => set(item.id, "sku", e.target.value)} />
                 </label>
                 <label className="label">HSN / SAC

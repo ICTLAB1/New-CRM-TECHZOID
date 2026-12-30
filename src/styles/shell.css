@@ -1069,3 +1069,63 @@
 
   .toast-dock { bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* ── form fields measure their own column, not the window ──────────────
+   REPORTED on an iPad, with a screenshot of the quotation Items tab:
+   "Not properly adjusted". The Unit box read "Licen" and the Part / SKU
+   box "CFQ7TTC0L" of "CFQ7TTC0LH18:1:P1Y:Annual".
+
+   Nothing was wrong with the fields. The grids collapsed on the WIDTH OF
+   THE WINDOW while living in a pane that is less than half of it.
+
+   On an iPad in landscape the window is about 1180px. The sidebar takes
+   roughly 230 of it and `.split` divides what is left in two, so the form
+   is about 460px wide. `.grid-5` drops to two columns below 1100px — of
+   window — and 1180 is not below 1100, so five columns were laid out in
+   460px. Eighty-five pixels each, for a box holding "License".
+
+   The window was never the right thing to measure. A container query asks
+   the pane itself, so the same form behaves correctly whether it is beside
+   a preview, beside nothing, or on a phone.
+
+   ONLY THE FORM PANE IS A CONTAINER. `.split-preview` is sticky, and
+   containment on a sticky element's own box is the kind of thing that
+   works until it does not.
+
+   The viewport rules in base.css are left exactly as they are. They remain
+   the answer for a genuinely narrow WINDOW, and for any browser without
+   container queries these rules are simply skipped and nothing is worse
+   than it was before. Where both apply, these come later and win. */
+.split > :first-child { container-type: inline-size; container-name: pane; }
+
+/* ── WHERE EACH ROW FOLDS ─────────────────────────────────────────────
+   Set from what the boxes need, not from a round number, so a desktop
+   pane keeps its five-across density and only a genuinely cramped one
+   folds.
+
+   The five-column row is Qty, Unit, Rate, Disc %, Tax % — short values
+   that read fine at about 110px. Five of those plus four gaps needs
+   roughly 620px of pane.
+
+   The three-column row carries the part number, which needs nearer
+   145px a column to show anything useful, so it folds earlier, at
+   about 480px. */
+@container pane (max-width: 620px) {
+  .grid-5, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container pane (max-width: 480px) {
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A part number is the longest thing on that row and the one value
+     that must be read in full — it is what gets quoted back to the
+     distributor. "CFQ7TTC0LH18:1:P1Y:Annual" does not fit half a narrow
+     pane, so once the row has folded the SKU takes the whole width. */
+  .field-wide { grid-column: 1 / -1; }
+}
+
+/* One across. Below this a two-column row is no better than a
+   one-column one, and a half-width box cannot hold a rate and its
+   currency. */
+@container pane (max-width: 430px) {
+  .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: minmax(0, 1fr); }
+}
