@@ -1,6 +1,6 @@
 import {
   buildEmailHtml, buildEmailText,
-  type EmailCompany, type EmailProductGroup, type EmailSender,
+  type EmailCompany, type EmailContent, type EmailProductGroup, type EmailSender,
 } from "../integrations/emailTemplate";
 import { CERTIFICATION_NAMES } from "../integrations/emailIdentity";
 import { fill, valuesFor, type Values } from "./personalise";
@@ -319,11 +319,22 @@ export interface ProfileDraft {
   sender: EmailSender;
   company: EmailCompany;
   /** What the customer sees the attachment called. Named in the closing
-   *  line of the template, so it must match what actually attaches. */
-  attachmentName: string;
+   *  line of the template, so it must match what actually attaches —
+   *  and NULL when nothing does, as on the greeting mailshot. A name left
+   *  set there would promise the customer a file that never arrives. */
+  attachmentName: string | null;
   /** Used in the greeting when we know neither a person nor a company.
    *  Empty by default, which gives a bare "Hello,". */
   greetingFallback?: string;
+  /**
+   * A festival greeting at the top of the message — the flyer, in other
+   * words, when this mailshot is the New Year one.
+   *
+   * ON THE DRAFT, like `hero` and for the same reason: the banner needs an
+   * absolute https origin, and only the caller knows which origin the CRM
+   * is actually being served from. See bannerUrlFor in domain/greetings.
+   */
+  greeting?: EmailContent["greeting"];
   /**
    * The lines we supply, printed under the body with each vendor's mark.
    *
@@ -355,6 +366,9 @@ export function messageFor(draft: ProfileDraft, recipient: ProfileRecipient): Pr
     quotation: null,
     products: draft.products ?? null,
     hero: draft.hero ?? null,
+    /* The greeting sits above everything else in the template, which is
+       where a greeting belongs; absent on every other mailshot. */
+    greeting: draft.greeting ?? null,
     /* THE SAME FOR EVERY RECIPIENT, so they are not in `draft` as editable
        copy: the credentials are facts about the company rather than a note
        somebody writes per mailshot, and a block of claims that can be

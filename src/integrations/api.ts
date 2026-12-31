@@ -226,6 +226,10 @@ export interface IntegrationsApi {
      *  the client could name is a way to have the company's own mailbox
      *  invite replies elsewhere. The server resolves each of these. */
     replyTo?: "me" | "mailbox" | "company";
+    /** Whether the company profile PDF rides along. Defaults to true,
+     *  which is what this endpoint has always done; the New Year greeting
+     *  passes false, because it is a greeting and not a brochure. */
+    attach?: boolean;
   }): Promise<ProfileSendResult>;
   sendWhatsApp(to: string, message: string): Promise<void>;
   /**
@@ -402,6 +406,7 @@ export function netlifyApi(): IntegrationsApi {
         messages: request.messages,
         fromAccountId: request.fromAccountId ?? null,
         replyTo: request.replyTo ?? "me",
+        attach: request.attach !== false,
       });
     },
 

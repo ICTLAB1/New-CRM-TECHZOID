@@ -224,22 +224,37 @@ export async function handler(event) {
      that catches nothing reads as though the fallback is handled, which is
      worse than its absence. The real fallback is the initialiser. */
 
-  const { data: profile, error: profileErr } = await admin
-    .from("company_profiles")
-    .select("file_name, mime, bytes, content")
-    .eq("company_id", companyId)
-    .maybeSingle();
-  if (profileErr) return fail(event, 500, "Could not read the company profile.", profileErr.message);
-  if (!profile?.content) {
-    return fail(event, 400, "There is no company profile on file yet. Upload the PDF first.");
-  }
+  /* ── IS THERE AN ATTACHMENT AT ALL ─────────────────────────────────
+     This endpoint sends the company profile, and did so unconditionally.
+     It now also carries the New Year greeting, which attaches nothing: a
+     greeting arriving with a 1.2 MB brochure bolted to it is a brochure.
 
-  /* Re-checked here even though the upload checked it. This is the copy
-     that is about to be handed to a mail transport thirty times; a row that
-     has been edited by some other route since, or that predates a tightened
-     limit, must not become thirty bounced messages. */
-  const att = checkAttachment(profile.content, profile.file_name, MAX_ATTACHMENT);
-  if (!att.ok) return fail(event, 400, `The stored company profile cannot be sent: ${att.error}`);
+     DEFAULTS TO TRUE, so every existing caller — and an older browser tab
+     left open across the deploy — keeps the behaviour it had. Only a
+     caller that explicitly says `attach: false` gets a bare message. */
+  const wantsAttachment = body.attach !== false;
+
+  let att = { ok: true, attachment: null };
+  let profile = null;
+  if (wantsAttachment) {
+    const { data, error: profileErr } = await admin
+      .from("company_profiles")
+      .select("file_name, mime, bytes, content")
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (profileErr) return fail(event, 500, "Could not read the company profile.", profileErr.message);
+    profile = data;
+    if (!profile?.content) {
+      return fail(event, 400, "There is no company profile on file yet. Upload the PDF first.");
+    }
+
+    /* Re-checked here even though the upload checked it. This is the copy
+       that is about to be handed to a mail transport thirty times; a row that
+       has been edited by some other route since, or that predates a tightened
+       limit, must not become thirty bounced messages. */
+    att = checkAttachment(profile.content, profile.file_name, MAX_ATTACHMENT);
+    if (!att.ok) return fail(event, 400, `The stored company profile cannot be sent: ${att.error}`);
+  }
 
   const results = [];
   /* Set the moment Microsoft says the mailbox has uploaded too much for
@@ -341,7 +356,9 @@ export async function handler(event) {
        checkAttachment derives from the base64 length is an upper bound — it
        does not subtract the padding — and a screen that says "2.4 MB" should
        say what the file is, not what its encoding rounds up to. */
-    attachment: { name: att.attachment.name, bytes: profile.bytes || att.attachment.bytes },
+    attachment: att.attachment
+      ? { name: att.attachment.name, bytes: profile?.bytes || att.attachment.bytes }
+      : null,
     /* Present only when the mailbox ran out of upload budget partway
        through. The browser waits this long and sends the rest; nothing
        here is a limit the CRM imposes, it is Microsoft's window being

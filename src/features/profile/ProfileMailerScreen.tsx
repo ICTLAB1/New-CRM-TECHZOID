@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHead } from "../../app/AppShell";
 import { Button, Card, Chip, Empty, Field, Input, Select, Tabs, Textarea } from "../../components/primitives";
+import {
+  MAILSHOTS, NEW_YEAR_BODY, NEW_YEAR_SUBJECT, newYearGreeting, type MailshotId,
+} from "../../domain/outreach/newYearMail";
 import { useToast } from "../../components/Toast";
 import {
   CHUNK, PROFILE_BODY, PROFILE_HERO, PROFILE_SUBJECT, messagesFor, profileCallToAction,
@@ -82,8 +85,21 @@ export function ProfileMailerScreen({
   const [chosen, setChosen] = useState<Set<string>>(new Set(preselected ?? []));
   const [query, setQuery] = useState("");
   const [pasted, setPasted] = useState("");
+  /* WHICH MAILSHOT. The profile is the default because it is the one sent
+     all year; the greeting is live for a week and then is not. Switching
+     replaces the subject and body wholesale — including anything typed,
+     which is why the picker says what each one sends. */
+  const [mailshot, setMailshot] = useState<MailshotId>("profile");
   const [subject, setSubject] = useState(PROFILE_SUBJECT);
   const [body, setBody] = useState(PROFILE_BODY);
+
+  const pickMailshot = (id: MailshotId) => {
+    setMailshot(id);
+    setSubject(id === "new-year" ? NEW_YEAR_SUBJECT : PROFILE_SUBJECT);
+    setBody(id === "new-year" ? NEW_YEAR_BODY : PROFILE_BODY);
+  };
+
+  const greetingMail = mailshot === "new-year";
   const [previewOf, setPreviewOf] = useState(0);
 
   /* ── which mailbox this goes out from, and where replies land ──────
@@ -335,15 +351,23 @@ export function ProfileMailerScreen({
     body,
     sender,
     company,
-    attachmentName: info?.fileName ?? "company-profile.pdf",
+    /* NOTHING ATTACHED TO A GREETING. A new-year wish arriving with a
+       1.2 MB brochure bolted to it is a brochure. The template prints the
+       "Attached:" line from this field, so leaving it set would also
+       promise a file that never comes. */
+    attachmentName: greetingMail ? null : (info?.fileName ?? "company-profile.pdf"),
     /* The origin is this site, which is where the logos are served from.
        In a browser that is always known; the server never builds this
        draft, because the browser renders and the server only sends. */
-    products: emailProductGroups(),
-    hero: PROFILE_HERO,
+    /* WHAT WE SUPPLY, and WHY WE ARE WORTH IT: both belong on an
+       introduction and neither belongs on a greeting, which is not
+       selling anything. */
+    products: greetingMail ? null : emailProductGroups(),
+    hero: greetingMail ? null : PROFILE_HERO,
+    greeting: greetingMail ? newYearGreeting(window.location.origin) : null,
     /* The reply goes to the person sending it, which is the whole point of
        sending one message per recipient. */
-    callToAction: profileCallToAction(user.email ?? ""),
+    callToAction: greetingMail ? null : profileCallToAction(user.email ?? ""),
   };
 
   /* myNumber.number, not user.phone: the number in the signature follows
@@ -352,7 +376,7 @@ export function ProfileMailerScreen({
      from the one about to go out. */
   const messages = useMemo(
     () => messagesFor(draft, recipients),
-    [subject, body, recipients, info?.fileName, companyName, user.name, user.designation, user.email, myNumber.number],
+    [mailshot, subject, body, recipients, info?.fileName, companyName, user.name, user.designation, user.email, myNumber.number],
   );
 
   const preview: ProfileMessage | null = messages[Math.min(previewOf, Math.max(0, messages.length - 1))] ?? null;
@@ -427,7 +451,11 @@ export function ProfileMailerScreen({
 
   const blockers: string[] = [];
   if (!companyId) blockers.push("Choose a company first.");
-  if (!info) blockers.push("Upload the company profile PDF first.");
+  /* ONLY WHEN SOMETHING IS ACTUALLY ATTACHED. The greeting sends no file,
+     so a company that has never uploaded a profile can still wish its
+     customers a happy new year — and the server agrees, because it only
+     reads company_profiles when `attach` is true. */
+  if (!info && !greetingMail) blockers.push("Upload the company profile PDF first.");
   /* Listed as a blocker so the button is off and the reason sits with the
      other reasons, rather than the press being refused by the server. */
   if (BULK_EMAIL_PAUSED) blockers.push("Company profile mailshots are paused — see the note at the top of this screen.");
@@ -481,6 +509,8 @@ export function ProfileMailerScreen({
         batchId,
         fromAccountId: fromAccountId || null,
         replyTo: effectiveReplyTo,
+        /* A greeting attaches nothing — see the note on attachmentName. */
+        attach: !greetingMail,
         messages: piece.map((m) => ({
           email: m.email,
           customerId: m.customerId || undefined,
@@ -741,6 +771,26 @@ export function ProfileMailerScreen({
       {/* ── the words ──────────────────────────────────────────────── */}
       <Card title="The email">
         <div className="stack">
+          {/* WHICH MAILSHOT, above the words, because it replaces them.
+              Switching overwrites the subject and body — including
+              anything typed — so the choice is made before the typing
+              rather than after it. */}
+          <Field
+            label="What to send"
+            hint="Choosing one replaces the subject and the note below."
+          >
+            <Select
+              value={mailshot}
+              onChange={(e) => pickMailshot(e.target.value as MailshotId)}
+            >
+              {MAILSHOTS.map((m) => (
+                <option key={m.id} value={m.id}>{m.label}</option>
+              ))}
+            </Select>
+            <div className="muted" style={{ marginTop: 6 }}>
+              {MAILSHOTS.find((m) => m.id === mailshot)?.hint}
+            </div>
+          </Field>
           <Field
             label="Subject"
             hint="{{sender_company}} and {{company_name}} fill themselves in per recipient."

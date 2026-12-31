@@ -12,15 +12,55 @@ const on = (today: string, country?: string | null) =>
   greetingFor({ today, country }, [DIWALI_2026]);
 
 describe("what is live today", () => {
-  it("offers nothing, because nothing is registered", () => {
+  it("registers the New Year greeting and nothing else", () => {
     /* THE SWITCH. greetingFor only offers what FESTIVE_GREETINGS holds, so
-       an empty list is the greeting off everywhere at once: no banner, no
-       alt text, no plain-text greeting, and no tick box on the send dialog,
-       which appears only when there is something to send. */
-    expect(FESTIVE_GREETINGS).toEqual([]);
-    for (const day of ["2026-11-08", "2026-11-10", "2026-11-11", "2027-11-08"]) {
+       this list is the greeting on or off everywhere at once: the banner,
+       the alt text, the plain-text greeting and the tick box on the send
+       dialog, which appears only when there is something to send. */
+    expect(FESTIVE_GREETINGS.map((g) => g.id)).toEqual(["new-year-2027"]);
+  });
+
+  it("keeps Diwali 2026 off, a year after it was taken down", () => {
+    /* DIWALI_2026 stays in the file as a worked example. Being in the file
+       must not be the same as being live, or every greeting ever written
+       goes out forever. */
+    for (const day of ["2026-11-08", "2026-11-10", "2027-11-08"]) {
       expect(greetingFor({ today: day, country: "India" }), day).toBe(null);
     }
+  });
+
+  it("wishes a happy new year through the first week, then stops", () => {
+    for (const day of ["2026-12-31", "2027-01-01", "2027-01-07"]) {
+      expect(greetingFor({ today: day, country: "India" })?.id, day).toBe("new-year-2027");
+    }
+    /* A new-year wish on the 20th reads as a company working through a
+       list it started weeks ago. The table takes it off by itself. */
+    for (const day of ["2026-12-30", "2027-01-08", "2027-01-20"]) {
+      expect(greetingFor({ today: day, country: "India" }), day).toBe(null);
+    }
+  });
+
+  it("goes to the Emirates as well as to India, unlike Diwali", () => {
+    /* 1 January excludes nobody here, and the artwork names both arms. */
+    for (const country of ["India", "United Arab Emirates", ""]) {
+      expect(greetingFor({ today: "2027-01-01", country })?.id, country).toBe("new-year-2027");
+    }
+  });
+
+  it("carries the whole greeting in the alt text, not a description of a picture", () => {
+    const g = greetingFor({ today: "2027-01-01", country: "India" })!;
+    /* Outlook blocks images by default and a plain-text email has none at
+       all. A reader in either case is owed the greeting itself. */
+    expect(g.banner?.alt).toMatch(/Happy New Year 2027/);
+    expect(g.banner?.alt).toMatch(/TechZoid Technologies/);
+    expect(g.banner?.alt).not.toMatch(/image|picture|banner|flyer/i);
+  });
+
+  it("claims no attachment, so it may ride on a mail that carries none", () => {
+    const g = greetingFor({ today: "2027-01-01", country: "India" })!;
+    /* The greeting mailshot attaches nothing at all. Artwork reading
+       "Quotation Attached" would be a lie on it — see bannerAllowed. */
+    expect(bannerAllowed(g, { hasAttachment: false })).toBe(true);
   });
 });
 

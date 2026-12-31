@@ -85,17 +85,55 @@ export const DIWALI_2026: FestiveGreeting = {
 };
 
 /**
- * WHAT IS LIVE TODAY. Empty: Diwali 2026 is over and was taken off the day
- * after, rather than left to expire on its own date.
+ * New Year 2027.
  *
- * DIWALI_2026 is kept below as a worked example, not as something that can
+ * BOTH COUNTRIES, unlike Diwali. 1 January is not a national or religious
+ * festival anyone is excluded from here, and the artwork was drawn for
+ * both arms: it names TechZoid Technologies Private Limited and TECHZOID
+ * TECHNOLOGIES - F.Z.E side by side, with both websites along the foot.
+ * So it reads correctly to an Indian customer and to a customer in the
+ * Emirates, which is why there is one entry and not two.
+ *
+ * THE WINDOW STOPS ON THE 7th. A new-year wish in the first week is
+ * ordinary; the same words on the 20th read as a company working through
+ * a list it started weeks ago. The table takes it off by itself.
+ */
+export const NEW_YEAR_2027: FestiveGreeting = {
+  id: "new-year-2027",
+  name: "New Year greetings",
+  headline: "Happy New Year 2027",
+  line: "A new year of possibilities, innovation and stronger partnerships.",
+  from: "2026-12-31",
+  until: "2027-01-07",
+  countries: ["India", "United Arab Emirates"],
+  banner: {
+    /* A NEW FILENAME, per the note on the Diwali strip: Gmail's image
+       proxy caches hard, so a path is a version. */
+    path: "email/new-year-2027-flyer.jpg",
+    /* Square, not a strip — this one is the whole flyer. */
+    width: 1200,
+    height: 1200,
+    /* THE WORDS ON THE ARTWORK, in full. Outlook blocks images until the
+       reader asks, and a plain-text email has none at all; a reader in
+       either case is owed the greeting itself rather than a description
+       of a picture they cannot see. */
+    alt: "Happy New Year 2027 from TechZoid Technologies — a new year of possibilities, "
+      + "innovation and stronger partnerships. Thank you for your continued trust and support.",
+    /* Claims nothing about what the email carries, so it may go on any of
+       them — including the greeting mailshot, which attaches nothing. */
+  },
+};
+
+/**
+ * WHAT IS LIVE TODAY.
+ *
+ * DIWALI_2026 is kept above as a worked example, not as something that can
  * reach a customer — `greetingFor` only ever offers what is in this list,
  * so an entry removed from it is off everywhere at once: the banner, the
  * alt text, the plain-text greeting and the tick box on the send dialog,
- * which only appears when there is something to send. Next year's is one
- * line here plus its artwork.
+ * which only appears when there is something to send.
  */
-export const FESTIVE_GREETINGS: readonly FestiveGreeting[] = [];
+export const FESTIVE_GREETINGS: readonly FestiveGreeting[] = [NEW_YEAR_2027];
 
 /**
  * BLANK COUNTS AS INDIA, which is the convention the rest of this CRM
