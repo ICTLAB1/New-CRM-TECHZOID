@@ -68,6 +68,16 @@ describe("the artwork", () => {
     expect(() => readFileSync(`public${path}`)).not.toThrow();
   });
 
+  it("is where the standalone flyer page points too", () => {
+    /* public/brand/new-year-2027.html is the copy sent by hand, from
+       Outlook. It names the artwork by absolute URL, so moving the file
+       breaks it silently — which is exactly what happened once. */
+    const page = readFileSync("public/brand/new-year-2027.html", "utf8");
+    const src = page.match(/src="https:\/\/crm\.ttpldelhi\.com(\/[^"]+\.jpg)"/)?.[1];
+    expect(src, "the page must name the artwork").toBeTruthy();
+    expect(() => readFileSync(`public${src}`)).not.toThrow();
+  });
+
   it("stays small enough to arrive", () => {
     const bytes = readFileSync("public/email/new-year-2027-flyer.jpg").length;
     expect(bytes).toBeLessThan(400 * 1024);
