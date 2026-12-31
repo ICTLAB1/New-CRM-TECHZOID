@@ -336,6 +336,23 @@ export interface ProfileDraft {
    */
   greeting?: EmailContent["greeting"];
   /**
+   * WHY WORK WITH US, the pass-it-on line, and the review button.
+   *
+   * ALL THREE DEFAULT ON, because the profile mailshot is an
+   * introduction and they are what an introduction is for. Passing null
+   * takes one off — which the greeting does to all three. A new-year
+   * wish carrying a credentials block, a request to forward it to
+   * whoever does the buying, and a nudge to leave a Google review is a
+   * sales mail wearing a greeting, and it reads as one.
+   *
+   * UNDEFINED IS NOT NULL HERE. Undefined means "the usual"; null means
+   * "deliberately not". Collapsing the two would make every caller that
+   * omits them lose them.
+   */
+  highlights?: EmailContent["highlights"];
+  forwardNote?: EmailContent["forwardNote"];
+  reviewUrl?: string | null;
+  /**
    * The lines we supply, printed under the body with each vendor's mark.
    *
    * ON THE DRAFT rather than built inside messageFor, for the same reason
@@ -373,8 +390,11 @@ export function messageFor(draft: ProfileDraft, recipient: ProfileRecipient): Pr
        copy: the credentials are facts about the company rather than a note
        somebody writes per mailshot, and a block of claims that can be
        retyped per send is a block of claims nobody is keeping true. */
-    highlights: PROFILE_HIGHLIGHTS,
-    forwardNote: PROFILE_FORWARD_NOTE,
+    highlights: draft.highlights === undefined ? PROFILE_HIGHLIGHTS : draft.highlights,
+    forwardNote: draft.forwardNote === undefined ? PROFILE_FORWARD_NOTE : draft.forwardNote,
+    /* undefined leaves the template's own default in place; null is the
+       greeting saying "no review button on this one". */
+    reviewUrl: draft.reviewUrl,
     callToAction: draft.callToAction ?? null,
     /* DELIBERATELY NOT MARKED AUTOMATED. A person chose these recipients
        and pressed Send; the line that says a machine sent it would be

@@ -365,6 +365,13 @@ export function ProfileMailerScreen({
     products: greetingMail ? null : emailProductGroups(),
     hero: greetingMail ? null : PROFILE_HERO,
     greeting: greetingMail ? newYearGreeting(window.location.origin) : null,
+    /* The rest of the pitch, off on a greeting: the credentials block,
+       the "pass this to whoever does the buying" line, and the Google
+       review button. Undefined rather than null on the profile, which is
+       what leaves each one at its usual default. */
+    highlights: greetingMail ? null : undefined,
+    forwardNote: greetingMail ? null : undefined,
+    reviewUrl: greetingMail ? null : undefined,
     /* The reply goes to the person sending it, which is the whole point of
        sending one message per recipient. */
     callToAction: greetingMail ? null : profileCallToAction(user.email ?? ""),

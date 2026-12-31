@@ -16,6 +16,10 @@ const draftFor = (greeting: ReturnType<typeof newYearGreeting> | null) => ({
   company,
   attachmentName: null,
   greeting,
+  /* What the screen sends for a greeting. */
+  highlights: null,
+  forwardNote: null,
+  reviewUrl: null,
 });
 
 const oneRecipient = recipientsFromCustomers(
@@ -102,6 +106,29 @@ describe("the message that actually goes out", () => {
     expect(msg.html).toContain("/email/new-year-2027-flyer.jpg");
   });
 
+  it("carries none of the pitch the profile mail carries", () => {
+    /* CHECKED ON THE RENDERED EMAIL, not on the screen's wiring. The
+       wiring test passed while all three of these were still printing:
+       asserting that a prop is set is not the same as asserting the
+       customer does not receive the block. */
+    expect(msg.html).not.toMatch(/WHY WORK WITH US/i);
+    expect(msg.html).not.toMatch(/ISO 9001/);
+    expect(msg.html).not.toMatch(/pass this on/i);
+    expect(msg.html).not.toMatch(/Review us on Google/i);
+    expect(msg.html).not.toMatch(/How did we do/i);
+  });
+
+  it("says the same in the plain-text part", () => {
+    expect(msg.message).not.toMatch(/ISO 9001/);
+    expect(msg.message).not.toMatch(/pass this on/i);
+    expect(msg.message).not.toMatch(/review/i);
+  });
+
+  it("still keeps the sender's own signature", () => {
+    /* Stripping the pitch must not strip the person sending it. */
+    expect(msg.html).toContain("Abhinav");
+  });
+
   it("promises no attachment, because none is coming", () => {
     /* The template prints an "Attached:" line from attachmentName. Left
        set on a greeting it would promise a file that never arrives. */
@@ -121,6 +148,20 @@ describe("the two mailshots", () => {
     for (const m of MAILSHOTS) {
       expect(m.hint.length, m.id).toBeGreaterThan(10);
     }
+  });
+});
+
+describe("the profile mailshot is untouched", () => {
+  it("still carries its credentials, forward line and review button", () => {
+    /* The three became optional for the greeting's sake. Omitted, every
+       existing caller must get exactly what it got before — undefined
+       means "the usual", not "off". */
+    const msg = messageFor({
+      subject: "x", body: "y", sender, company, attachmentName: "profile.pdf",
+    } as never, ravi);
+    expect(msg.html).toMatch(/WHY WORK WITH US/i);
+    expect(msg.html).toMatch(/pass this on/i);
+    expect(msg.html).toMatch(/Review us on Google|How did we do/i);
   });
 });
 
