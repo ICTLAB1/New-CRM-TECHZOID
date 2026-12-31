@@ -1427,12 +1427,27 @@ export function buildEmailHtml(content: EmailContent): string {
   const greetingHtml = !content.greeting
     ? ""
     : banner
-      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 18px;">
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 4px;">
            <tr>
-             <td>
+             <td align="center">
                <img src="${escapeHtml(banner.src)}" alt="${escapeHtml(banner.alt)}"
                     width="564"
-                    style="display:block;width:100%;max-width:564px;height:auto;border:0;border-radius:6px;" />
+                    style="display:block;width:100%;max-width:564px;height:auto;border:0;border-radius:8px;" />
+             </td>
+           </tr>
+           ${/* A SHORT RULE RATHER THAN A FULL ONE. The artwork ran
+                straight into "Dear ...", which read as two things
+                stacked rather than one letter. A centred hairline a
+                fraction of the width settles the join without drawing a
+                line across the page — and it is a table cell with a
+                background, not a border, because Outlook renders
+                through Word and thins hairline borders away to
+                nothing. */ ""}
+           <tr>
+             <td align="center" style="padding:18px 0 16px;">
+               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="56">
+                 <tr><td style="width:56px;height:2px;background:${ACCENT};font-size:0;line-height:0;">&nbsp;</td></tr>
+               </table>
              </td>
            </tr>
          </table>`
