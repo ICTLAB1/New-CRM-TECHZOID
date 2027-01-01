@@ -101,6 +101,13 @@ export async function testVerificationConnection(): Promise<{ ok: boolean; messa
 /** Which integrations are switched on, as booleans. Never any part of a
  *  key — see netlify/functions/integration-status.mjs. */
 export interface IntegrationStatus {
+  /* The two that decide whether WhatsApp works. Every message goes
+     through the Sender relay now; `whatsappDocLinks` is whether a
+     message carrying a PDF can be sent at all. */
+  whatsappRelay: boolean;
+  whatsappDocLinks: boolean;
+  /* The old transports, switched off behind the relay. Still reported
+     while they are still in the tree. */
   whatsappDirect: boolean;
   whatsappTemplates: boolean;
   verification: boolean;

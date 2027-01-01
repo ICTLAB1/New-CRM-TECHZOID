@@ -468,134 +468,162 @@ function WhatsAppPanel({ status }: { status: IntegrationStatus | null }) {
   return (
     <Card title="WhatsApp" actions={<Chip tone="neutral" dot={false}>Optional</Chip>}>
       <p className="muted" style={{ marginTop: 0 }}>
-        There are <strong>two</strong> WhatsApp channels here and they are set up separately, because they do
-        different jobs and WhatsApp treats them differently. Connecting one does not connect the other.
-        Neither is required: every WhatsApp dialog always offers <strong>Open in WhatsApp instead</strong>,
-        which needs no setup at all.
+        Every WhatsApp message the CRM sends &mdash; a quotation, a follow-up, a receipt, a reminder, the
+        company profile, or something typed by hand &mdash; goes out through the <strong>WhatsApp
+        Sender</strong>. That is deliberate: the Sender keeps every customer conversation in one chat panel,
+        so an admin can see what was said. A message sent straight to Meta would reach the customer and
+        appear nowhere internally.
+      </p>
+      <p className="muted">
+        Not required. Every WhatsApp dialog still offers <strong>Open in WhatsApp instead</strong>, which
+        needs no setup at all.
       </p>
 
+      {/* ── WHAT IS ACTUALLY SET, READ LIVE ───────────────────────────
+          This used to be reachable only by opening /api/integration-status
+          in a browser, which always answered "Sign in required." — the
+          address bar sends no bearer token. The answer belongs on the page
+          that asks the question. */}
       <div style={{ marginTop: 18 }}>
-        <div className="row-tight">
-          <span className="eyebrow">1 · Send now — free text, by hand</span>
-          {status ? (
-            <Chip tone={status.whatsappDirect ? "good" : "neutral"}>
-              {status.whatsappDirect ? "Connected" : "Not connected"}
-            </Chip>
-          ) : null}
+        <span className="eyebrow">What is set right now</span>
+        <div className="stack" style={{ marginTop: 10 }}>
+          <div className="row-tight">
+            <span>WhatsApp relay</span>
+            {status ? (
+              <Chip tone={status.whatsappRelay ? "good" : "warn"}>
+                {status.whatsappRelay ? "ready" : "not set"}
+              </Chip>
+            ) : <Chip tone="neutral">cannot be read</Chip>}
+          </div>
+          <div className="row-tight">
+            <span>PDF links</span>
+            {status ? (
+              <Chip tone={status.whatsappDocLinks ? "good" : "warn"}>
+                {status.whatsappDocLinks ? "ready" : "not set"}
+              </Chip>
+            ) : <Chip tone="neutral">cannot be read</Chip>}
+          </div>
         </div>
-        <p className="muted" style={{ marginTop: 8 }}>
-          The <strong>Send now</strong> button on a quotation, proforma or renewal reminder. Whatever is typed,
-          sent immediately, from a number you link by scanning a QR code — the same pairing as WhatsApp Web.
+        <p className="muted" style={{ marginTop: 10 }}>
+          Read from the Function App each time this page loads, so reload after changing anything.
+          <strong> Ready</strong> means the setting is present &mdash; not that WhatsApp has accepted it.
         </p>
+      </div>
+
+      <div style={{ marginTop: 24 }}>
+        <span className="eyebrow">1 &middot; The relay key &mdash; without it nothing sends</span>
         <ol className="steps" style={{ marginTop: 10 }}>
           <li className="step">
             <div className="step-body">
-              {/* NAMED, because "a QR-linked provider" sent at least one
-                  admin looking for a token they already had. This channel
-                  calls gate.whapi.cloud — see netlify/functions/whatsapp-send.mjs —
-                  so a token from anywhere else will not work in it. */}
-              <div className="step-title">Open an account with Whapi.Cloud and link the number</div>
+              <div className="step-title">Add the key in Azure</div>
               <div>
-                That is the service this channel calls. Use the number customers should see the message coming
-                from: in the Whapi dashboard, scan the QR code from WhatsApp on that phone
-                (Settings → Linked Devices).
+                Function App techzoid-fn-web7gna6q5rns &rarr; Environment variables &rarr;{" "}
+                <code className="mono">WA_SENDER_API_KEY</code>, then press <strong>Apply</strong>, which
+                restarts the app. The value is the Sender&rsquo;s own API key, from the Sender&rsquo;s
+                settings &mdash; it is sent as the <code className="mono">x-api-key</code> header and is
+                never stored in the CRM or shown on any screen.
               </div>
             </div>
           </li>
           <li className="step">
             <div className="step-body">
-              <div className="step-title">Add the token in Azure</div>
+              <div className="step-title">Let the Function App reach the Sender</div>
               <div>
-                Function App techzoid-fn-web7gna6q5rns → Environment variables → <code className="mono">WHATSAPP_API_TOKEN</code>,
-                then press Apply. This is a Whapi token and <strong>not</strong> the Interakt key from channel 2 —
-                different company, different API. Neither key works in the other channel.
+                Outbound access to <code className="mono">wa.techzoidtechnologies.com</code>. If the key is
+                right and messages still fail with &ldquo;could not be reached&rdquo;, this is why.
               </div>
             </div>
           </li>
         </ol>
-        {/* Only when it is actually the problem. "Not connected" says the
-            variable is unset; it cannot say why, and every one of these has
-            caught somebody who was sure they had set it. */}
-        {status && !status.whatsappDirect ? (
-          <div className="notice" style={{ marginTop: 12 }}>
+        {status && !status.whatsappRelay ? (
+          <div className="notice notice-warn" style={{ marginTop: 12 }}>
             <span>
-              <strong>Set it and this still says Not connected?</strong> This line is read live from the Function
-              App each time the page loads, so reload first. Then check that the variable is on
-              <strong> techzoid-fn-web7gna6q5rns</strong> and not on the Static Web App; that
-              <strong> Apply</strong> was pressed afterwards, which restarts the app; that the name is exactly{" "}
-              <code className="mono">WHATSAPP_API_TOKEN</code> with no stray space or lowercase letter; and that
-              the value is not blank. Channel 2 below reads the same way, so if it shows Connected the mechanism
-              is working and only this one variable is missing.
+              <strong>Set it and this still says not set?</strong> Reload the page first &mdash; this is read
+              live. Then check the variable is on <strong>techzoid-fn-web7gna6q5rns</strong> and not on the
+              Static Web App; that <strong>Apply</strong> was pressed afterwards; that the name is exactly{" "}
+              <code className="mono">WA_SENDER_API_KEY</code> with no stray space or lowercase letter; and
+              that the value is not blank. A variable set to an empty string reads as not set here, on
+              purpose &mdash; it is the commonest way to believe a key is set when nothing will send.
             </span>
           </div>
         ) : null}
+      </div>
+
+      <div style={{ marginTop: 24 }}>
+        <span className="eyebrow">2 &middot; PDF links &mdash; needed by anything carrying a document</span>
+        <p className="muted" style={{ marginTop: 8 }}>
+          A quotation, proforma, receipt voucher, tax invoice or company profile carries its PDF at the top of
+          the message. The Sender is given a <strong>link</strong> that Meta fetches the file from, so the CRM
+          has to be able to mint one and serve it. Without both settings below, those five are refused before
+          anything goes out &mdash; which is right, but it is not obvious from anywhere else. Plain messages
+          with no attachment are unaffected.
+        </p>
+        <ol className="steps" style={{ marginTop: 10 }}>
+          <li className="step">
+            <div className="step-body">
+              <div className="step-title">Both on the same Function App</div>
+              <div>
+                <code className="mono">JWT_SECRET</code> signs the link, and{" "}
+                <code className="mono">CRM_PUBLIC_URL</code> is where it is served from &mdash; for this CRM{" "}
+                <code className="mono">https://crm.ttpldelhi.com</code>. It must start with{" "}
+                <code className="mono">https://</code>: over plain http the customer&rsquo;s document would
+                cross the open internet in the clear, so the CRM refuses to mint the link at all.
+              </div>
+            </div>
+          </li>
+        </ol>
         <div className="notice" style={{ marginTop: 12 }}>
           <span>
-            <strong>Worth knowing:</strong> QR-linked services are not WhatsApp&rsquo;s official business channel —
-            they automate WhatsApp Web. Cheaper and quicker to set up than the official Business API, at the risk
-            of the number being logged out or restricted without warning.
+            <strong>How safe the link is.</strong> It is unguessable, names one document, and stops working
+            after 48 hours &mdash; after which the file is deleted. What protects it is the signature, not the
+            fact that nobody knows the address. Changing <code className="mono">JWT_SECRET</code> revokes every
+            outstanding link at once.
           </span>
         </div>
       </div>
 
       <div style={{ marginTop: 24 }}>
-        <div className="row-tight">
-          <span className="eyebrow">2 · Automatic follow-ups — approved templates</span>
-          {status ? (
-            <Chip tone={status.whatsappTemplates ? "good" : "neutral"}>
-              {status.whatsappTemplates ? "Connected" : "Not connected"}
-            </Chip>
-          ) : null}
+        <span className="eyebrow">3 &middot; Before a customer receives anything</span>
+        <div className="notice" style={{ marginTop: 10 }}>
+          <span>
+            A customer only ever receives a message if <strong>they have agreed to be contacted on
+            WhatsApp</strong> is ticked on their record. An unticked box is not consent, and neither is a
+            record that predates the question.
+          </span>
         </div>
-        <p className="muted" style={{ marginTop: 8 }}>
-          The chasers that go out on their own days after a quotation was sent. These land long after the last
-          message, which puts them outside Meta&rsquo;s 24-hour window — and out there <strong>only templates
-          approved in advance may be sent</strong>. That is Meta&rsquo;s rule, not this CRM&rsquo;s, and it is why this
-          channel is a different provider and a different key from the one above.
-        </p>
-        <ol className="steps" style={{ marginTop: 10 }}>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Get three templates approved</div>
-              <div>
-                In Interakt. Meta&rsquo;s review usually takes a day or two, so start here. Each template must take
-                exactly three variables, in this order: <code className="mono">{"{{1}}"}</code> who it is addressed
-                to, <code className="mono">{"{{2}}"}</code> the quotation number, <code className="mono">{"{{3}}"}</code> a date.
-              </div>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Add the key in Azure</div>
-              <div>
-                Function App techzoid-fn-web7gna6q5rns → Environment variables → <code className="mono">INTERAKT_API_KEY</code> — the
-                Secret Key from Interakt — then press Apply.
-              </div>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Name the templates in Settings → Follow-ups</div>
-              <div>
-                The key alone sends nothing: the follow-up needs to know which approved template to use. Delivery
-                status — sent, delivered, read — is set up on that same panel.
-              </div>
-            </div>
-          </li>
-        </ol>
         <div className="notice" style={{ marginTop: 12 }}>
           <span>
-            A customer only ever receives these if <strong>they have agreed to be contacted on WhatsApp</strong> is
-            ticked on their record. An unticked box is not consent, and neither is a record that predates the question.
+            Messages sent more than 24 hours after the customer last wrote must use a <strong>template
+            approved by Meta in advance</strong>. That is Meta&rsquo;s rule, not this CRM&rsquo;s. The
+            templates and their blanks are listed in Settings &rarr; Follow-ups; a template awaiting approval
+            is reported as such rather than sent.
           </span>
         </div>
       </div>
 
+      {/* THE OLD CHANNELS. Reported only while they are still set, so that
+          somebody who configured them years ago is told they are no longer
+          used, rather than left wondering why the panel stopped mentioning
+          a key they can still see in Azure. */}
+      {status && (status.whatsappDirect || status.whatsappTemplates) ? (
+        <div className="notice" style={{ marginTop: 24 }}>
+          <span>
+            <strong>Two old keys are still set and no longer used.</strong>{" "}
+            {status.whatsappDirect ? <code className="mono">WHATSAPP_API_TOKEN</code> : null}
+            {status.whatsappDirect && status.whatsappTemplates ? " and " : null}
+            {status.whatsappTemplates ? <code className="mono">INTERAKT_API_KEY</code> : null}
+            {" "}were the Whapi and Interakt channels this CRM used before everything moved to the Sender.
+            Nothing reads them now. They can be removed from the Function App whenever convenient; leaving
+            them does no harm.
+          </span>
+        </div>
+      ) : null}
+
       <div className="notice" style={{ marginTop: 18 }}>
         <span>
-          Neither channel can be tested without sending a real message to a real person, so the CRM doesn&rsquo;t
-          pretend to: the first send is the test. <strong>Connected</strong> above means the key is set — not that
-          WhatsApp has accepted it.
+          WhatsApp cannot be tested without sending a real message to a real person, so the CRM doesn&rsquo;t
+          pretend to: the first send is the test. The message and its delivery &mdash; sent, delivered, read or
+          failed &mdash; are recorded against the record it was about.
         </span>
       </div>
     </Card>
