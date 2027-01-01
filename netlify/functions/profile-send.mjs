@@ -72,20 +72,47 @@ export async function handler(event) {
     return fail(event, 400, `Send at most ${MAX_PER_REQUEST} at a time — the list is sent in pieces.`);
   }
 
-  /* VALIDATED BEFORE ANYTHING IS SENT, all of it. A list where the fourth
-     address is malformed must fail before the first three go out, or the
-     person has to work out which half of their list is in an inbox. */
+  /* ── ONE BAD ADDRESS SKIPS ONE PERSON, NOT THE REST ───────────────
+     This used to `return fail(...)` on the first unusable recipient, on
+     the reasoning that a half-sent list is worse than an unsent one.
+     That reasoning was wrong, because the list is NOT sent in one
+     request: the browser sends it six at a time. So a run of 279 put 84
+     messages in inboxes and then stopped dead on
+     "nischaldatta2012@gmail" — exactly the half-sent list the rule was
+     meant to prevent, with no way to finish it and nothing saying who
+     had already had one.
+
+     Each of the checks below is about ONE recipient and nobody else, so
+     it now marks that one and the loop carries on. The reason travels
+     with them into `results`, so the screen can name who was skipped and
+     why, and they can be fixed and sent to afterwards.
+
+     THE CHECKS THEMSELVES HAVE NOT BEEN LOOSENED. Nothing malformed is
+     sent; it is skipped rather than sent badly. */
   const planned = [];
   for (const raw of messages) {
     const to = str(raw?.email, 320).toLowerCase();
     const subject = str(raw?.subject, 300);
     const text = String(raw?.message ?? "");
     const html = String(raw?.html ?? "").slice(0, 400_000) || null;
+    const entry = {
+      to,
+      subject,
+      text,
+      html,
+      customerId: str(raw?.customerId, 64) || null,
+      label: str(raw?.label, 200),
+      skip: "",
+    };
 
-    if (!to || !isEmail(to)) return fail(event, 400, `"${to || "(blank)"}" doesn't look like an email address.`);
-    if (!subject) return fail(event, 400, `There is no subject for ${to}.`);
-    if (!text.trim()) return fail(event, 400, `There is no message for ${to}.`);
-    if (text.length > 100_000) return fail(event, 400, `The message for ${to} is too long to send.`);
+    if (!to || !isEmail(to)) {
+      entry.skip = `"${to || "(blank)"}" doesn't look like an email address.`;
+      planned.push(entry);
+      continue;
+    }
+    if (!subject) { entry.skip = "There is no subject for this one."; planned.push(entry); continue; }
+    if (!text.trim()) { entry.skip = "There is no message for this one."; planned.push(entry); continue; }
+    if (text.length > 100_000) { entry.skip = "The message is too long to send."; planned.push(entry); continue; }
 
     /* A VARIABLE NOBODY COULD FILL MUST NOT REACH AN INBOX. The browser
        renders these and leaves an unfilled {{token}} visible on purpose, so
@@ -94,7 +121,13 @@ export async function handler(event) {
        unacceptable in a customer's subject line, and the screen blocks it.
        This is the second wall: it was a real send that went out reading
        "{{sender_company}} — company profile" to nine people, because the
-       company name had never been filled in on the settings row. */
+       company name had never been filled in on the settings row.
+
+       THIS ONE STILL STOPS EVERYTHING, and that is the difference from
+       the checks above. A bad address is about one customer; an unfilled
+       {{sender_company}} is about the settings row, so it is in EVERY
+       message in the run. Skipping those one by one would skip all 279
+       and call it a send. Stopping says what to fix, once. */
     const hole = /\{\{\s*[a-z_][a-z0-9_]*\s*\}\}/i;
     if (hole.test(subject) || hole.test(text) || (html && hole.test(html))) {
       return fail(
@@ -104,14 +137,7 @@ export async function handler(event) {
       );
     }
 
-    planned.push({
-      to,
-      subject,
-      text,
-      html,
-      customerId: str(raw?.customerId, 64) || null,
-      label: str(raw?.label, 200),
-    });
+    planned.push(entry);
   }
 
   let admin;
@@ -266,6 +292,46 @@ export async function handler(event) {
   let throttledFor = 0;
 
   for (const one of planned) {
+    /* SKIPPED, AND SAID SO. Something about this one recipient makes the
+       message unsendable — a malformed address, usually. Everybody else
+       in the list is unaffected, so it is recorded and the run goes on.
+       `retryable` is false: nothing will change until somebody corrects
+       the address, so an automatic retry would only fail again. */
+    if (one.skip) {
+      results.push({
+        email: one.to,
+        customerId: one.customerId,
+        ok: false,
+        skipped: true,
+        via: "",
+        from: null,
+        error: one.skip,
+        retryable: false,
+      });
+      /* WRITTEN DOWN LIKE ANY OTHER FAILURE. The run reports it, but the
+         run is gone as soon as the page is closed; the log is what is
+         left to answer "why did this customer never get it?" a week
+         later. Every other failure here is recorded, and a skip that was
+         not would be the one kind nobody could account for. */
+      try {
+        await admin.from("profile_sends").insert({
+          company_id: companyId,
+          batch_id: batchId,
+          customer_id: one.customerId,
+          email: one.to,
+          recipient_name: one.label,
+          subject: one.subject,
+          status: "failed",
+          via: "",
+          error: String(one.skip).slice(0, 500),
+          sent_by: user.id,
+        });
+      } catch (err) {
+        console.error("profile-send: could not log the skipped", one.to, "—", err?.message ?? err);
+      }
+      continue;
+    }
+
     /* STOP, DO NOT KEEP TRYING. Once the byte budget for this mailbox is
        spent, every remaining message comes back with the same error. The
        old behaviour spent the whole list collecting it and put the word

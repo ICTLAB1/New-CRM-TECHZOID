@@ -275,25 +275,63 @@ describe("who may send it", () => {
   });
 });
 
-describe("validation happens before anything leaves", () => {
-  it("sends none of them when the fourth address is malformed", async () => {
-    /* Sending the first three and then failing leaves somebody working out
-       which half of their list is in an inbox. */
+describe("one bad recipient does not stop the rest", () => {
+  it("SKIPS a malformed address and sends to everybody else", async () => {
+    /* ── THIS USED TO DO THE OPPOSITE ───────────────────────────────
+       It refused the whole request on the first bad address, so that
+       nobody was left working out which half of their list was in an
+       inbox. But the list is not sent in one request — the browser
+       sends it six at a time — so the rule produced exactly the
+       half-sent list it was written to prevent: a run of 279 put 84
+       messages in inboxes and stopped dead on "nischaldatta2012@gmail",
+       with no way to finish it.
+
+       One bad address is about one customer. It is skipped, by name,
+       and the other five go. */
     const list = [...THIRTY.slice(0, 3), message("not-an-address", "Nobody"), ...THIRTY.slice(4, 6)];
     const res = await post({ companyId: COMPANY, batchId: BATCH, messages: list });
-    expect(res.statusCode).toBe(400);
-    expect(parse(res).error).toContain("not-an-address");
-    expect(sends).toHaveLength(0);
+
+    expect(res.statusCode).toBe(200);
+    expect(sends).toHaveLength(5);
+    expect(sends.some((s) => String(s.to ?? "").includes("not-an-address"))).toBe(false);
+
+    const body = parse(res);
+    expect(body.sent).toBe(5);
+    const skipped = body.results.find((r) => r.email === "not-an-address");
+    expect(skipped).toMatchObject({ ok: false, skipped: true, retryable: false });
+    expect(skipped.error).toContain("not-an-address");
   });
 
-  it("refuses a message with no subject, naming who it was for", async () => {
+  it("does not ask for a skipped address to be retried", async () => {
+    /* Nothing changes until somebody corrects it, so an automatic retry
+       would only fail again — and the paced send would hold the piece
+       back forever waiting for it. */
     const res = await post({
       companyId: COMPANY, batchId: BATCH,
-      messages: [{ ...message("ravi@acme.example", "Ravi"), subject: "" }],
+      messages: [message("not-an-address", "Nobody"), ...THIRTY.slice(0, 1)],
     });
-    expect(res.statusCode).toBe(400);
-    expect(parse(res).error).toContain("ravi@acme.example");
-    expect(sends).toHaveLength(0);
+    expect(parse(res).results.find((r) => r.email === "not-an-address").retryable).toBe(false);
+  });
+
+  it("skips a message with no subject rather than refusing the batch", async () => {
+    const res = await post({
+      companyId: COMPANY, batchId: BATCH,
+      messages: [{ ...message("ravi@acme.example", "Ravi"), subject: "" }, ...THIRTY.slice(1, 3)],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(sends).toHaveLength(2);
+    expect(parse(res).results.find((r) => r.email === "ravi@acme.example")).toMatchObject({
+      ok: false, skipped: true,
+    });
+  });
+
+  it("records a skipped recipient in the log, so nobody thinks it went", async () => {
+    await post({
+      companyId: COMPANY, batchId: BATCH,
+      messages: [message("not-an-address", "Nobody"), ...THIRTY.slice(0, 1)],
+    });
+    const row = DB.profile_sends.find((r) => r.email === "not-an-address");
+    expect(row?.status).toBe("failed");
   });
 
   it("refuses an empty list and a batch with no id", async () => {

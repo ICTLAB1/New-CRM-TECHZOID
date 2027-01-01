@@ -187,16 +187,34 @@ export async function saveProfile(
   };
 }
 
-/** Who has already been sent the profile, newest first. Used to warn before
- *  somebody is sent it a second time in a fortnight. */
+/**
+ * Who has already been sent something from this screen, newest first.
+ *
+ * Used for two things, and the second is why `subject` is here:
+ *
+ *   · the "sent 3 days ago" chip on a row, so nobody is written to twice
+ *     in a fortnight without noticing;
+ *   · deciding who to SKIP when a run is sent again — see the mailer
+ *     screen. A run of 279 that stopped at 84 must not start from one.
+ *
+ * THE SUBJECT IS WHAT TELLS TWO MAILSHOTS APART. This table holds every
+ * send from this screen, the company profile and the New Year greeting
+ * alike. Skipping on the email alone would mean somebody who was sent a
+ * profile in November never gets the greeting in January — "already
+ * sent" has to mean already sent THIS, not already sent anything.
+ *
+ * The limit is a ceiling, not a window: a company with more than 400
+ * sends on file sees the newest 400, which is the run in progress and
+ * then some.
+ */
 export async function loadRecentSends(
   company: string,
   limit = 400,
-): Promise<Array<{ email: string; customerId: string | null; at: string; status: string }>> {
+): Promise<Array<{ email: string; customerId: string | null; at: string; status: string; subject: string }>> {
   if (!hasBackend() || !company) return [];
   const { data, error } = await getDb()
     .from("profile_sends")
-    .select("email, customer_id, created_at, status")
+    .select("email, customer_id, created_at, status, subject")
     .eq("company_id", company)
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -206,5 +224,6 @@ export async function loadRecentSends(
     customerId: text(r.customer_id) || null,
     at: text(r.created_at),
     status: text(r.status),
+    subject: text(r.subject),
   }));
 }

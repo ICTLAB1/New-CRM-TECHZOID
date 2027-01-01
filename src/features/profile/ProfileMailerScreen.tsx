@@ -160,6 +160,9 @@ export function ProfileMailerScreen({
 
   const [optedOut, setOptedOut] = useState<ReadonlySet<string>>(new Set());
   const [alreadySent, setAlreadySent] = useState<Map<string, string>>(new Map());
+  /* Every successful send from this screen, as address + what it said.
+     Both halves matter: see `alreadyHadThis`. */
+  const [sentLog, setSentLog] = useState<Array<{ email: string; subject: string }>>([]);
 
   /* `waitingUntil` is a timestamp while the send is sitting out
      Microsoft's upload window — 0 the rest of the time. Held in the same
@@ -206,6 +209,10 @@ export function ProfileMailerScreen({
       const seen = new Map<string, string>();
       for (const row of recent) if (row.status === "sent" && !seen.has(row.email)) seen.set(row.email, row.at);
       setAlreadySent(seen);
+      /* Kept whole, not flattened to one date per person, because who
+         gets skipped depends on WHICH mailshot is being sent — see
+         `alreadyHadThis`. */
+      setSentLog(recent.filter((r) => r.status === "sent").map((r) => ({ email: r.email, subject: r.subject })));
     })();
     return () => { live = false; };
   }, [companyId, arm]);
@@ -388,6 +395,37 @@ export function ProfileMailerScreen({
 
   const preview: ProfileMessage | null = messages[Math.min(previewOf, Math.max(0, messages.length - 1))] ?? null;
 
+  /* ── WHO HAS ALREADY HAD THIS ONE ──────────────────────────────────
+     A run of 279 stopped at 84 on a malformed address. Pressing Send
+     again started from one and wrote to all 84 a second time, because
+     nothing here remembered they had been.
+
+     MATCHED ON ADDRESS AND SUBJECT TOGETHER. This screen sends both the
+     company profile and the New Year greeting, and they land in the same
+     log. On the address alone, anybody sent a profile in November would
+     be skipped for the greeting in January — so "already had this" has
+     to mean this message, not any message.
+
+     The subject compared is the RENDERED one, the same string that was
+     stored when it went, so {{sender_company}} has been filled in on
+     both sides. */
+  const alreadyHadThis = useMemo(() => {
+    const had = new Set<string>();
+    const subjects = new Set(sentLog.map((r) => `${r.email}|${r.subject}`));
+    for (const m of messages) {
+      if (subjects.has(`${m.email}|${m.subject}`)) had.add(m.email);
+    }
+    return had;
+  }, [sentLog, messages]);
+
+  /* What Send will actually write to. Everybody chosen, less the ones who
+     already have it — never silently: the count is on the button and the
+     reason is beside it. */
+  const toSend = useMemo(
+    () => messages.filter((m) => !alreadyHadThis.has(m.email)),
+    [messages, alreadyHadThis],
+  );
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
@@ -492,9 +530,10 @@ export function ProfileMailerScreen({
 
   const send = async () => {
     if (!companyId || blockers.length) return;
+    if (!toSend.length) return;
     setResults([]);
     setStopped("");
-    setProgress({ done: 0, total: messages.length });
+    setProgress({ done: 0, total: toSend.length });
 
     const batchId = crypto.randomUUID();
     const collected: Array<{ email: string; label: string; ok: boolean; error: string | null }> = [];
@@ -507,9 +546,11 @@ export function ProfileMailerScreen({
        that went, put the untouched ones back, and wait exactly as long as
        Microsoft said. That was four chances to drop a customer in code
        nothing could test. */
-    const byEmail = new Map(messages.map((m) => [m.email, m]));
+    const byEmail = new Map(toSend.map((m) => [m.email, m]));
     const run = await runPacedSend({
-      messages,
+      /* NOT `messages` — the ones who already have this one are not sent
+         it again. See `toSend`. */
+      messages: toSend,
       chunkSize: CHUNK,
       send: (piece) => api.sendCompanyProfile({
         companyId,
@@ -543,6 +584,17 @@ export function ProfileMailerScreen({
       });
     }
     if (run.stopped) setStopped(run.stopped);
+
+    /* ── REMEMBERED NOW, NOT AT THE NEXT PAGE LOAD ─────────────────
+       The server has written these to profile_sends, but this screen
+       only reads that table when it opens. Without this, pressing Send
+       straight after a run that stopped would write to everybody who
+       had just had one — which is the bug being fixed. */
+    const went = collected.filter((r) => r.ok).map((r) => ({
+      email: r.email,
+      subject: byEmail.get(r.email)?.subject ?? "",
+    }));
+    if (went.length) setSentLog((prev) => [...prev, ...went]);
 
     setResults(collected);
     setProgress(null);
@@ -1017,16 +1069,36 @@ export function ProfileMailerScreen({
 
           {stopped ? <div className="notice notice-bad"><strong>Stopped.</strong> {stopped}</div> : null}
 
+          {/* NEVER SKIP ANYBODY QUIETLY. The send leaves out people who
+              already have this exact message — which is what stops a run
+              that halted at 84 from writing to those 84 again — but a
+              silent omission is indistinguishable from a bug. */}
+          {!progress && alreadyHadThis.size ? (
+            <div className="notice">
+              <strong>
+                {alreadyHadThis.size} of the {recipients.length} chosen already had this one
+              </strong>{" "}
+              and will be skipped. Only the remaining {toSend.length} will be written to. Somebody who
+              was sent a different message — the company profile rather than this greeting — is not
+              counted here and still gets it.
+            </div>
+          ) : null}
+
           <div className="row-tight wrap">
             <Button
               onClick={() => void send()}
-              disabled={!!blockers.length || !!progress}
+              disabled={!!blockers.length || !!progress || (!!recipients.length && !toSend.length)}
             >
               {progress
                 ? `Sending ${progress.done}/${progress.total}…`
-                : recipients.length
-                  ? `Send to ${recipients.length} ${recipients.length === 1 ? "person" : "people"}`
-                  : "Send"}
+                : toSend.length
+                  /* THE NUMBER ON THE BUTTON IS THE NUMBER IT WRITES TO.
+                     `recipients.length` here was a promise the send did
+                     not keep once anybody was skipped. */
+                  ? `Send to ${toSend.length} ${toSend.length === 1 ? "person" : "people"}`
+                  : recipients.length
+                    ? "Everybody chosen has had this one"
+                    : "Send"}
             </Button>
             {failedCount ? (
               <Button tone="quiet" onClick={retryFailed}>
