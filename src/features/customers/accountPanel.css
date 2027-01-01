@@ -1,0 +1,337 @@
+/* ───────────────────────────────────────────────────────────────────
+   THE CUSTOMER ACCOUNT PANEL, as supplied.
+
+   The staff-facing twin of the customer's own portal: the same account,
+   with everything the customer is not shown — what they owe, what we
+   think of their tickets, what is in the pipeline.
+
+   LAID OUT TO THE DESIGN: an identity card, a row of actions, six
+   figures, a tab strip, and a two-column body with the record's own
+   fields down the right. The order is as given.
+   ─────────────────────────────────────────────────────────────────── */
+
+.ca-panel {
+  background: var(--surface, #fff);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── HEADER ──────────────────────────────────────────────────────── */
+
+.ca-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 26px 16px;
+}
+
+.ca-head-main { min-width: 0; flex: 1; }
+.ca-head h2 { margin: 0 0 4px; font-size: 21px; font-weight: 660; letter-spacing: -0.01em; }
+.ca-head p { margin: 0; font-size: 13.5px; color: var(--muted, #6b7383); }
+
+.ca-close {
+  border: 0; background: 0; cursor: pointer; color: #98a0ae;
+  padding: 6px; border-radius: 8px; display: grid; place-items: center;
+  flex-shrink: 0;
+}
+.ca-close:hover { background: var(--surface-2, #f1f3f8); color: var(--ink, #161b26); }
+
+/* ── IDENTITY CARD ───────────────────────────────────────────────── */
+
+.ca-id {
+  margin: 0 26px;
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  flex-wrap: wrap;
+  /* A faint warm wash, as supplied — it separates the identity from the
+     working area below without another border. */
+  background: linear-gradient(120deg, #fdf8f1 0%, var(--surface, #fff) 58%);
+}
+
+.ca-id-mark {
+  width: 62px; height: 62px; border-radius: 14px;
+  background: #fbead3; color: #b4700f;
+  display: grid; place-items: center; flex-shrink: 0;
+}
+
+.ca-id-main { min-width: 0; flex: 1 1 340px; display: flex; flex-direction: column; gap: 7px; }
+.ca-id-name { font-size: 20px; font-weight: 660; letter-spacing: -0.01em; }
+.ca-id-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.ca-id-meta { color: var(--muted, #6b7383); font-size: 13px; }
+
+/* The contact block on the right of the card. */
+.ca-id-contact {
+  display: flex; flex-direction: column; gap: 7px;
+  font-size: 13.5px; min-width: 0; flex: 0 1 300px;
+}
+.ca-id-contact-line { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.ca-id-contact-line svg { color: #98a0ae; flex-shrink: 0; }
+.ca-id-contact-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-id-contact-name { font-weight: 620; font-size: 14.5px; }
+
+/* ── ACTION ROW ──────────────────────────────────────────────────── */
+
+.ca-actions {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  padding: 16px 26px 0;
+}
+
+.ca-act {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line, #e3e7ee);
+  background: var(--surface, #fff);
+  color: var(--ink, #161b26);
+  border-radius: 10px;
+  padding: 9px 15px;
+  font: inherit; font-size: 13.5px; font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ca-act:hover { background: var(--surface-2, #f7f8fb); }
+.ca-act svg { color: #8b93a2; }
+
+/* The one action that starts the money moving. */
+.ca-act.primary {
+  background: linear-gradient(180deg, #e8993a 0%, #d97f1d 100%);
+  border-color: #cf7817;
+  color: #fff;
+  font-weight: 620;
+}
+.ca-act.primary:hover { filter: brightness(1.05); }
+.ca-act.primary svg { color: #fff; }
+
+/* ── THE SIX FIGURES ─────────────────────────────────────────────── */
+
+.ca-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px 26px 0;
+}
+
+.ca-tile {
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 13px;
+  padding: 13px 14px;
+  display: flex; flex-direction: column; gap: 5px;
+  min-width: 0;
+}
+
+.ca-tile-head { display: flex; align-items: center; gap: 8px; }
+.ca-tile-ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; }
+.ca-tile-label { font-size: 12.5px; font-weight: 560; color: var(--ink, #161b26); }
+.ca-tile-value { font-size: 25px; font-weight: 680; line-height: 1.05; letter-spacing: -0.02em; }
+.ca-tile-sub { font-size: 11.5px; color: var(--muted, #6b7383); }
+
+/* ── TABS ────────────────────────────────────────────────────────── */
+
+.ca-tabs {
+  display: flex; gap: 2px; align-items: stretch;
+  padding: 16px 26px 0;
+  border-bottom: 1px solid var(--line, #e3e7ee);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.ca-tab {
+  border: 0; background: 0; cursor: pointer;
+  font: inherit; font-size: 14px; color: var(--muted, #6b7383);
+  padding: 9px 14px 11px;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+
+.ca-tab:hover { color: var(--ink, #161b26); }
+
+.ca-tab.on {
+  color: var(--ink, #161b26);
+  font-weight: 620;
+  border-bottom-color: #d97f1d;
+}
+
+.ca-tab-count {
+  font-size: 11.5px; font-weight: 600;
+  background: var(--surface-2, #f1f3f8); color: var(--muted, #6b7383);
+  border-radius: 999px; padding: 1px 7px;
+}
+
+.ca-tab.on .ca-tab-count { background: #fbead3; color: #b4700f; }
+
+/* ── BODY ────────────────────────────────────────────────────────── */
+
+.ca-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px 26px 22px;
+  align-items: start;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.ca-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.ca-card {
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 13px;
+  display: flex; flex-direction: column;
+  min-width: 0;
+}
+
+.ca-card-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line, #e3e7ee);
+}
+
+.ca-card-title {
+  font-size: 14.5px; font-weight: 650;
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+}
+
+.ca-card-link {
+  margin-left: auto; border: 0; background: 0; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 570; color: #c8761a;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+
+.ca-card-body { padding: 14px 16px; }
+.ca-card-body.flush { padding: 0; }
+
+/* ── TABLE ───────────────────────────────────────────────────────── */
+
+.ca-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+.ca-table th {
+  text-align: left; font-weight: 560; font-size: 11.5px;
+  color: var(--muted, #6b7383);
+  padding: 9px 13px;
+  background: var(--surface-2, #f7f8fb);
+  border-bottom: 1px solid var(--line, #e3e7ee);
+  white-space: nowrap;
+}
+
+.ca-table td {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--line-soft, #eef1f6);
+  vertical-align: middle;
+}
+
+.ca-table tr:last-child td { border-bottom: 0; }
+
+.ca-prod { display: flex; align-items: center; gap: 9px; font-weight: 560; }
+.ca-prod img { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
+
+.ca-rowmenu {
+  border: 0; background: 0; cursor: pointer; color: #98a0ae;
+  padding: 3px 6px; border-radius: 6px; font-size: 16px; line-height: 1;
+}
+.ca-rowmenu:hover { background: var(--surface-2, #f1f3f8); }
+
+/* ── TENANT + ACTIVITY ───────────────────────────────────────────── */
+
+.ca-kv { display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
+.ca-kv-line { display: grid; grid-template-columns: 112px 1fr auto; gap: 8px; align-items: center; }
+.ca-kv-k { color: var(--muted, #6b7383); }
+.ca-kv-v { min-width: 0; overflow-wrap: anywhere; }
+.ca-kv-v.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+.ca-feed { display: flex; flex-direction: column; }
+
+.ca-feed-row {
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft, #eef1f6);
+  font-size: 13px;
+}
+.ca-feed-row:last-child { border-bottom: 0; }
+.ca-feed-ico { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex-shrink: 0; }
+.ca-feed-text { flex: 1; min-width: 0; }
+.ca-feed-when { color: var(--muted, #6b7383); font-size: 12px; white-space: nowrap; }
+
+/* ── RIGHT-HAND DETAILS ──────────────────────────────────────────── */
+
+.ca-side-tabs {
+  display: flex; gap: 6px;
+  background: var(--surface-2, #f7f8fb);
+  border-radius: 11px;
+  padding: 5px;
+  margin-bottom: 14px;
+}
+
+.ca-side-tab {
+  flex: 1; border: 0; background: 0; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--muted, #6b7383);
+  padding: 8px 10px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  white-space: nowrap;
+}
+
+.ca-side-tab.on {
+  background: linear-gradient(180deg, #e8993a 0%, #d97f1d 100%);
+  color: #fff; font-weight: 620;
+}
+
+.ca-side-tab.on .ca-tab-count { background: rgba(255,255,255,0.26); color: #fff; }
+
+.ca-fields { display: flex; flex-direction: column; gap: 13px; }
+.ca-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+
+.ca-eyebrow {
+  font-size: 11px; font-weight: 640; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--muted, #6b7383);
+  margin-top: 4px;
+}
+
+.ca-addr-toggle {
+  display: inline-flex; gap: 4px;
+  background: var(--surface-2, #f7f8fb);
+  border-radius: 9px; padding: 4px;
+}
+
+.ca-addr-btn {
+  border: 0; background: 0; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: var(--muted, #6b7383);
+  padding: 6px 13px; border-radius: 7px; white-space: nowrap;
+}
+
+.ca-addr-btn.on {
+  background: linear-gradient(180deg, #e8993a 0%, #d97f1d 100%);
+  color: #fff; font-weight: 600;
+}
+
+/* ── FOOTER ──────────────────────────────────────────────────────── */
+
+.ca-foot {
+  display: flex; justify-content: flex-end; gap: 11px;
+  padding: 14px 26px;
+  border-top: 1px solid var(--line, #e3e7ee);
+  background: var(--surface, #fff);
+}
+
+/* ── RESPONSIVE ──────────────────────────────────────────────────── */
+
+@media (max-width: 1280px) {
+  .ca-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1080px) {
+  .ca-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .ca-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ca-head, .ca-actions, .ca-tiles, .ca-tabs, .ca-body, .ca-foot { padding-left: 14px; padding-right: 14px; }
+  .ca-id { margin: 0 14px; }
+  .ca-pair { grid-template-columns: minmax(0, 1fr); }
+}
