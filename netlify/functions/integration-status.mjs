@@ -27,9 +27,30 @@ export async function handler(event) {
   if (!user) return fail(event, 403, "Sign in required.", null, "GET, OPTIONS");
 
   return json(event, 200, {
-    /* Free-text "Send now", through a QR-linked provider. */
+    /* ── THE THREE THAT DECIDE WHETHER WHATSAPP WORKS ────────────────
+       Every message now goes through the Sender relay, so these are the
+       answer to "is WhatsApp set up". The two below them are the old
+       transports, switched off behind the relay — they were the only
+       thing this endpoint reported, which meant that after the move a
+       correctly configured CRM read as not set up, and a CRM with both
+       old keys and no relay key read as ready. */
+    whatsappRelay: !!String(process.env.WA_SENDER_API_KEY ?? "").trim(),
+    /* Both are needed to mint the 48-hour link a document header
+       carries. Without either, a quotation, proforma, receipt, tax
+       invoice or company profile is refused before it goes out — which
+       is right, but it is not obvious from any screen, so it is here. */
+    whatsappDocLinks: !!(
+      String(process.env.JWT_SECRET ?? "").trim()
+      && String(process.env.CRM_PUBLIC_URL ?? process.env.APP_URL ?? process.env.URL ?? "")
+        .trim().startsWith("https://")
+    ),
+
+    /* ── the old transports, kept visible while they are still here ── */
+    /* Free-text "Send now", through a QR-linked provider. No longer on
+       any send path: whatsapp-send.mjs relays. */
     whatsappDirect: !!process.env.WHATSAPP_API_TOKEN,
-    /* Approved templates for automatic follow-ups, through Interakt. */
+    /* Approved templates for automatic follow-ups, through Interakt.
+       No longer on any send path either. */
     whatsappTemplates: !!process.env.INTERAKT_API_KEY,
     verification: verificationConfigured(),
     email: !!(process.env.SMTP_HOST || process.env.MS_CLIENT_ID),
