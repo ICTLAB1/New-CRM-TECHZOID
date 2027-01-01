@@ -6,7 +6,7 @@ import { useToast } from "../../components/Toast";
 import { diagnosticLines, isReady, nextAction, type Diagnostics } from "../../domain/integrations/diagnostics";
 import { IntegrationError, type IntegrationsApi, type MailboxConnection } from "../../integrations/api";
 import {
-  integrationStatus, sendWhatsAppCheck, testVerificationConnection,
+  integrationStatus, sendWhatsAppCheck, testGstinConnection, testVerificationConnection,
   type IntegrationStatus, type WhatsAppCheck,
 } from "../../data/verification";
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
@@ -742,74 +742,146 @@ function WhatsAppPanel({ status }: { status: IntegrationStatus | null }) {
 /* ── tax & KYC verification ────────────────────────────────────────── */
 
 function VerificationPanel({ status }: { status: IntegrationStatus | null }) {
-  const [state, setState] = useState<{ testing: boolean; result: { ok: boolean; message: string } | null }>(
-    { testing: false, result: null },
+  const [gstinTest, setGstinTest] = useState<{ busy: boolean; result: { ok: boolean; message: string } | null }>(
+    { busy: false, result: null },
+  );
+  const [panTest, setPanTest] = useState<{ busy: boolean; result: { ok: boolean; message: string } | null }>(
+    { busy: false, result: null },
   );
 
-  const test = async () => {
-    setState({ testing: true, result: null });
-    const result = await testVerificationConnection();
-    setState({ testing: false, result });
+  const runGstin = async () => {
+    setGstinTest({ busy: true, result: null });
+    setGstinTest({ busy: false, result: await testGstinConnection() });
   };
+  const runPan = async () => {
+    setPanTest({ busy: true, result: null });
+    setPanTest({ busy: false, result: await testVerificationConnection() });
+  };
+
+  /* Two providers, two lights. Merging them into one "Connected" chip
+     would be wrong whenever only one of them is — which, with GSTIN on
+     Clear IRP and PAN still on Sandbox, is the normal case. */
+  const gstinOn = !!status?.gstinRegister;
+  const panOn = !!status?.verification;
 
   return (
     <Card
       title="GSTIN &amp; PAN verification"
       actions={status
-        ? <Chip tone={status.verification ? "good" : "neutral"}>{status.verification ? "Connected" : "Not connected"}</Chip>
+        ? <Chip tone={gstinOn ? "good" : "neutral"}>{gstinOn ? "GSTIN connected" : "GSTIN not connected"}</Chip>
         : <Chip tone="neutral" dot={false}>Optional</Chip>}
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        Checks a customer's GSTIN and PAN against the government register, from the customer sheet. The
-        checksum shown beside the GSTIN field only says the number is well formed — a cancelled registration
-        passes it perfectly, and an invoice raised against one comes back after the goods have shipped. This
-        says whether the registration exists, whether it is active, and whose name it is in.
+        Reads a customer&rsquo;s GSTIN straight from the GST register and fills in the legal name, trade name,
+        address, pincode, state and whether the registration is still active &mdash; on the customer sheet, the
+        quotation forms, and the public registration link. The checksum shown beside the field only says the
+        number is well formed: <strong>a cancelled registration passes it perfectly</strong>, and an invoice
+        raised against one comes back after the goods have shipped.
       </p>
 
-      <div className="notice" style={{ marginTop: 12 }}>
-        <span>
-          Each check is billed by the provider, so it happens when somebody presses <strong>Verify</strong> —
-          never automatically, and never on a screen that merely shows a customer.
-        </span>
-      </div>
-
       <div style={{ marginTop: 16 }}>
-        <span className="eyebrow">One-time setup</span>
-        <ol className="steps" style={{ marginTop: 10 }}>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Take the API key and secret from the provider's console</div>
-              <div>Sandbox (sandbox.co.in) → the live key pair, not the test one.</div>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Add both in Azure</div>
-              <div>
-                Function App techzoid-fn-web7gna6q5rns → Environment variables → <code className="mono">SANDBOX_API_KEY</code> and{" "}
-                <code className="mono">SANDBOX_API_SECRET</code>, then press Apply.
-                {" "}<strong>Not</strong> prefixed <code className="mono">VITE_</code> — anything with that prefix is
-                compiled into the JavaScript every visitor downloads, and a paid verification key published on the
-                internet is somebody else&rsquo;s free key.
-              </div>
-            </div>
-          </li>
-          <li className="step">
-            <div className="step-body">
-              <div className="step-title">Press Test connection</div>
-              <div>It asks the provider for a token and nothing else, so it costs no verification.</div>
-            </div>
-          </li>
-        </ol>
+        <span className="eyebrow">What is set right now</span>
+        <div className="stack" style={{ marginTop: 10 }}>
+          <div className="row-tight">
+            <span style={{ minWidth: 190 }}>GSTIN register (Clear IRP)</span>
+            {status
+              ? <Chip tone={gstinOn ? "good" : "warn"}>{gstinOn ? "ready" : "not set"}</Chip>
+              : <Chip tone="neutral">cannot be read</Chip>}
+          </div>
+          <div className="row-tight">
+            <span style={{ minWidth: 190 }}>PAN verification (Sandbox)</span>
+            {status
+              ? <Chip tone={panOn ? "good" : "warn"}>{panOn ? "ready" : "not set"}</Chip>
+              : <Chip tone="neutral">cannot be read</Chip>}
+          </div>
+        </div>
       </div>
 
-      <div className="row-tight" style={{ marginTop: 16 }}>
-        <Button size="sm" onClick={() => void test()} loading={state.testing} loadingLabel="Asking…">
-          Test connection
-        </Button>
-        {state.result ? (
-          <Chip tone={state.result.ok ? "good" : "bad"}>{state.result.message}</Chip>
-        ) : null}
+      {/* ── 1 · the GSTIN register ─────────────────────────────────── */}
+      <div style={{ marginTop: 24 }}>
+        <span className="eyebrow">1 &middot; GSTIN, through TechZoid&rsquo;s own Clear IRP login</span>
+        <p className="muted" style={{ marginTop: 8 }}>
+          Clear IRP is IRP 4, at <code className="mono">einvoice4.gst.gov.in</code>. The login is TechZoid&rsquo;s
+          own, so lookups are not billed per check by a reseller &mdash; but they are made <em>as the company</em>,
+          against the company&rsquo;s GSTIN, which is why they happen only on our own screens and behind a rate
+          limit.
+        </p>
+        <div className="notice" style={{ marginTop: 12 }}>
+          <span>
+            Only two calls are ever made: authenticate, and read a GSTIN.{" "}
+            <strong>Nothing here can generate or cancel an IRN.</strong> An IRN is a filed legal document, and a
+            bug in a CRM auto-fill must not be able to file one &mdash; so the e-invoice calls are not wired up at
+            all, rather than wired up and left unused.
+          </span>
+        </div>
+        <p className="muted" style={{ marginTop: 12 }}>
+          Seven settings on Function App <code className="mono">techzoid-fn-web7gna6q5rns</code> &rarr; Environment
+          variables: <code className="mono">CLEARIRP_USERNAME</code>, <code className="mono">CLEARIRP_PASSWORD</code>,{" "}
+          <code className="mono">CLEARIRP_CLIENT_ID</code>, <code className="mono">CLEARIRP_CLIENT_SECRET</code>,{" "}
+          <code className="mono">CLEARIRP_GSTIN</code>, <code className="mono">CLEARIRP_BASE_URL</code> and{" "}
+          <code className="mono">CLEARIRP_PUBLIC_KEY</code>. <strong>None</strong> prefixed{" "}
+          <code className="mono">VITE_</code> &mdash; anything with that prefix is compiled into the JavaScript
+          every visitor downloads, and this password signs in to a government portal.
+        </p>
+        <p className="muted" style={{ marginTop: 8 }}>
+          The last two are the ones people miss. <code className="mono">CLEARIRP_BASE_URL</code> is the{" "}
+          <em>API</em> host, not the web portal &mdash; <code className="mono">einvoice4.gst.gov.in</code> itself
+          sits behind a CDN that refuses the POST and answers with an HTML error page.{" "}
+          <code className="mono">CLEARIRP_PUBLIC_KEY</code> is the e-Invoice system&rsquo;s RSA certificate: the
+          password is encrypted with it and never crosses the wire in readable form. Both come from the ClearIRP
+          portal, under Settings &rarr; API Credentials.
+        </p>
+
+        <div className="row-tight" style={{ marginTop: 16 }}>
+          <Button size="sm" onClick={() => void runGstin()} loading={gstinTest.busy} loadingLabel="Asking…">
+            Test the GSTIN connection
+          </Button>
+          {gstinTest.result ? (
+            <Chip tone={gstinTest.result.ok ? "good" : "bad"}>{gstinTest.result.message}</Chip>
+          ) : null}
+        </div>
+        <p className="muted" style={{ marginTop: 8 }}>
+          It authenticates and stops there, so it costs no lookup and can be pressed as often as you like. It
+          proves four things a settings page cannot: the password is right, the client secret is right, the
+          certificate matches, and the Function App can actually reach the portal.
+        </p>
+      </div>
+
+      {/* ── 2 · caching ────────────────────────────────────────────── */}
+      <div style={{ marginTop: 24 }}>
+        <span className="eyebrow">2 &middot; Each number is remembered for 30 days</span>
+        <p className="muted" style={{ marginTop: 8 }}>
+          The same customer is quoted, invoiced, then quoted again, and every one of those screens wants the same
+          answer. The register is asked once and the answer kept for 30 days, so a busy Monday is not a few
+          hundred identical calls to a government portal. <strong>Refresh</strong> on the customer sheet forces a
+          fresh reading when you need one.
+        </p>
+        <div className="notice" style={{ marginTop: 12 }}>
+          <span>
+            If the portal cannot be reached, the last answer is shown anyway and labelled with its date rather
+            than left blank &mdash; but a reading older than 30 days is never presented as a live one.
+          </span>
+        </div>
+      </div>
+
+      {/* ── 3 · PAN ────────────────────────────────────────────────── */}
+      <div style={{ marginTop: 24 }}>
+        <span className="eyebrow">3 &middot; PAN is a different provider</span>
+        <p className="muted" style={{ marginTop: 8 }}>
+          Clear IRP has no PAN call &mdash; it is an invoice portal, not a PAN register &mdash; so standalone PAN
+          verification still runs on Sandbox (<code className="mono">SANDBOX_API_KEY</code> and{" "}
+          <code className="mono">SANDBOX_API_SECRET</code>), and is billed per check. The PAN <em>inside</em> a
+          GSTIN needs no provider at all: characters 3&ndash;12 of the number are the holder&rsquo;s PAN, and the
+          CRM reads them off it offline.
+        </p>
+        <div className="row-tight" style={{ marginTop: 16 }}>
+          <Button size="sm" tone="quiet" onClick={() => void runPan()} loading={panTest.busy} loadingLabel="Asking…">
+            Test the PAN connection
+          </Button>
+          {panTest.result ? (
+            <Chip tone={panTest.result.ok ? "good" : "bad"}>{panTest.result.message}</Chip>
+          ) : null}
+        </div>
       </div>
     </Card>
   );

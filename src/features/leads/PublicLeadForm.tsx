@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, Clock, Lock, ShieldCheck } from "lucide-react";
-import { Button, Card, Field, Input, Select, Textarea } from "../../components/primitives";
+import { Button, Card, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
 import { displayName } from "../../domain/leads/repName";
 import { STATE_NAMES } from "../../domain/geo/states";
 import { SEGMENTS } from "../../domain/pipeline/stages";
@@ -9,6 +9,8 @@ import { gstinMessage, validateGSTIN } from "../../domain/gstin/validate";
 import { currencyForCountry } from "../../domain/geo/currencyForCountry";
 import { CURRENCIES } from "../../domain/currency/currencies";
 import { fnPath } from "../../data/functions";
+import { lookupGstin } from "../../data/verification";
+import { fieldsFromGstin, type FillResult } from "../../domain/verification/autofill";
 
 /**
  * The public registration form.
@@ -84,6 +86,53 @@ export function PublicLeadForm({ refId }: { refId: string }) {
     setForm((cur) => ({ ...cur, [key]: e.target.value }));
 
   const isIndia = form.country === "India";
+  /* ── looking the GSTIN up ──────────────────────────────────────────
+     Filling this form is the worst part of becoming a customer: a dozen
+     fields the person has to copy off a certificate, on a phone, to a
+     company they have not bought from yet. The register already holds
+     most of them.
+
+     IT FIRES WHEN THE NUMBER IS COMPLETE AND WELL FORMED, not on every
+     keystroke — the checksum passing is the signal that they have
+     finished typing, and it costs nothing to test. A malformed number
+     is never sent: the register would only confirm what fifteen
+     characters of arithmetic already said.
+
+     Nothing is overwritten. fieldsFromGstin() fills blanks and reports
+     anything that disagrees, so a person who has already typed their
+     address keeps it. */
+  const [lookup, setLookup] = useState<{
+    busy: boolean; gstin: string; result: FillResult | null; error: string;
+  }>({ busy: false, gstin: "", result: null, error: "" });
+
+  const lookUp = async (gstin: string) => {
+    if (lookup.busy || lookup.gstin === gstin) return;
+    setLookup({ busy: true, gstin, result: null, error: "" });
+
+    const out = await lookupGstin(gstin, { ref: refId });
+    if (out.state !== "ok") {
+      /* A registration the register does not know is worth saying;
+         anything else is our problem, not theirs, and must not stop
+         them finishing the form. */
+      setLookup({
+        busy: false, gstin, result: null,
+        error: out.state === "not-found" ? out.message : "",
+      });
+      return;
+    }
+
+    /* Worked out BEFORE the update, not inside it. A state updater has to
+       be pure — React runs it twice in development to prove it — and one
+       that also assigns to a variable outside itself gives a different
+       answer the second time. */
+    const filled = fieldsFromGstin(out.result.registration, {
+      company: form.company, state: form.state, city: form.city,
+      address: form.address, pincode: form.pincode, pan: form.pan,
+    });
+    setForm((cur) => ({ ...cur, ...filled.fills }));
+    setLookup({ busy: false, gstin, result: filled, error: "" });
+  };
+
   const gstinCheck = validateGSTIN(form.gstin);
   const gstinBad = form.gstin.trim().length > 0 && !gstinCheck.valid;
 
@@ -340,8 +389,34 @@ export function PublicLeadForm({ refId }: { refId: string }) {
                       className="mono"
                       value={form.gstin}
                       invalid={gstinBad}
-                      onChange={(e) => setForm((cur) => ({ ...cur, gstin: e.target.value.toUpperCase() }))}
+                      onChange={(e) => {
+                        const next = e.target.value.toUpperCase();
+                        setForm((cur) => ({ ...cur, gstin: next }));
+                        const check = validateGSTIN(next);
+                        if (check.valid) void lookUp(check.clean);
+                      }}
                     />
+                    {lookup.busy ? (
+                      <p className="muted" style={{ marginTop: 6 }}>Looking this up on the GST register…</p>
+                    ) : lookup.result ? (
+                      <div style={{ marginTop: 6 }}>
+                        <Chip tone={lookup.result.status.tone}>{lookup.result.status.text}</Chip>
+                        {Object.keys(lookup.result.fills).length ? (
+                          <p className="muted" style={{ marginTop: 6 }}>
+                            Filled in from your registration &mdash; please check it and correct anything that
+                            is out of date.
+                          </p>
+                        ) : null}
+                        {lookup.result.kept.length ? (
+                          <p className="muted" style={{ marginTop: 6 }}>
+                            Left as you typed it: {lookup.result.kept.map((k) => k.field).join(", ")}. The
+                            register has something different, which is fine if you have moved.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : lookup.error ? (
+                      <p className="muted" style={{ marginTop: 6 }}>{lookup.error}</p>
+                    ) : null}
                   </Field>
                   <Field label="PAN" hint="Optional.">
                     <Input

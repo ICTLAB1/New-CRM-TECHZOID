@@ -1,3 +1,4 @@
+import { irpConfigured } from "../lib/clearIrp.mjs";
 import { fail, guard, json } from "../lib/http.mjs";
 import { signedInUser } from "../lib/auth.mjs";
 import { credentialsPresent as verificationConfigured } from "../lib/sandbox.mjs";
@@ -48,6 +49,11 @@ export async function handler(event) {
     /* ── the old transports, kept visible while they are still here ── */
     /* Free-text "Send now", through a QR-linked provider. No longer on
        any send path: whatsapp-send.mjs relays. */
+    /* GSTIN lookup runs on TechZoid's own Clear IRP login, which is seven
+       settings rather than one key. All or nothing: six of seven cannot
+       authenticate, so reporting "partly set up" would be reporting
+       "not working" in a reassuring voice. */
+    gstinRegister: irpConfigured(),
     whatsappDirect: !!process.env.WHATSAPP_API_TOKEN,
     /* Approved templates for automatic follow-ups, through Interakt.
        No longer on any send path either. */

@@ -234,6 +234,7 @@ export const SERVER_CALLABLE = {
      the rows are customers' documents: a browser that could call it
      could take a quotation out from under a send already in flight. */
   purge_wa_documents: [{ args: [], returns: "scalar" }],
+  purge_gstin_cache: [{ args: [], returns: "scalar" }],
 
   /* ── TWO PERMISSION QUESTIONS THAT COULD NOT BE ASKED ──────────────
      Both were called by server jobs and listed in neither whitelist, so
