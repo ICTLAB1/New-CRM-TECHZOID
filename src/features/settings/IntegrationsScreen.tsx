@@ -5,7 +5,10 @@ import { Confirm } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { diagnosticLines, isReady, nextAction, type Diagnostics } from "../../domain/integrations/diagnostics";
 import { IntegrationError, type IntegrationsApi, type MailboxConnection } from "../../integrations/api";
-import { integrationStatus, testVerificationConnection, type IntegrationStatus } from "../../data/verification";
+import {
+  integrationStatus, sendWhatsAppCheck, testVerificationConnection,
+  type IntegrationStatus, type WhatsAppCheck,
+} from "../../data/verification";
 import { fnPath, fnToken, fnUrl } from "../../data/functions";
 import { fmtDate } from "../../domain/dates";
 import { defaultAccountsMailbox, readInvoiceFrom } from "../../domain/customers/invoiceSender";
@@ -464,6 +467,110 @@ function AzureSetup({ api }: { api: IntegrationsApi }) {
 
 /* ── WhatsApp ──────────────────────────────────────────────────────── */
 
+/* ── 3 · proving it ──────────────────────────────────────────────────
+   Every other line on this panel says whether a setting is present. None
+   of them can say the key is right, that the Sender accepted it, that
+   Meta approved the template, or that the message arrived — four
+   different failures that look identical from a settings screen.
+
+   So this sends one. A REAL message, to a number typed in here, down the
+   same path as everything else. A check that stubs what it is testing
+   proves nothing, and every failure worth catching only happens against
+   the real Sender. */
+function WhatsAppProof({ ready, docsReady }: { ready: boolean; docsReady: boolean }) {
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState<"" | "plain" | "document">("");
+  const [result, setResult] = useState<{ check: string; out: WhatsAppCheck } | null>(null);
+
+  const run = async (check: "plain" | "document") => {
+    setBusy(check);
+    setResult(null);
+    const out = await sendWhatsAppCheck(check, phone, "");
+    setResult({ check, out });
+    setBusy("");
+  };
+
+  /* Ten digits is a bare Indian mobile with no country code, which the
+     sender would have to guess at. Asking for the full number here is
+     cheaper than a message that silently went nowhere. */
+  const usable = phone.replace(/[^0-9]/g, "").length >= 11;
+
+  return (
+    <div style={{ marginTop: 24 }}>
+      <span className="eyebrow">3 &middot; Prove it works &mdash; send one to yourself</span>
+      <p className="muted" style={{ marginTop: 8 }}>
+        A <strong>real message</strong> to your own WhatsApp, through the Sender, exactly as a customer&rsquo;s
+        would go. Nothing here is simulated: a wrong key, a blocked host, a template Meta has not approved and
+        a PDF link that cannot be built all look the same from this page until something is actually sent.
+      </p>
+      <Field
+        label="Your own WhatsApp number"
+        hint="With the country code and no plus or spaces — 9198XXXXXXXX. Only your own: this sends a real message."
+      >
+        <Input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="9198XXXXXXXX"
+          inputMode="numeric"
+        />
+      </Field>
+      <div className="row-tight" style={{ marginTop: 10 }}>
+        <Button
+          size="sm"
+          onClick={() => run("plain")}
+          disabled={!ready || !usable || !!busy}
+        >
+          {busy === "plain" ? "Sending…" : "Send a plain message"}
+        </Button>
+        <Button
+          size="sm"
+          tone="quiet"
+          onClick={() => run("document")}
+          disabled={!ready || !docsReady || !usable || !!busy}
+        >
+          {busy === "document" ? "Sending…" : "Send one with the PDF"}
+        </Button>
+      </div>
+      {!ready ? (
+        <p className="muted" style={{ marginTop: 8 }}>
+          The relay key has to be set first — nothing can be sent without it.
+        </p>
+      ) : !docsReady ? (
+        <p className="muted" style={{ marginTop: 8 }}>
+          The PDF check needs both document settings above. The plain one works without them.
+        </p>
+      ) : null}
+
+      {result ? (
+        <div
+          className={result.out.ok ? "notice notice-good" : "notice notice-warn"}
+          style={{ marginTop: 12 }}
+        >
+          <span>
+            {result.out.ok ? (
+              <>
+                <strong>Sent.</strong> Template <code className="mono">{result.out.template}</code>, message id{" "}
+                <code className="mono">{result.out.wamid}</code>. It is on your phone within a few seconds if
+                Meta accepted it — <strong>that</strong> is the proof, not this line. Delivery is recorded
+                against the message either way.
+              </>
+            ) : (
+              <>
+                <strong>
+                  {result.out.stage === "link"
+                    ? "The PDF link could not be built, so nothing was sent."
+                    : "WhatsApp did not send it."}
+                </strong>{" "}
+                {result.out.error}
+              </>
+            )}
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function WhatsAppPanel({ status }: { status: IntegrationStatus | null }) {
   return (
     <Card title="WhatsApp" actions={<Chip tone="neutral" dot={false}>Optional</Chip>}>
@@ -582,8 +689,10 @@ function WhatsAppPanel({ status }: { status: IntegrationStatus | null }) {
         </div>
       </div>
 
+      <WhatsAppProof ready={!!status?.whatsappRelay} docsReady={!!status?.whatsappDocLinks} />
+
       <div style={{ marginTop: 24 }}>
-        <span className="eyebrow">3 &middot; Before a customer receives anything</span>
+        <span className="eyebrow">4 &middot; Before a customer receives anything</span>
         <div className="notice" style={{ marginTop: 10 }}>
           <span>
             A customer only ever receives a message if <strong>they have agreed to be contacted on

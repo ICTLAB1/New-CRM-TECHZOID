@@ -197,3 +197,48 @@ export const runFollowUpsNow = () =>
  */
 export const retryFailedFollowUps = () =>
   followUpAdmin<{ ran: boolean; tally: Record<string, number> | null; note: string | null }>({ action: "retry" });
+
+/* ── proving WhatsApp actually works ────────────────────────────────── */
+
+export interface WhatsAppCheck {
+  ok: boolean;
+  /** Meta's message id, when it went. The status webhook updates the row
+   *  this id is on, so it is also how a send is matched to its delivery. */
+  wamid?: string;
+  template?: string;
+  /** Which step failed: "link" is the PDF, "send" is WhatsApp itself. */
+  stage?: string;
+  error?: string;
+}
+
+/** Send one real message to your own number.
+ *
+ *  A REAL SEND, not a simulation — see the note in
+ *  netlify/functions/whatsapp-test-send.mjs. A test that stubs the thing
+ *  it is testing proves nothing, and every interesting failure here
+ *  (wrong key, blocked host, unapproved template, no PDF link) only
+ *  happens against the real Sender. */
+export async function sendWhatsAppCheck(
+  check: "plain" | "document",
+  phone: string,
+  name: string,
+): Promise<WhatsAppCheck> {
+  if (!hasBackend()) return { ok: false, error: "Not connected to the server." };
+  try {
+    const token = await fnToken();
+    if (!token) return { ok: false, error: "Your session has ended. Sign in again." };
+    const resp = await fetch(fnPath("whatsapp-test-send"), {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ check, phone, name, declaredConsent: true }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    /* The endpoint answers 200 with ok:false when WhatsApp refused — that
+       is an answer and its words are what the screen needs to show. A
+       non-200 is the request itself having gone wrong. */
+    if (!resp.ok) return { ok: false, error: String(data?.error ?? `The server answered ${resp.status}.`) };
+    return data as WhatsAppCheck;
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "The check could not be run." };
+  }
+}
