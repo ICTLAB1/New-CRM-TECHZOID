@@ -11,6 +11,7 @@ import {
   type ProfileDraft, type ProfileMessage,
 } from "../../domain/outreach/profileMail";
 import type { IntegrationsApi } from "../../integrations/api";
+import { fill } from "../../domain/outreach/personalise";
 import { runPacedSend } from "../../domain/outreach/pacedSend";
 import { BULK_EMAIL_PAUSED, BULK_PAUSE_NOTICE } from "../../domain/outreach/bulkPause";
 import { audienceSummary, readPastedNumbers, whatsappAudience } from "../../domain/outreach/whatsappAudience";
@@ -162,7 +163,13 @@ export function ProfileMailerScreen({
   const [alreadySent, setAlreadySent] = useState<Map<string, string>>(new Map());
   /* Every successful send from this screen, as address + what it said.
      Both halves matter: see `alreadyHadThis`. */
-  const [sentLog, setSentLog] = useState<Array<{ email: string; subject: string }>>([]);
+  const [sentLog, setSentLog] = useState<Array<{ email: string; subject: string; at: string }>>([]);
+
+  /* WHICH ROWS THE TABLE SHOWS: everyone, only the ones still waiting for
+     this message, or only the ones who have had it. "Choose all shown"
+     works on what the filter leaves, so picking up a run that stopped
+     half-way is two clicks — Still waiting, then Choose all shown. */
+  const [shows, setShows] = useState<"all" | "waiting" | "had">("all");
 
   /* `waitingUntil` is a timestamp while the send is sitting out
      Microsoft's upload window — 0 the rest of the time. Held in the same
@@ -212,7 +219,9 @@ export function ProfileMailerScreen({
       /* Kept whole, not flattened to one date per person, because who
          gets skipped depends on WHICH mailshot is being sent — see
          `alreadyHadThis`. */
-      setSentLog(recent.filter((r) => r.status === "sent").map((r) => ({ email: r.email, subject: r.subject })));
+      setSentLog(recent
+      .filter((r) => r.status === "sent")
+      .map((r) => ({ email: r.email, subject: r.subject, at: r.at })));
     })();
     return () => { live = false; };
   }, [companyId, arm]);
@@ -426,16 +435,53 @@ export function ProfileMailerScreen({
     [messages, alreadyHadThis],
   );
 
+  /* ── THE SAME QUESTION, ROW BY ROW ─────────────────────────────────
+     `alreadyHadThis` answers it for the people already ticked. The table
+     needs it for everybody in the list, because the point of the filter
+     is to find the ones nobody has ticked yet.
+
+     Matched on address AND subject, for the reason above. The subject is
+     rendered per customer because it can carry {{first_name}} — but only
+     the subject, never the body, so a few hundred rows cost a few
+     hundred string replacements rather than a few hundred emails. With
+     nothing sent yet there is nothing to compare and it does no work. */
+  const hadThisOne = useMemo(() => {
+    const had = new Map<string, string>();
+    if (!sentLog.length || !customers.length) return had;
+    const byKey = new Map(sentLog.map((r) => [`${r.email}|${r.subject}`, r.at]));
+    for (const r of recipientsFromCustomers(customers, senderFields).recipients) {
+      const at = byKey.get(`${r.email}|${fill(subject, r.values).text}`);
+      if (at !== undefined) had.set(r.email, at);
+    }
+    return had;
+  }, [
+    sentLog, customers, subject,
+    senderFields.name, senderFields.company, senderFields.email,
+    senderFields.phone, senderFields.designation,
+  ]);
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q
+    let list = q
       ? customers.filter((c) =>
           [c.company, c.contact, c.email, c.code].some((f) => String(f ?? "").toLowerCase().includes(q)))
       : customers;
+
+    /* A CUSTOMER WITH NO ADDRESS HAS NOT HAD IT AND CANNOT BE SENT IT, so
+       they belong under neither heading — showing them under "Still
+       waiting" would put rows in a list that Choose all shown then
+       silently skips, and the count on the button would not match. */
+    if (shows !== "all") {
+      list = list.filter((c) => {
+        const email = String(c.email ?? "").trim().toLowerCase();
+        if (!email) return false;
+        return shows === "had" ? hadThisOne.has(email) : !hadThisOne.has(email);
+      });
+    }
     /* The ones already chosen stay visible at the top whatever the search
        says, or ticking a box and then typing makes the selection look lost. */
     return [...list].sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id)));
-  }, [customers, query, chosen]);
+  }, [customers, query, chosen, shows, hadThisOne]);
 
   const toggle = (id: string) => {
     setChosen((prev) => {
@@ -590,9 +636,11 @@ export function ProfileMailerScreen({
        only reads that table when it opens. Without this, pressing Send
        straight after a run that stopped would write to everybody who
        had just had one — which is the bug being fixed. */
+    const nowIso = new Date().toISOString();
     const went = collected.filter((r) => r.ok).map((r) => ({
       email: r.email,
       subject: byEmail.get(r.email)?.subject ?? "",
+      at: nowIso,
     }));
     if (went.length) setSentLog((prev) => [...prev, ...went]);
 
@@ -733,6 +781,19 @@ export function ProfileMailerScreen({
               placeholder="Search customers"
               aria-label="Search customers"
             />
+            {/* STILL WAITING / ALREADY HAD, beside Choose all shown on
+                purpose: the two together are how a run that stopped
+                half-way is picked up, without anybody working out which
+                half of the list is in an inbox. */}
+            <Select
+              value={shows}
+              onChange={(e) => setShows(e.target.value as "all" | "waiting" | "had")}
+              aria-label="Show"
+            >
+              <option value="all">Everyone</option>
+              <option value="waiting">Still waiting for this one</option>
+              <option value="had">Already had this one</option>
+            </Select>
             <Button size="sm" tone="quiet" onClick={chooseAllShown}>Choose all shown</Button>
             {chosen.size ? (
               <Button size="sm" tone="quiet" onClick={() => setChosen(new Set())}>Clear</Button>
@@ -755,7 +816,12 @@ export function ProfileMailerScreen({
               <tbody>
                 {matches.slice(0, 200).map((c) => {
                   const email = String(c.email ?? "").trim().toLowerCase();
-                  const had = email ? alreadySent.get(email) : null;
+                  /* THIS MESSAGE, not any message. The old chip read the
+                     log on the address alone, so after a New Year send
+                     every row still said "sent" when the subject was
+                     switched back to the company profile. */
+                  const had = email ? hadThisOne.get(email) ?? null : null;
+                  const hadOther = !had && email ? alreadySent.get(email) : null;
                   return (
                     <tr key={c.id}>
                       <td>
@@ -773,6 +839,7 @@ export function ProfileMailerScreen({
                       <td>
                         <div className="row-tight wrap">
                           {had ? <Chip tone="neutral">sent {when(had)}</Chip> : null}
+                          {hadOther ? <Chip tone="neutral">had another {when(hadOther)}</Chip> : null}
                           {email && optedOut.has(email) ? <Chip tone="warn">opted out of campaigns</Chip> : null}
                         </div>
                       </td>

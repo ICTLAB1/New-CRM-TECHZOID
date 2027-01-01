@@ -1,8 +1,48 @@
 import { metaError } from "./whatsappTemplates.mjs";
 import { askAdminToAdd, whereSettingsLive } from "./whereSettingsLive.mjs";
+import { relaySend, templateBody, textBody } from "./waRelay.mjs";
 
 /**
- * WhatsApp, straight from Meta's Cloud API.
+ * WhatsApp messages, now sent through the Sender relay.
+ *
+ * ── THE MESSAGES NO LONGER GO STRAIGHT TO META ───────────────────────
+ *
+ * `sendTemplate` and `sendText` hand the message to waRelay.mjs, which
+ * posts it to the WhatsApp Sender. The company's reason, and it governs
+ * every send in this CRM:
+ *
+ *   "The Sender logs every outbound message into the admin's chat panel,
+ *    and a direct send would bypass that."
+ *
+ * A message that reaches the customer and appears nowhere internally is
+ * one nobody can answer for. So the Graph transport below is no longer
+ * the way a customer hears from us.
+ *
+ * WHAT STILL GOES DIRECT, and why it is not a message:
+ *
+ *   uploadMedia / uploadDocument  hands a file TO Meta's media store.
+ *                                 Nothing is delivered and nobody is
+ *                                 written to.
+ *   markRead                      a read receipt on a message the
+ *                                 customer already sent us.
+ *   approvedTemplates             reads the approved wording back.
+ *   sendMedia                     SEE THE NOTE ON IT BELOW. This is the
+ *                                 one customer-facing send still going
+ *                                 direct, because the relay's documented
+ *                                 free-text shape carries no file.
+ *
+ * ── THE COST OF THE RELAY: THE DOCUMENT HEADER IS A LINK ─────────────
+ *
+ * A direct send could hand Meta a MEDIA ID, which is useless to anybody
+ * else. The relay takes { link, filename }, so a document header is now
+ * a URL Meta fetches — which is a weaker thing, and deliberately chosen.
+ *
+ * What keeps it safe is the token, not obscurity: /api/wa-doc?t=<token>
+ * is signed with a key derived from the server's secret (waDocLink.mjs),
+ * expires in 48 hours, names exactly one parked copy, and the row behind
+ * it is swept once it expires. It cannot be guessed, cannot be edited to
+ * name another company's document, and every one of them dies at once if
+ * JWT_SECRET is rotated.
  *
  * THE CREDENTIALS NEVER LEAVE THIS TIER. WHATSAPP_TOKEN and
  * WHATSAPP_PHONE_NUMBER_ID are read from the Function App's own environment
@@ -218,40 +258,76 @@ function whyUploadRefused(status, code, result, what = "quotation PDF") {
  * template that does not MUST NOT be, so the caller decides which template
  * it is sending and passes the document only with the one that takes it.
  */
-export async function sendTemplate({ to, templateName, values = [], languageCode = "en", document = null }, opts = {}) {
+export async function sendTemplate({
+  to, templateName, values = [], languageCode = "en", document = null,
+  source = "CRM", buttonVariables = null,
+}, opts = {}) {
   const number = waNumber(to);
   if (!looksSendable(number)) {
     return { ok: false, error: "That number doesn't look like a WhatsApp number. It should be like 919810012345." };
   }
   if (!templateName) return { ok: false, error: "No WhatsApp template was named." };
 
-  const parameters = values.map((v) => ({ type: "text", text: String(v ?? "") }));
-
-  /* THE HEADER COMES FIRST, as Meta's own examples have it. Sending a
-     component a template does not declare is refused outright, which is why
-     this is only ever present when the caller chose a template that takes
-     one. */
-  const components = [];
-  if (document?.id) {
-    components.push({
-      type: "header",
-      parameters: [{
-        type: "document",
-        document: { id: String(document.id), filename: String(document.filename || "quotation.pdf") },
-      }],
-    });
+  /* A CALLER STILL HOLDING A MEDIA ID HAS NOT BEEN MOVED ACROSS, and it
+     must fail here rather than send. The relay's header is a link; an id
+     would simply be dropped, and a document template without its document
+     arrives as a message about a PDF that is not there — over the
+     company's name, to somebody being asked to pay. */
+  if (document && !document.link) {
+    return {
+      ok: false,
+      error: document.id
+        ? "This send still uploads its PDF to Meta. It needs a public link for the Sender relay — see waDocStore.mjs."
+        : "There is no PDF to send with this message.",
+    };
   }
-  if (parameters.length) components.push({ type: "body", parameters });
 
-  return post({
+  const out = await relaySend(templateBody({
     to: number,
-    type: "template",
-    template: { name: templateName, language: { code: languageCode }, components },
-  }, opts);
+    templateName,
+    values: values.map((v) => String(v ?? "")),
+    source,
+    link: document?.link ?? "",
+    /* A HEADER WITH NO FILENAME SHOWS THE CUSTOMER A NAMELESS FILE, and
+       Meta is unhappy about it too. The old Graph path defaulted this
+       and the default has to survive the move to the relay. */
+    filename: document?.filename || "quotation.pdf",
+    buttonVariables,
+  }), opts);
+
+  /* THE SHAPE CALLERS ALREADY EXPECT. `id` is the wamid, which is what
+     whatsapp_messages stores and what the delivery webhook matches on,
+     so every existing logging path keeps working unchanged. */
+  return out.ok
+    ? { ok: true, id: out.wamid, to: number }
+    : { ok: false, error: out.error };
 }
 
 /**
  * A file that has already been uploaded, as its own message.
+ *
+ * ── THE ONE SEND STILL GOING STRAIGHT TO META ────────────────────────
+ *
+ * Everything else in this CRM now goes through the Sender relay, so the
+ * admin sees it. This does not, and it is not an oversight:
+ *
+ * The relay's free-text shape is { to, text, source }. It carries no
+ * file, no media id and no link, and there is no documented way to hand
+ * it one. Routing this through the relay would mean either inventing a
+ * request shape the Sender may not accept, or quietly turning an agent's
+ * attached file into a text message with a link in it — which is a
+ * different thing to receive, and not a change to make on the CRM's own
+ * authority.
+ *
+ * So it stays direct, and the gap is written down instead of hidden:
+ * an attachment sent from the Inbox reaches the customer WITHOUT
+ * appearing in the admin's chat panel. The two ways to close it, both
+ * needing an answer from outside this code:
+ *
+ *   · the Sender's media shape, if it has one, and then this follows
+ *     sendText through relaySend;
+ *   · or a decision that an attached reply may go as a link, in which
+ *     case parkDocument + sendText already does it today.
  *
  * Only inside the 24-hour window, like free text — this is a session
  * message, not a template, and Meta refuses it outside.
@@ -285,8 +361,17 @@ export async function sendMedia({ to, kind, mediaId, filename = "", caption = ""
   return post({ to: number, type: kind, [kind]: media }, opts);
 }
 
-/** Free text. Only inside the 24-hour window — Meta refuses it outside. */
-export async function sendText({ to, body, previewUrl = false }, opts = {}) {
+/**
+ * Free text. Only inside the 24-hour window — Meta refuses it outside.
+ *
+ * Goes through the relay like everything else, so an agent's typed reply
+ * lands in the admin's chat panel beside the templates.
+ *
+ * `previewUrl` is no longer ours to set: the relay's free-text shape is
+ * { to, text, source } and link previews are its business. It is still
+ * accepted so no caller has to change, and ignored.
+ */
+export async function sendText({ to, body, source = "CRM reply" }, opts = {}) {
   const number = waNumber(to);
   if (!looksSendable(number)) {
     return { ok: false, error: "That number doesn't look like a WhatsApp number. It should be like 919810012345." };
@@ -295,7 +380,10 @@ export async function sendText({ to, body, previewUrl = false }, opts = {}) {
   if (!text) return { ok: false, error: "There is no message to send." };
   if (text.length > 4096) return { ok: false, error: "WhatsApp messages are limited to 4,096 characters." };
 
-  return post({ to: number, type: "text", text: { preview_url: !!previewUrl, body: text } }, opts);
+  const out = await relaySend(textBody({ to: number, text, source }), opts);
+  return out.ok
+    ? { ok: true, id: out.wamid, to: number }
+    : { ok: false, error: out.error };
 }
 
 /** Mark a customer's message as read, so they see the blue ticks. */
@@ -370,7 +458,20 @@ export function whyRefused(status, code, result) {
 export function templateMissing(code, error = "") {
   if (code === 132001 || code === 132000) return true;
   const detail = String(error).toLowerCase();
-  return detail.includes("does not exist") && detail.includes("template");
+  if (!detail.includes("template")) return false;
+
+  /* META'S OWN WORDING, when the error came straight from Graph. */
+  if (detail.includes("does not exist")) return true;
+
+  /* THE RELAY'S WORDING. Sends now go through the Sender, which answers
+     in its own words and carries no Meta error code — so a `_v2` name
+     still awaiting approval would have stopped falling back to the old
+     one, and every quotation would simply have failed. "Not approved"
+     and "awaiting approval" are the same case as "does not exist" here:
+     the name cannot be sent today, and the previous name can. */
+  return detail.includes("not approved")
+    || detail.includes("awaiting")
+    || detail.includes("not found");
 }
 
 /** Worth trying again later, as opposed to refused on its merits. */

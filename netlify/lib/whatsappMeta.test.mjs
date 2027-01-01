@@ -1,27 +1,55 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { looksSendable, markRead, metaConfigured, sendTemplate, sendText, waNumber, whyRefused } from "./whatsappMeta.mjs";
+import {
+  looksSendable, markRead, metaConfigured, sendMedia, sendTemplate, sendText, waNumber, whyRefused,
+} from "./whatsappMeta.mjs";
 
 /**
- * The transport, against a stand-in for Meta.
+ * The transport — which is now the Sender relay, not Meta.
  *
- * What matters here is the shape of the request — a wrong `type`, a missing
- * `messaging_product` or a number without its country code is a message
- * that never arrives, with nothing on any screen to say so.
+ * ── WHAT CHANGED, AND WHY THESE TESTS LOOK DIFFERENT ─────────────────
+ *
+ * `sendTemplate` and `sendText` used to POST to graph.facebook.com. They
+ * now post to the WhatsApp Sender, because the Sender logs every
+ * outbound message into the admin's chat panel and a direct send appears
+ * nowhere internally.
+ *
+ * So the request shape these tests guard is the relay's — { to, name,
+ * template, language, variables } and { to, text } — not Meta's
+ * components array. A wrong shape here is still a message that never
+ * arrives with nothing on any screen to say so.
+ *
+ * WHAT STILL GOES TO META, and is still tested against a Graph-shaped
+ * stand-in: uploadMedia, markRead and sendMedia. None of the first two
+ * is a message at all; sendMedia is, and the note on it in
+ * whatsappMeta.mjs says why it is the one exception.
  */
 
 let calls = [];
-let reply = { ok: true, body: { messages: [{ id: "wamid.TEST" }], contacts: [{ wa_id: "919810012345" }] } };
+/* The relay's answer. A wamid is what makes a send real: without one
+   nothing can ever report back, so relaySend treats it as a failure. */
+let relayReply = { status: 200, body: { wamid: "wamid.TEST" } };
+/* Meta's answer, for the paths that still talk to Graph. */
+let metaReply = { ok: true, body: { messages: [{ id: "wamid.TEST" }], contacts: [{ wa_id: "919810012345" }] } };
 
+/** Stands in for the relay: records the call, answers `relayReply`. */
 const fetchImpl = async (url, opts) => {
   calls.push({ url, opts, body: JSON.parse(opts.body) });
-  return { ok: reply.ok, json: async () => reply.body };
+  return { status: relayReply.status, json: async () => relayReply.body };
+};
+
+/** Stands in for Meta, for what still goes there. */
+const metaFetch = async (url, opts) => {
+  calls.push({ url, opts, body: JSON.parse(opts.body) });
+  return { ok: metaReply.ok, json: async () => metaReply.body };
 };
 
 const ENV = { ...process.env };
 
 beforeEach(() => {
   calls = [];
-  reply = { ok: true, body: { messages: [{ id: "wamid.TEST" }], contacts: [{ wa_id: "919810012345" }] } };
+  relayReply = { status: 200, body: { wamid: "wamid.TEST" } };
+  metaReply = { ok: true, body: { messages: [{ id: "wamid.TEST" }], contacts: [{ wa_id: "919810012345" }] } };
+  process.env.WA_SENDER_API_KEY = "relay-test-key";
   process.env.WHATSAPP_TOKEN = "EAAG-test-token";
   process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789";
   process.env.WHATSAPP_WABA_ID = "987654321";
@@ -55,26 +83,30 @@ describe("the number, before anything is sent", () => {
   });
 });
 
-describe("sending an approved template", () => {
-  it("posts to the phone number id, with the token in the header", async () => {
+describe("sending an approved template, through the relay", () => {
+  it("posts to the Sender, not to Meta", async () => {
+    /* THE WHOLE POINT. A message that goes straight to graph.facebook.com
+       reaches the customer and appears in no internal log. */
     await sendTemplate({ to: "9810012345", templateName: "quotation_sent", values: ["a", "b", "c", "d"] }, { fetchImpl });
-    expect(calls[0].url).toBe("https://graph.facebook.com/v25.0/123456789/messages");
-    expect(calls[0].opts.headers.Authorization).toBe("Bearer EAAG-test-token");
+    expect(calls[0].url).toBe("https://wa.techzoidtechnologies.com/api/v1/send");
+    expect(calls[0].url).not.toContain("graph.facebook.com");
+    expect(calls[0].opts.headers["x-api-key"]).toBe("relay-test-key");
   });
 
-  it("sends the blanks in the order they were given", async () => {
+  it("sends the blanks in the order they were given, as a flat array", async () => {
     await sendTemplate(
       { to: "9810012345", templateName: "payment_overdue_reminder", values: ["Acme", "INV/42", "1,18,000", "15 Nov 2026", "8"] },
       { fetchImpl },
     );
     const body = calls[0].body;
-    expect(body.messaging_product).toBe("whatsapp");
-    expect(body.type).toBe("template");
-    expect(body.template.name).toBe("payment_overdue_reminder");
-    expect(body.template.language).toEqual({ code: "en" });
-    expect(body.template.components[0].parameters.map((p) => p.text))
-      .toEqual(["Acme", "INV/42", "1,18,000", "15 Nov 2026", "8"]);
-    expect(body.template.components[0].parameters.every((p) => p.type === "text")).toBe(true);
+    expect(body.template).toBe("payment_overdue_reminder");
+    expect(body.language).toBe("en");
+    expect(body.variables).toEqual(["Acme", "INV/42", "1,18,000", "15 Nov 2026", "8"]);
+  });
+
+  it("names the contact by the first blank, which every template starts with", async () => {
+    await sendTemplate({ to: "9810012345", templateName: "order_confirmed", values: ["Acme", "SO/1", "3 Jan"] }, { fetchImpl });
+    expect(calls[0].body.name).toBe("Acme");
   });
 
   it("sends the number with its country code and nothing else", async () => {
@@ -82,23 +114,64 @@ describe("sending an approved template", () => {
     expect(calls[0].body.to).toBe("919810012345");
   });
 
-  it("records the id Meta gave it, and where it really went", async () => {
+  it("says what the message is, for the admin's chat panel", async () => {
+    await sendTemplate(
+      { to: "9810012345", templateName: "quotation_sent", values: ["a"], source: "CRM quotation" },
+      { fetchImpl },
+    );
+    expect(calls[0].body.source).toBe("CRM quotation");
+  });
+
+  it("records the wamid as the message id callers already expect", async () => {
+    /* `id` is what whatsapp_messages stores and what the delivery webhook
+       matches on, so the shape does not change for any caller. */
     const out = await sendTemplate({ to: "9810012345", templateName: "quotation_sent", values: ["a"] }, { fetchImpl });
     expect(out).toMatchObject({ ok: true, id: "wamid.TEST", to: "919810012345" });
   });
 
-  it("sends no body component when a template takes no blanks", async () => {
+  it("sends no header when there is no document", async () => {
     await sendTemplate({ to: "9810012345", templateName: "x", values: [] }, { fetchImpl });
-    expect(calls[0].body.template.components).toEqual([]);
+    expect(calls[0].body).not.toHaveProperty("header");
+  });
+
+  it("sends a document header as a link", async () => {
+    await sendTemplate({
+      to: "9810012345", templateName: "quotation_sent", values: ["a"],
+      document: { link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok", filename: "TZ-QT-1.pdf" },
+    }, { fetchImpl });
+    expect(calls[0].body.header).toEqual({
+      link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+      filename: "TZ-QT-1.pdf",
+    });
+  });
+
+  it("REFUSES a caller still holding a Meta media id, rather than dropping it", async () => {
+    /* The relay has no way to be given an id. Sending anyway would put a
+       message about a PDF that is not there in front of somebody being
+       asked to pay. */
+    const out = await sendTemplate({
+      to: "9810012345", templateName: "quotation_sent", values: ["a"],
+      document: { id: "media-123", filename: "q.pdf" },
+    }, { fetchImpl });
+    expect(out.ok).toBe(false);
+    expect(out.error).toMatch(/public link/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("carries dynamic button values when a template has them", async () => {
+    await sendTemplate({
+      to: "9810012345", templateName: "t", values: ["a"], buttonVariables: { 0: "abc" },
+    }, { fetchImpl });
+    expect(calls[0].body.button_variables).toEqual({ 0: "abc" });
   });
 });
 
 describe("free text, which only works inside the window", () => {
-  it("posts a text message", async () => {
+  it("posts a text message to the relay", async () => {
     await sendText({ to: "9810012345", body: "Thanks, sending that across now." }, { fetchImpl });
-    expect(calls[0].body.type).toBe("text");
-    expect(calls[0].body.text.body).toBe("Thanks, sending that across now.");
-    expect(calls[0].body.text.preview_url).toBe(false);
+    expect(calls[0].url).toBe("https://wa.techzoidtechnologies.com/api/v1/send");
+    expect(calls[0].body).toMatchObject({ to: "919810012345", text: "Thanks, sending that across now." });
+    expect(calls[0].body).not.toHaveProperty("template");
   });
 
   it("refuses an empty one and an enormous one", async () => {
@@ -107,68 +180,57 @@ describe("free text, which only works inside the window", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("explains the closed window in words, not a code", async () => {
-    reply = { ok: false, body: { error: { code: 131047, message: "Re-engagement message" } } };
+  it("hands back the relay's own words when it refuses", async () => {
+    relayReply = { status: 400, body: { error: "The 24-hour window for this contact has closed." } };
     const out = await sendText({ to: "9810012345", body: "hello" }, { fetchImpl });
     expect(out.ok).toBe(false);
-    expect(out.error).toMatch(/24 hours/);
-    expect(out.error).not.toMatch(/131047/);
+    expect(out.error).toMatch(/24-hour window/);
+  });
+
+  it("treats a 200 with no wamid as a failure", async () => {
+    relayReply = { status: 200, body: { ok: true } };
+    expect((await sendText({ to: "9810012345", body: "hi" }, { fetchImpl })).ok).toBe(false);
   });
 });
 
-describe("marking a customer's message read", () => {
-  it("sends the read receipt for that message", async () => {
-    await markRead({ messageId: "wamid.IN" }, { fetchImpl });
+describe("the relay key", () => {
+  it("refuses to send when it is not set, without reaching the network", async () => {
+    delete process.env.WA_SENDER_API_KEY;
+    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
+    expect(out.ok).toBe(false);
+    expect(out.error).toMatch(/WA_SENDER_API_KEY/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("NEVER puts the key anywhere but its own header", async () => {
+    /* A key that reaches a log line, an error message or a request body
+       is a key somebody can read later. */
+    await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
+    expect(calls[0].opts.body).not.toContain("relay-test-key");
+    expect(calls[0].url).not.toContain("relay-test-key");
+
+    relayReply = { status: 401, body: { error: "bad key" } };
+    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
+    expect(JSON.stringify(out)).not.toContain("relay-test-key");
+  });
+});
+
+describe("what still goes straight to Meta", () => {
+  it("marks a customer's message read", async () => {
+    await markRead({ messageId: "wamid.IN" }, { fetchImpl: metaFetch });
+    expect(calls[0].url).toContain("graph.facebook.com");
     expect(calls[0].body).toMatchObject({ status: "read", message_id: "wamid.IN" });
   });
-});
 
-describe("when Meta says no", () => {
-  const refuse = (error) => { reply = { ok: false, body: { error } }; };
-
-  it("names the token when the token is the problem", async () => {
-    refuse({ code: 190, message: "Error validating access token" });
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(out.error).toContain("WHATSAPP_TOKEN");
-    expect(out.error).toMatch(/expires after 24 hours/);
+  it("sends an attached file, the one customer-facing send still direct", async () => {
+    /* Deliberate and written down: the relay's free-text shape carries no
+       file. See the note on sendMedia in whatsappMeta.mjs. */
+    await sendMedia({ to: "9810012345", kind: "document", mediaId: "m-1", filename: "q.pdf" }, { fetchImpl: metaFetch });
+    expect(calls[0].url).toContain("graph.facebook.com");
+    expect(calls[0].body).toMatchObject({ type: "document" });
   });
 
-  it("points at the templates when the template is the problem", async () => {
-    refuse({ code: 132001, message: "Template name does not exist in the translation" });
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(out.error).toMatch(/Settings → WhatsApp/);
-  });
-
-  it("says plainly that a number is not on WhatsApp", async () => {
-    refuse({ code: 131026, message: "Message undeliverable" });
-    expect((await sendText({ to: "9810012345", body: "hi" }, { fetchImpl })).error).toMatch(/not on WhatsApp/);
-  });
-
-  it("explains a rate limit as temporary, and marks it worth retrying", async () => {
-    refuse({ code: 131056, message: "Too many messages" });
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(out.error).toMatch(/rate-limiting/);
-    expect(out.retryable).toBe(true);
-  });
-
-  it("does not mark a refusal on its merits as retryable", async () => {
-    refuse({ code: 131026, message: "Message undeliverable" });
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(out.retryable).toBe(false);
-  });
-
-  it("treats a dropped connection as worth retrying, and sends nothing twice", async () => {
-    const out = await sendTemplate(
-      { to: "9810012345", templateName: "t", values: ["a"] },
-      { fetchImpl: async () => { throw new Error("socket hang up"); } },
-    );
-    expect(out).toMatchObject({ ok: false, retryable: true });
-    expect(out.error).toContain("socket hang up");
-  });
-});
-
-describe("the credentials", () => {
-  it("knows whether WhatsApp is set up at all", () => {
+  it("still knows whether Meta is set up, for the uploads that need it", () => {
     expect(metaConfigured()).toBe(true);
     delete process.env.WHATSAPP_TOKEN;
     expect(metaConfigured()).toBe(false);
@@ -176,53 +238,46 @@ describe("the credentials", () => {
 
   it("says who can fix it, without printing the token", async () => {
     delete process.env.WHATSAPP_TOKEN;
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
+    const out = await sendMedia({ to: "9810012345", kind: "document", mediaId: "m-1" }, { fetchImpl: metaFetch });
     expect(out.ok).toBe(false);
     expect(out.error).toMatch(/Ask an admin/);
     expect(calls).toHaveLength(0);
   });
-
-  it("NEVER puts the token anywhere but the Authorization header", async () => {
-    /* A token that reaches a log line, an error message or the body of a
-       request is a token somebody can read later. */
-    await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(calls[0].opts.body).not.toContain("EAAG-test-token");
-    expect(calls[0].url).not.toContain("EAAG-test-token");
-
-    reply = { ok: false, body: { error: { code: 190, message: "bad token" } } };
-    const out = await sendTemplate({ to: "9810012345", templateName: "t", values: ["a"] }, { fetchImpl });
-    expect(JSON.stringify(out)).not.toContain("EAAG-test-token");
-  });
 });
 
-describe("the error a first test run meets", () => {
-  it("explains the test list rather than repeating Meta's wording", async () => {
-    const out = await sendTemplate({
-      to: "919810012345",
-      templateName: "quotation_sent",
-      values: ["A", "B", "C", "D"],
-    }, {
-      fetchImpl: async () => new Response(JSON.stringify({ error: {
-        message: "Recipient phone number not in allowed list",
-        code: 131030, type: "OAuthException",
-      } }), { status: 400 }),
-    });
-    expect(out.ok).toBe(false);
-    expect(out.error).toContain("test list");
-    expect(out.error).toContain("API Setup");
+describe("turning Meta's codes into something a person can act on", () => {
+  /* whyRefused is still the mapping for everything that reaches Graph —
+     the uploads and sendMedia. Tested directly now that a template send
+     no longer passes through it. */
+  const why = (code, message, status = 400) =>
+    whyRefused(status, code, { error: { code, message } });
+
+  it("names the token when the token is the problem", () => {
+    const out = why(190, "Error validating access token");
+    expect(out).toContain("WHATSAPP_TOKEN");
+    expect(out).toMatch(/expires after 24 hours/);
   });
 
-  it("says the same when Meta sends the words without the code", async () => {
-    const out = await sendTemplate({
-      to: "919810012345",
-      templateName: "quotation_sent",
-      values: ["A", "B", "C", "D"],
-    }, {
-      fetchImpl: async () => new Response(JSON.stringify({ error: {
-        message: "This number is not in allowed list for this app",
-      } }), { status: 400 }),
-    });
-    expect(out.error).toContain("test list");
+  it("points at the templates when the template is the problem", () => {
+    expect(why(132001, "Template name does not exist in the translation")).toMatch(/Settings → WhatsApp/);
+  });
+
+  it("says plainly that a number is not on WhatsApp", () => {
+    expect(why(131026, "Message undeliverable")).toMatch(/not on WhatsApp/);
+  });
+
+  it("explains a rate limit as temporary", () => {
+    expect(why(131056, "Too many messages")).toMatch(/rate-limiting/);
+  });
+
+  it("explains the test list rather than repeating Meta's wording", () => {
+    const out = why(131030, "Recipient phone number not in allowed list");
+    expect(out).toContain("test list");
+    expect(out).toContain("API Setup");
+  });
+
+  it("says the same when Meta sends the words without the code", () => {
+    expect(why(0, "This number is not in allowed list for this app")).toContain("test list");
   });
 });
 

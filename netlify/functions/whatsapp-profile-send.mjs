@@ -3,7 +3,7 @@ import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { checkAttachment, str } from "../lib/validate.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMessage } from "../lib/whatsappSender.mjs";
-import { uploadDocument } from "../lib/whatsappMeta.mjs";
+import { parkDocument } from "../lib/waDocStore.mjs";
 import { documentFor } from "../lib/whatsappTemplates.mjs";
 
 /**
@@ -134,19 +134,25 @@ export async function handler(event) {
   const att = checkAttachment(profile.content, profile.file_name, MAX_ATTACHMENT);
   if (!att.ok) return fail(event, 400, `The stored company profile cannot be sent: ${att.error}`);
 
-  /* ONE UPLOAD FOR THE WHOLE PIECE. The id is reused by every message
-     below — see the note at the top. If it fails, nothing is sent: a
-     template with a document header cannot go without one, and an
-     introduction with no profile attached has no reason to exist. */
+  /* ONE PARKED COPY FOR THE WHOLE PIECE. The link is reused by every
+     message below — see the note at the top. If it fails, nothing is
+     sent: a template with a document header cannot go without one, and
+     an introduction with no profile attached has no reason to exist.
+
+     PARKED, NOT UPLOADED TO META. Every send goes through the Sender
+     relay now, and the relay's document header is { link, filename }
+     rather than a media id. Two hundred recipients still cost one copy:
+     the link is identical for all of them. */
   const filename = documentFor("company_profile", { senderCompany });
-  let documentId = "";
+  let documentLink = "";
   try {
-    const up = await uploadDocument({
-      bytes: Buffer.from(profile.content, "base64"),
+    const parked = await parkDocument(admin, {
+      companyId,
       filename,
+      bytes: Buffer.from(profile.content, "base64"),
     });
-    if (!up.ok) return fail(event, 502, up.error || "The company profile could not be sent to WhatsApp.");
-    documentId = up.id;
+    if (!parked.ok) return fail(event, 502, parked.error || "The company profile could not be sent to WhatsApp.");
+    documentLink = parked.link;
   } catch (err) {
     return fail(event, 502, "The company profile could not be sent to WhatsApp.", err?.message);
   }
@@ -168,7 +174,7 @@ export async function handler(event) {
         trigger: "company profile broadcast",
         sentBy: user.id,
         extra: { senderCompany, customerName: one.label },
-        documentId,
+        documentLink,
         declared: { phone: one.phone, by: user.id, name: one.label },
       });
     } catch (err) {
@@ -197,7 +203,7 @@ export async function handler(event) {
         trigger: "company profile broadcast",
         sentBy: user.id,
         extra: { senderCompany },
-        documentId,
+        documentLink,
       });
     } catch (err) {
       out = { ok: false, reason: err?.message ?? "The message was not sent." };

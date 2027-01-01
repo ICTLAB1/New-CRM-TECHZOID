@@ -2,16 +2,27 @@ import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { normalisePhone } from "../lib/validate.mjs";
+import { relayConfigured, relaySend, textBody } from "../lib/waRelay.mjs";
+import { companyForOwner } from "../lib/company.mjs";
 
 /**
- * Send a WhatsApp message through the connected provider.
+ * Send a WhatsApp message, through the Sender relay.
  *
- * The provider is Whapi.Cloud, a QR-linked service — unchanged from v1,
- * including the environment variable name, because a deployment already has
- * WHATSAPP_API_TOKEN set and pointing this at a different API would silently
- * stop a working integration. Swapping provider means changing the URL and
- * the body shape in `deliver` and nothing else; the sign-in check, the limit
- * and the CRM-side call all stay as they are.
+ * ── THIS USED TO BE THE FOURTH BACK-END ──────────────────────────────
+ *
+ * It posted to Whapi.Cloud, a QR-linked service, keyed by
+ * WHATSAPP_API_TOKEN — one letter away from the WHATSAPP_TOKEN that the
+ * Graph path read, which is a trap docs/whatsapp-backends.md spells out.
+ * It now goes through the relay like every other send, because the
+ * Sender logs every outbound message into the admin's chat panel and a
+ * direct send appears nowhere internally.
+ *
+ * This is the one a PERSON types: the message box on a customer's
+ * WhatsApp panel. It was also the one least visible internally, since
+ * whapi.cloud's log is not a place anybody at this company looks.
+ *
+ * `deliverViaWhapiUnused` below is kept and called by nothing, as this
+ * repo's note requires.
  *
  * The app always offers "Open in WhatsApp instead" as well, which needs no
  * setup and always works — so this failing is an inconvenience, never a dead
@@ -42,10 +53,9 @@ export async function handler(event) {
     return fail(event, 400, `WhatsApp messages are limited to ${MAX_MESSAGE.toLocaleString("en-IN")} characters.`);
   }
 
-  const token = process.env.WHATSAPP_API_TOKEN;
-  if (!token) {
+  if (!relayConfigured()) {
     return fail(event, 400,
-      "WhatsApp isn't connected yet. Use “Open in WhatsApp instead” — it needs no setup — or ask an admin to connect a provider in Settings → Integrations.");
+      "WhatsApp isn't connected yet. Use “Open in WhatsApp instead” — it needs no setup — or ask an admin to add WA_SENDER_API_KEY.");
   }
 
   /* A failing limiter must not block a send; it is logged instead. */
@@ -56,10 +66,61 @@ export async function handler(event) {
     console.error("rate limit unavailable:", err?.message ?? err);
   }
 
-  return deliver(event, { token, phone, message });
+  const out = await relaySend(textBody({ to: phone, text: message, source: "CRM message" }));
+
+  /* ── WRITTEN DOWN EITHER WAY ───────────────────────────────────────
+     This endpoint used to record nothing at all: a salesperson typed a
+     message, it went to whapi.cloud, and the only trace was in a log
+     nobody at this company reads. Both outcomes now land in
+     whatsapp_messages — the failure so somebody can see why it did not
+     go, and the success with its wamid, which is the row the delivery
+     webhook moves on to delivered, read or failed.
+
+     The write never decides the answer: a send that reached the customer
+     must not be reported as failed because the log was unreachable. */
+  await record(user, { phone, message, out });
+
+  if (!out.ok) {
+    console.error("whatsapp relay refused:", out.error);
+    return fail(event, 400, `WhatsApp refused to send that. ${out.error} Use “Open in WhatsApp instead” to send it yourself.`);
+  }
+  return json(event, 200, { success: true, id: out.wamid });
 }
 
-async function deliver(event, { token, phone, message }) {
+async function record(user, { phone, message, out }) {
+  try {
+    const admin = adminClient();
+    /* THE COMPANY IS RESOLVED SERVER-SIDE, from this user's membership.
+       The browser does not name it: whatsapp_messages is company-scoped,
+       and a company id taken from the request is a company id somebody
+       can change. */
+    const companyId = await companyForOwner(admin, user.id);
+    if (!companyId) throw new Error("no company for this user");
+
+    await admin.from("whatsapp_messages").insert({
+      company_id: companyId,
+      direction: "out",
+      phone,
+      body: message,
+      wa_message_id: out.ok ? out.wamid : null,
+      status: out.ok ? "sent" : "failed",
+      error: out.ok ? "" : String(out.error ?? "").slice(0, 500),
+      trigger: "manual",
+      sent_by: user.id ?? null,
+    });
+  } catch (err) {
+    console.error("whatsapp-send: could not log the message —", err?.message ?? err);
+  }
+}
+
+/**
+ * The old whapi.cloud send. KEPT, AND NOTHING CALLS IT.
+ *
+ * Here as the record of how a typed message used to leave the building,
+ * per docs/whatsapp-backends.md. Wiring it back up would put a message
+ * in front of a customer that appears in no internal log.
+ */
+export async function deliverViaWhapiUnused(event, { token, phone, message }) {
   try {
     const resp = await fetch("https://gate.whapi.cloud/messages/text", {
       method: "POST",

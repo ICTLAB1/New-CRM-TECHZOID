@@ -64,6 +64,18 @@ vi.mock("./whatsappMeta.mjs", async (importOriginal) => {
   };
 });
 
+/* THE PROFILE IS PARKED, NOT UPLOADED TO META. Every send goes through
+   the Sender relay, whose document header is a link. Parking has its own
+   tests in waDocLink.test.mjs; these are about the broadcast. */
+vi.mock("../lib/waDocStore.mjs", () => ({
+  parkDocument: vi.fn(async () => ({
+    ok: true,
+    link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+    filename: "TechZoid_Company_Profile.pdf",
+  })),
+}));
+
+const { parkDocument } = await import("../lib/waDocStore.mjs");
 const { handler } = await import("../functions/whatsapp-profile-send.mjs");
 
 const COMPANY = "cc000000-0000-0000-0000-000000000001";
@@ -85,6 +97,12 @@ beforeEach(() => {
   DB.whatsapp_messages = [];
   sent = [];
   uploads = 0;
+  parkDocument.mockClear();
+  parkDocument.mockResolvedValue({
+    ok: true,
+    link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+    filename: "TechZoid_Company_Profile.pdf",
+  });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -98,15 +116,18 @@ describe("sending the profile to customers on file", () => {
     expect(sent).toHaveLength(2);
     for (const s of sent) {
       expect(s.templateName).toBe("company_profile");
-      expect(s.document).toMatchObject({ id: "media-shared-1" });
+      expect(s.document).toMatchObject({ link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok" });
     }
   });
 
-  /* THE FILE GOES UP ONCE. Two hundred recipients used to mean two hundred
-     uploads of the same few megabytes for an identical id. */
-  it("uploads the profile once for the whole piece", async () => {
+  /* THE FILE IS STORED ONCE. Two hundred recipients used to mean two
+     hundred uploads of the same few megabytes for an identical id; now
+     it is one parked copy and one link for all of them. */
+  it("parks the profile once for the whole piece", async () => {
     await post({ companyId: COMPANY, customerIds: ["c1", "c2"] });
-    expect(uploads).toBe(1);
+    expect(parkDocument).toHaveBeenCalledTimes(1);
+    /* And it does not go to Meta at all any more. */
+    expect(uploads).toBe(0);
   });
 
   it("greets each person by their own name", async () => {
@@ -164,7 +185,8 @@ describe("sending to a pasted list of numbers", () => {
       companyId: COMPANY, customerIds: ["c1"], numbers, declaredConsent: true,
     });
     expect(parse(res).sent).toBe(2);
-    expect(uploads).toBe(1);
+    /* ONE PARKED COPY COVERS BOTH LISTS, not one per list. */
+    expect(parkDocument).toHaveBeenCalledTimes(1);
   });
 });
 

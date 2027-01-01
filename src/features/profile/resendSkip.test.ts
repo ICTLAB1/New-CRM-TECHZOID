@@ -50,7 +50,9 @@ describe("remembering who already had this one", () => {
 
   it("counts only the sends that actually went", () => {
     /* A failed attempt is not a reason to skip somebody. */
-    expect(screen).toMatch(/recent\.filter\(\(r\) => r\.status === "sent"\)/);
+    expect(screen).toMatch(/recent\s*\.filter\(\(r\) => r\.status === "sent"\)/);
+    /* And the date comes with it, or the chip has nothing to show. */
+    expect(screen).toMatch(/at: r\.at/);
   });
 });
 
@@ -104,5 +106,67 @@ describe("the second press, without a page reload", () => {
 
   it("remembers only the ones that went", () => {
     expect(screen).toMatch(/collected\.filter\(\(r\) => r\.ok\)/);
+  });
+});
+
+describe("picking out the ones still waiting", () => {
+  /* The count notice says how many already had it. That is not enough to
+     finish a run that stopped: you also have to be able to select them.
+     Still waiting + Choose all shown is those two clicks. */
+
+  it("offers the three choices, by what they mean and not by a status word", () => {
+    expect(screen).toMatch(/<option value="all">Everyone<\/option>/);
+    expect(screen).toMatch(/<option value="waiting">Still waiting for this one<\/option>/);
+    expect(screen).toMatch(/<option value="had">Already had this one<\/option>/);
+  });
+
+  it("filters the table by it", () => {
+    expect(screen).toMatch(/shows === "had" \? hadThisOne\.has\(email\) : !hadThisOne\.has\(email\)/);
+  });
+
+  it("re-runs the list when the filter changes", () => {
+    /* Left out of the dependencies, the table keeps the previous answer
+       and the filter appears to do nothing. */
+    expect(screen).toMatch(/\[customers, query, chosen, shows, hadThisOne\]/);
+  });
+
+  it("leaves out a customer with no address, under either heading", () => {
+    /* They have not had it and cannot be sent it. Listing them under
+       "Still waiting" puts rows in front of Choose all shown that it
+       then skips, and the button's count stops matching the table. */
+    expect(screen).toMatch(/if \(!email\) return false;/);
+  });
+
+  it("asks the question per row, about THIS message", () => {
+    expect(screen).toMatch(/hadThisOne/);
+    expect(screen).toMatch(/byKey\.get\(`\$\{r\.email\}\|\$\{fill\(subject, r\.values\)\.text\}`\)/);
+  });
+
+  it("does no work at all before anything has been sent", () => {
+    expect(screen).toMatch(/if \(!sentLog\.length \|\| !customers\.length\) return had;/);
+  });
+
+  it("fills only the subject per row, never the body", () => {
+    /* messagesFor builds the HTML too. Running it for every row in the
+       table on each keystroke is a different feature with the same
+       answer. */
+    expect(screen).not.toMatch(/messagesFor\(draft, recipientsFromCustomers\(customers/);
+  });
+});
+
+describe("what the row's chip claims", () => {
+  it("says sent only when they had THIS one", () => {
+    /* On the address alone every row still read "sent" after a New Year
+       run, even with the subject switched back to the company profile. */
+    expect(screen).toMatch(/const had = email \? hadThisOne\.get\(email\) \?\? null : null;/);
+  });
+
+  it("still says so when they had a different message from here", () => {
+    expect(screen).toMatch(/hadOther/);
+    expect(screen).toMatch(/had another \{when\(hadOther\)\}/);
+  });
+
+  it("does not show both chips for one row", () => {
+    expect(screen).toMatch(/const hadOther = !had && email \? alreadySent\.get\(email\) : null;/);
   });
 });

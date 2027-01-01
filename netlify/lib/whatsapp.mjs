@@ -22,7 +22,7 @@
  */
 
 import { askAdminToAdd, whereSettingsLive } from "./whereSettingsLive.mjs";
-import { metaConfigured, sendTemplate as sendViaMeta } from "./whatsappMeta.mjs";
+import { sendTemplate as sendViaMeta } from "./whatsappMeta.mjs";
 
 const ENDPOINT = "https://api.interakt.ai/v1/public/message/";
 
@@ -30,20 +30,45 @@ const ENDPOINT = "https://api.interakt.ai/v1/public/message/";
  * @returns {{ok: true, id: string|null} | {ok: false, error: string, retryable?: boolean}}
  */
 export async function sendWhatsAppTemplate({ to, templateName, bodyValues, languageCode = "en", callbackData = "" }) {
-  /* META FIRST, WHEN IT IS SET UP. The company now holds its own WhatsApp
-     Business account rather than renting one through Interakt, and this is
-     the door every automatic message already comes through — the quotation
-     chasers and the payment reminders among them. Routing it here moves all
-     of them onto the company's own number without touching a single caller.
-     Interakt stays behind it so a deployment that still has only the old
-     key keeps working. */
-  if (metaConfigured()) {
-    const out = await sendViaMeta({ to, templateName, values: bodyValues ?? [], languageCode });
-    return out.ok
-      ? { ok: true, id: out.id }
-      : { ok: false, error: out.error, retryable: out.retryable };
-  }
+  /* ── EVERY FOLLOW-UP GOES THROUGH THE SENDER RELAY ────────────────
+     Unconditionally, and that is the change. sendTemplate now posts to
+     the WhatsApp Sender rather than to Meta, because the Sender logs
+     every outbound message into the admin's chat panel and a direct send
+     appears nowhere internally.
 
+     THE CONDITION THAT USED TO BE HERE WAS THE HOLE. It read
+     `if (metaConfigured())`, so a deployment missing WHATSAPP_TOKEN fell
+     through to the Interakt post below — a live, direct send to a
+     service that does no such logging. The fall-through was written as a
+     kindness to an old deployment and became the one way an automatic
+     chaser could reach a customer unseen.
+
+     The Interakt code below is kept, not deleted, as this repo's note in
+     docs/whatsapp-backends.md requires. Nothing reaches it. */
+  const out = await sendViaMeta({
+    to,
+    templateName,
+    values: bodyValues ?? [],
+    languageCode,
+    source: "CRM follow-up",
+  });
+  return out.ok
+    ? { ok: true, id: out.id }
+    : { ok: false, error: out.error, retryable: out.retryable };
+}
+
+/**
+ * The old Interakt send. KEPT, AND NOTHING CALLS IT.
+ *
+ * docs/whatsapp-backends.md: "Nothing here has been deleted. This note
+ * says what is live so the decision to remove anything is a deliberate
+ * one, taken by a person." So it stays, exported for nobody, as the
+ * record of how follow-ups used to go out.
+ *
+ * It must not be wired back up without a way to get its message into the
+ * admin's chat panel, which is the whole reason for the relay.
+ */
+export async function sendViaInteraktUnused({ to, templateName, bodyValues, languageCode = "en", callbackData = "" }) {
   const key = process.env.INTERAKT_API_KEY;
   if (!key) {
     return {

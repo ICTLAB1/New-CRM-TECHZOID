@@ -226,6 +226,15 @@ export const SERVER_CALLABLE = {
      that intends to act on it itself. */
   may_manage_email_account: [{ args: ["p_account_id"], returns: "scalar" }],
 
+  /* Sweeps parked WhatsApp PDFs once their 48 hours are up. Called on the
+     way past each time a document is parked, so the table cannot grow
+     without bound — see waDocStore.mjs.
+
+     SERVER-ONLY, and not because of what it reads. It deletes rows, and
+     the rows are customers' documents: a browser that could call it
+     could take a quotation out from under a send already in flight. */
+  purge_wa_documents: [{ args: [], returns: "scalar" }],
+
   /* ── TWO PERMISSION QUESTIONS THAT COULD NOT BE ASKED ──────────────
      Both were called by server jobs and listed in neither whitelist, so
      every call came back "Unknown function." from this file rather than

@@ -6,6 +6,7 @@ import {
   metaAccount, sendMedia, sendTemplate, sendText, templateMissing, uploadDocument, uploadMedia,
 } from "./whatsappMeta.mjs";
 import { mayMessage } from "./whatsappConsent.mjs";
+import { parkDocument } from "./waDocStore.mjs";
 import { checkRecordType, factsFor, loadRecord, nameOf } from "./whatsappFacts.mjs";
 import { todayInIndia } from "./whatsappSchedule.mjs";
 
@@ -60,7 +61,8 @@ export function pdfFrom(input) {
  * impression of it.
  */
 export async function previewMessage(admin, {
-  companyId, template, recordType, recordId, customerId, extra = {}, pdf = null, documentId = "",
+  companyId, template, recordType, recordId, customerId, extra = {},
+  pdf = null, documentId = "", documentLink = "",
 }) {
   let spec = TEMPLATES[template];
   if (!spec) return refused(`There is no WhatsApp template called ${template}.`);
@@ -102,7 +104,12 @@ export async function previewMessage(admin, {
 
   /* WHICH NAME WILL BE TRIED, decided here and not on screen, so the preview
      cannot promise an attachment the send then leaves off. */
-  const hasPdf = !!pdf?.bytes?.byteLength || !!documentId;
+  /* A PARKED LINK COUNTS AS HAVING THE DOCUMENT. The broadcast parks one
+     copy and hands every recipient the same link, so there are no bytes
+     here to look at — and without this the template with a header is
+     refused as "carries the document itself, so it cannot be sent
+     without one" for a send that has it. */
+  const hasPdf = !!pdf?.bytes?.byteLength || !!documentLink || !!documentId;
   const pick = nameFor(template, { hasPdf });
   const filename = pick.wantsPdf ? documentFor(template, facts) : "";
 
@@ -159,6 +166,10 @@ export async function previewMessage(admin, {
 export async function sendMessage(admin, {
   companyId, template, recordType, recordId, customerId, manual = false,
   trigger = "", sentBy = null, extra = {}, pdf = null, documentId = "",
+  /* A link to a PDF already parked by the caller — see parkDocument. The
+     relay's header is { link, filename }, so this is what a broadcast
+     reuses across two hundred recipients. */
+  documentLink = "",
   /* A number with no record behind it, and who says it agreed — see
      `mayMessage`. Only consulted when there is no customer to judge. */
   declared = null,
@@ -227,7 +238,12 @@ export async function sendMessage(admin, {
   /* An id the caller has already uploaded counts as having the file — see
      the upload below. Without this the broadcast would decide it had no
      document, and a template that carries one refuses in that case. */
-  const hasPdf = !!pdf?.bytes?.byteLength || !!documentId;
+  /* A PARKED LINK COUNTS AS HAVING THE DOCUMENT. The broadcast parks one
+     copy and hands every recipient the same link, so there are no bytes
+     here to look at — and without this the template with a header is
+     refused as "carries the document itself, so it cannot be sent
+     without one" for a send that has it. */
+  const hasPdf = !!pdf?.bytes?.byteLength || !!documentLink || !!documentId;
   const pick = nameFor(template, { hasPdf });
 
   /* NO NAME TO SEND UNDER. A message whose template carries the document
@@ -268,7 +284,10 @@ export async function sendMessage(admin, {
      repeats the PDF and count rules deliberately -- a gate that only
      some callers pass through is not a gate. */
   const ok = checkSend(template, values, {
-    document: pick.wantsPdf ? (pdf || documentId || null) : true,
+    /* A PARKED LINK IS A DOCUMENT HERE TOO. The broadcast hands every
+       recipient the same link and no bytes, and this gate is the one
+       every caller passes through. */
+    document: pick.wantsPdf ? (pdf || documentLink || documentId || null) : true,
     currency: docCurrency,
   });
   if (!ok.ok) {
@@ -298,29 +317,39 @@ export async function sendMessage(admin, {
     }
   }
 
-  /* THE FILE GOES TO META BEFORE ANYTHING IS CLAIMED OR SENT.
+  /* THE FILE IS PARKED BEFORE ANYTHING IS CLAIMED OR SENT.
 
      A template with a document header must be sent with a document; there
-     is no half-way. So if the upload fails the message is not sent at all
+     is no half-way. So if parking it fails the message is not sent at all
      and the reason is handed back in plain words — never a quotation
      message that silently arrives without the quotation, and never a log
      row for a send that did not happen.
 
-     UNLESS THE CALLER HAS ALREADY UPLOADED IT. A broadcast sends one file
-     to two hundred people; uploading it two hundred times would push the
-     same few megabytes to Meta on every message, for an id that is
-     identical each time. The caller uploads once and passes the id, and
-     this skips straight to sending. `documentId` was already in this
-     function's arguments and silently ignored, which meant a caller could
-     pass one, believe it had been used, and pay for the upload anyway. */
+     IT IS A LINK NOW, NOT A META MEDIA ID. The Sender relay takes
+     { link, filename } and has no way to be given an id, so the bytes go
+     to wa_documents and Meta is pointed at /api/wa-doc?t=<token>. See the
+     note in whatsappMeta.mjs on what that costs and what the token buys.
+
+     UNLESS THE CALLER HAS ALREADY PARKED IT. A broadcast sends one file
+     to two hundred people; parking it two hundred times would write the
+     same few megabytes on every message for a link that is identical
+     each time. The caller parks once and passes the link. */
   let document = null;
   if (pick.wantsPdf) {
-    if (documentId) {
-      document = { id: String(documentId), filename };
+    if (documentLink) {
+      document = { link: String(documentLink), filename };
+    } else if (documentId) {
+      /* A CALLER STILL ON THE OLD UPLOAD HAS NOT BEEN MOVED ACROSS, and
+         it fails here rather than sending. Ignoring it silently is the
+         exact bug this argument used to carry: a caller passed one,
+         believed it had been used, and paid for the upload anyway. */
+      return refused(
+        "This send still uploads its PDF to Meta. It needs to park the file and pass documentLink instead — see waDocStore.mjs.",
+      );
     } else {
-      const up = await uploadDocument({ bytes: pdf.bytes, filename });
-      if (!up.ok) return refused(up.error);
-      document = { id: up.id, filename };
+      const parked = await parkDocument(admin, { companyId, filename, bytes: pdf.bytes });
+      if (!parked.ok) return refused(parked.error);
+      document = { link: parked.link, filename };
     }
   }
 
@@ -389,13 +418,18 @@ export async function sendMessage(admin, {
      The fallback never carries the document: the old quotation template has
      no header, and sending a file to a template that does not declare one
      is refused. */
+  /* What the admin's chat panel calls this message. The relay shows it
+     beside the conversation, so "CRM quotation" is worth more there than
+     the template's own name. */
+  const source = `CRM ${spec.label ?? template}`;
+
   let usedName = pick.meta;
-  let result = await sendTemplate({ to: allowed.to, templateName: usedName, values, document });
+  let result = await sendTemplate({ to: allowed.to, templateName: usedName, values, document, source });
 
   if (!result.ok && pick.legacy && pick.legacy !== usedName && templateMissing(result.code, result.error)) {
     console.log(`whatsapp: ${pick.meta} is not available at Meta — sending ${pick.legacy} instead`);
     usedName = pick.legacy;
-    result = await sendTemplate({ to: allowed.to, templateName: usedName, values, document: null });
+    result = await sendTemplate({ to: allowed.to, templateName: usedName, values, document: null, source });
     if (result.ok && document) {
       /* It went, but without the attachment. The history must not claim
          otherwise. */

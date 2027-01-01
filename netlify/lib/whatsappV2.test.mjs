@@ -9,12 +9,23 @@ vi.mock("./whatsappMeta.mjs", async (orig) => {
     sendTemplate: vi.fn(async () => ({ ok: true, id: "wamid.1", to: "919810012345" })),
   };
 });
+/* THE PDF IS PARKED NOW, NOT UPLOADED. The relay's document header is a
+   link, so the bytes go to wa_documents and Meta is pointed at
+   /api/wa-doc?t=<token> — see waDocStore.mjs. */
+vi.mock("./waDocStore.mjs", () => ({
+  parkDocument: vi.fn(async () => ({
+    ok: true,
+    link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+    filename: "parked.pdf",
+  })),
+}));
 vi.mock("./whatsappTemplates.mjs", async (orig) => {
   const real = await orig();
   return { ...real, approvedTemplates: vi.fn(async () => ({ ok: true, templates: {} })) };
 });
 
 const { uploadDocument, sendTemplate } = await import("./whatsappMeta.mjs");
+const { parkDocument } = await import("./waDocStore.mjs");
 const { pdfFrom, sendMessage, previewMessage } = await import("./whatsappSender.mjs");
 
 /* ── a stand-in database ────────────────────────────────────────────── */
@@ -75,6 +86,12 @@ beforeEach(() => {
   DB.whatsapp_messages = [];
   uploadDocument.mockClear();
   uploadDocument.mockResolvedValue({ ok: true, id: "media-123" });
+  parkDocument.mockClear();
+  parkDocument.mockResolvedValue({
+    ok: true,
+    link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+    filename: "parked.pdf",
+  });
   sendTemplate.mockClear();
   sendTemplate.mockResolvedValue({ ok: true, id: "wamid.1", to: "919810012345" });
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -139,13 +156,18 @@ describe("when Meta does not recognise the name", () => {
 });
 
 describe("the quotation, which carries the PDF", () => {
-  it("uploads it and sends quotation_sent_v2 with a document header", async () => {
+  it("parks it and sends quotation_sent_v2 with a document header", async () => {
     const out = await send({ pdf: pdfFrom(PDF) });
     expect(out.ok).toBe(true);
-    expect(uploadDocument.mock.calls[0][0].filename).toBe("Quotation_TZ-26-27-0311.pdf");
+    /* PARKED, NOT UPLOADED TO META. The relay's header is a link. */
+    expect(parkDocument.mock.calls[0][1].filename).toBe("Quotation_TZ-26-27-0311.pdf");
+    expect(uploadDocument).not.toHaveBeenCalled();
     const sent = sendTemplate.mock.calls[0][0];
     expect(sent.templateName).toBe("quotation_sent_v2");
-    expect(sent.document).toEqual({ id: "media-123", filename: "Quotation_TZ-26-27-0311.pdf" });
+    expect(sent.document).toEqual({
+      link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+      filename: "Quotation_TZ-26-27-0311.pdf",
+    });
   });
 
   it("records the attachment in the history", async () => {
@@ -172,11 +194,11 @@ describe("the quotation, which carries the PDF", () => {
     const out = await send();
     expect(out.ok).toBe(false);
     expect(sendTemplate).not.toHaveBeenCalled();
-    expect(uploadDocument).not.toHaveBeenCalled();
+    expect(parkDocument).not.toHaveBeenCalled();
   });
 
-  it("DOES NOT SEND when the upload fails, and says why in plain English", async () => {
-    uploadDocument.mockResolvedValue({ ok: false, error: "That quotation PDF is too large for WhatsApp to accept." });
+  it("DOES NOT SEND when the PDF cannot be parked, and says why in plain English", async () => {
+    parkDocument.mockResolvedValue({ ok: false, error: "That quotation PDF is too large for WhatsApp to accept." });
     const out = await send({ pdf: pdfFrom(PDF) });
 
     expect(out.ok).toBe(false);
@@ -185,19 +207,19 @@ describe("the quotation, which carries the PDF", () => {
     expect(DB.whatsapp_messages).toHaveLength(0);
   });
 
-  it("does not upload twice when the same message is asked for again", async () => {
+  it("does not park it twice when the same message is asked for again", async () => {
     DB.settings = [{ company_id: "c1", data: { whatsapp: { auto: { quotationSent: true } } } }];
     await send({ pdf: pdfFrom(PDF) });
     const again = await send({ pdf: pdfFrom(PDF), manual: false, trigger: "quotation shared" });
     expect(again.alreadySent).toBe(true);
-    expect(uploadDocument).toHaveBeenCalledTimes(1);
+    expect(parkDocument).toHaveBeenCalledTimes(1);
   });
 
   it("is the ONLY message that carries a file — the follow-up never does", async () => {
     /* The follow-up names the day the quotation was shared. */
     DB.quotes = [{ ...FULL_QUOTE, data: { ...FULL_QUOTE.data, date: "2026-11-12" } }];
     await send({ template: "quotation_followup", pdf: pdfFrom(PDF) });
-    expect(uploadDocument).not.toHaveBeenCalled();
+    expect(parkDocument).not.toHaveBeenCalled();
     expect(sendTemplate.mock.calls[0][0].document).toBeNull();
     expect(names()).toEqual(["quotation_followup_v2"]);
   });
@@ -219,9 +241,11 @@ describe("the proforma, which carries its own document and its own wording", () 
 
   it("attaches the file named for the document it actually is", async () => {
     await sendPi({ pdf: pdfFrom(PDF) });
-    expect(uploadDocument.mock.calls[0][0].filename).toBe("Proforma_TZ-PI-26-27-0134.pdf");
-    expect(sendTemplate.mock.calls[0][0].document)
-      .toEqual({ id: "media-123", filename: "Proforma_TZ-PI-26-27-0134.pdf" });
+    expect(parkDocument.mock.calls[0][1].filename).toBe("Proforma_TZ-PI-26-27-0134.pdf");
+    expect(sendTemplate.mock.calls[0][0].document).toEqual({
+      link: "https://crm.ttpldelhi.com/api/wa-doc?t=tok",
+      filename: "Proforma_TZ-PI-26-27-0134.pdf",
+    });
   });
 
   it("tells the customer the figure that is printed on the document", async () => {
