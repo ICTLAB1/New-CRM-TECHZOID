@@ -31,7 +31,7 @@ describe("the functions directory", () => {
 
   it("finds every handler", () => {
     const names = functionNames();
-    expect(names).toHaveLength(59);
+    expect(names).toHaveLength(58);
     /* The tax invoice on WhatsApp: the send, and the public address Meta
        downloads the PDF from. */
     expect(names).toContain("whatsapp-tax-invoice");
@@ -43,6 +43,11 @@ describe("the functions directory", () => {
     /* And the one that proves the whole path works, without waiting for a
        customer to be the test. */
     expect(names).toContain("whatsapp-test-send");
+    /* NOTE FOR WHOEVER ADDS THE NEXT HANDLER: this count is the whole
+       point of the test — a handler that is not registered is a 404 in
+       production and nothing else notices — so it has to be bumped in
+       the same commit that adds the file, and NOT in a commit that
+       merely expects one. */
     expect(names).toContain("requisition-send");
     expect(names).toContain("rfq-quote");
     /* The website link: the address the website posts events to, the one it
@@ -214,9 +219,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(59);
+    expect(names).toHaveLength(58);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(59 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(58 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */
