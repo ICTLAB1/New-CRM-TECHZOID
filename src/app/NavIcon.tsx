@@ -45,6 +45,7 @@ const PATHS: Record<string, JSX.Element> = {
   orders: <><path d="M3.5 8.5 12 4l8.5 4.5v7L12 20l-8.5-4.5Z" /><path d="M3.5 8.5 12 13l8.5-4.5M12 13v7" /></>,
   dispatch: <><path d="M3 7h10v9H3z" /><path d="M13 10h4l3 3v3h-7z" /><circle cx="7" cy="18" r="1.6" /><circle cx="17" cy="18" r="1.6" /></>,
   subscriptions: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v4h-4" /></>,
+  support: <><path d="M4 14v-2a8 8 0 1 1 16 0v2" /><path d="M4 14a2 2 0 0 1 2-2h1v6H6a2 2 0 0 1-2-2Zm16 0a2 2 0 0 0-2-2h-1v6h1a2 2 0 0 0 2-2Z" /></>,
   renewals: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v4h-4" /><path d="M12 8v4l2.5 1.5" /></>,
   invoices: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z" /><path d="M9 8h6M9 12h6" /></>,
   receivables: <><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><circle cx="12" cy="12" r="2.6" /><path d="M6 12h.01M18 12h.01" /></>,

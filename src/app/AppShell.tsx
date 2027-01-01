@@ -486,7 +486,7 @@ export function objOf(view: string): number {
   if (["orders", "dispatch", "purchase-orders"].includes(view)) return 4;
   if (["invoices", "receivables", "incentives"].includes(view)) return 5;
   if (["dashboard", "reports", "activity", "assistant", "tasks"].includes(view)) return 6;
-  if (["subscriptions", "renewals"].includes(view)) return 7;
+  if (["subscriptions", "renewals", "support"].includes(view)) return 7;
   return 8;
 }
 

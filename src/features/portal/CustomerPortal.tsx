@@ -24,6 +24,11 @@ import {
 } from "../../domain/support/ticket";
 import type { LineItem } from "../../domain/tax/types";
 import { fnPath } from "../../data/functions";
+import { PortalDashboard, type PortalPage, type PortalView } from "./PortalDashboard";
+import {
+  dashboardView, tenantCount,
+  type ViewSubscription, type ViewTenant,
+} from "../../domain/portal/view";
 
 /**
  * What the customer sees.
@@ -70,6 +75,13 @@ export interface PortalData {
   company?: { name: string; tagline: string; website: string; phone: string; email: string; logo: string | null; accentColor: string };
   documents?: PortalDocument[];
   tickets?: PortalTicket[];
+  /* Sent since the dashboard was built. Optional on purpose: absent
+     means "we were not told", which the dashboard renders as an em dash
+     rather than as a zero — see domain/portal/view.ts. */
+  subscriptions?: ViewSubscription[];
+  tenants?: ViewTenant[];
+  renewals?: ViewSubscription[];
+  licences?: number;
 }
 
 /** A support ticket, as the server's allowlist hands it over. */
@@ -311,10 +323,90 @@ function SupportCard({
   );
 }
 
+/**
+ * The payload, as the dashboard draws it.
+ *
+ * A NARROWING, not a transformation. Every figure comes from
+ * dashboardView, which is tested; this function only renames fields to
+ * the shapes the drawing component names.
+ *
+ * newSubscriptions and newLicences are NULL, always. The design shows
+ * "↑ 2 new this quarter" and "↑ +15 this month" beneath two of the
+ * figures, and nothing in this payload records when a subscription was
+ * added or a seat count changed. The component draws nothing for null,
+ * which is the honest rendering: an invented trend is worse than no
+ * trend, because the customer cannot tell it is invented and will
+ * repeat it to somebody.
+ */
+function toPortalView(data: PortalData | null): PortalView {
+  /* The invoice amount comes from portalTotals — the SAME function the
+     document view uses to print the total on the invoice itself, so the
+     figure in the list and the figure on the document cannot disagree.
+     A document whose total cannot be worked out sends null, which draws
+     an em dash: ₹0.00 on an invoice is a number a customer will act on,
+     and "we could not work it out" is not zero. */
+  const state = data?.customer?.state ?? "";
+  const amountOf = (doc: PortalDocument): number | null => {
+    try {
+      const t = portalTotals(doc, state);
+      const n = Number(t?.grand);
+      return Number.isFinite(n) ? n : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const v = dashboardView(data ?? {});
+  const several = tenantCount(data ?? {}) > 1;
+
+  return {
+    companyName: data?.customer?.company ?? "",
+    customerCode: data?.customer?.code ?? "",
+    subscriptions: v.subscriptions.map((s) => ({
+      id: s.id, product: s.product, logo: null, plan: s.plan,
+      licences: s.licences, status: s.status, renewsOn: s.renewsOn,
+    })),
+    tenant: v.tenant
+      ? {
+          /* The tenant row has no friendly name of its own, so the
+             domain stands in — it is what the customer recognises.
+             When there is more than one, the card says so rather than
+             showing the first as though it were the only one. */
+          name: several
+            ? `${v.tenant.primaryDomain} (+${tenantCount(data ?? {}) - 1} more)`
+            : v.tenant.primaryDomain,
+          tenantId: v.tenant.tenantId,
+          primaryDomain: v.tenant.primaryDomain,
+          /* Nothing records which domains were verified. An empty list
+             draws nothing, rather than claiming any. */
+          verifiedDomains: [],
+          status: "",
+        }
+      : null,
+    renewals: v.renewals.map((s) => ({
+      id: s.id, product: s.product, logo: null,
+      licences: s.licences, on: s.renewsOn,
+    })),
+    tickets: v.tickets.map((t) => ({
+      id: t.id, reference: t.reference, subject: t.subject,
+      status: t.status, category: "", createdAt: t.createdAt,
+    })),
+    invoices: (data?.documents ?? [])
+      .filter((d) => d.kind === "invoice")
+      .map((d) => ({
+        id: d.id, number: d.number, amount: amountOf(d),
+        currency: d.currency || "INR", status: d.status ?? "",
+      })),
+    newSubscriptions: null,
+    newLicences: null,
+  };
+}
+
 export function CustomerPortal({ token = readPortalToken(window.location) }: { token?: string } = {}) {
   const [state, setState] = useState<"loading" | "invalid" | "ready" | "failed">("loading");
   const [data, setData] = useState<PortalData | null>(null);
   const [openId, setOpenId] = useState("");
+  const [page, setPage] = useState<PortalPage>("dashboard");
 
   const load = useCallback(async () => {
     /* A token that is not even the right shape is answered here rather than
@@ -382,9 +474,12 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
 
   const open = data?.documents?.find((d) => d.id === openId) ?? null;
 
-  return (
-    <Frame company={data?.company}>
-      {open ? (
+  /* An open document takes the whole page, whatever the navigation says.
+     Somebody who clicked a quotation wants the quotation, and leaving
+     the sidebar's selection behind it would make Back ambiguous. */
+  if (open) {
+    return (
+      <Frame company={data?.company}>
         <DocumentView
           doc={open}
           customerState={data?.customer?.state ?? ""}
@@ -392,10 +487,31 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
           onBack={() => setOpenId("")}
           onAnswered={() => { setOpenId(""); void load(); }}
         />
-      ) : (
+      </Frame>
+    );
+  }
+
+  /* THE DASHBOARD IS THE LANDING PAGE, to the supplied design. The
+     document list is still the whole of every other page: it is what
+     the portal was built to do, it handles opening, downloading and
+     answering a quotation, and replacing it with panels that only
+     display would have lost all three. */
+  return (
+    <PortalDashboard
+      view={toPortalView(data)}
+      logo={data?.company?.logo ?? null}
+      page={page}
+      onNavigate={setPage}
+      onAction={(a) => {
+        if (a === "create-ticket") setPage("tickets");
+        else if (a === "view-invoices") setPage("invoices");
+        else setPage("documents");
+      }}
+    >
+      {page === "dashboard" ? null : (
         <DocumentList data={data} onOpen={setOpenId} token={token} />
       )}
-    </Frame>
+    </PortalDashboard>
   );
 }
 

@@ -1,4 +1,4 @@
-import { Building2, FileText, Layers, Mail, Phone, ReceiptText, RefreshCw, User } from "lucide-react";
+import { Building2, FileText, Headset, Layers, Mail, Phone, ReceiptText, RefreshCw, User } from "lucide-react";
 import { moneyList } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import type { AccountSummary, Tally } from "../../domain/customers/accountSummary";
@@ -61,7 +61,9 @@ function Tile({ icon, label, figure, under, tone }: {
   );
 }
 
-export function AccountHeader({ name, stage, since, contact, summary, actions }: {
+export function AccountHeader({
+  name, stage, since, contact, summary, actions, tickets,
+}: {
   name: string;
   stage?: string;
   /** When they became a record here. "" when nothing recorded it. */
@@ -70,6 +72,11 @@ export function AccountHeader({ name, stage, since, contact, summary, actions }:
   summary: AccountSummary;
   /** The buttons that act on this account — upload, send, and so on. */
   actions?: React.ReactNode;
+  /** What support is carrying for them. Undefined when the tickets were
+   *  not loaded, which draws an em dash rather than a reassuring zero:
+   *  "no open tickets" and "we did not look" are different answers, and
+   *  only one of them should stop somebody checking. */
+  tickets?: { open: number; inProgress: number };
 }) {
   return (
     <div className="stack-wide">
@@ -144,6 +151,22 @@ export function AccountHeader({ name, stage, since, contact, summary, actions }:
           tone="term"
           figure={summary.nextRenewal?.on ? fmtDate(summary.nextRenewal.on) : "—"}
           under={summary.nextRenewal?.product ?? "nothing on a term"}
+        />
+        {/* SUPPORT, ON THE ACCOUNT PANEL. The one number that says
+            whether this customer is currently unhappy, beside the ones
+            that say what they have bought. Somebody about to ring them
+            about a renewal should not have to open another screen to
+            find out that two of their tickets are still open. */}
+        <Tile
+          icon={<Headset size={15} />}
+          label="Open tickets"
+          tone="term"
+          figure={tickets ? tickets.open : "—"}
+          under={!tickets
+            ? "not loaded"
+            : tickets.inProgress > 0
+              ? `${tickets.inProgress} in progress`
+              : tickets.open > 0 ? "waiting on us" : "nothing open"}
         />
       </div>
     </div>

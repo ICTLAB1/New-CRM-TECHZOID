@@ -72,7 +72,10 @@ export interface PortalTicketRow {
 export interface PortalInvoiceRow {
   id: string;
   number: string;
-  amount: number;
+  /** Null when the amount is not known here. Renders as an em dash, NOT
+   *  as ₹0.00 — a zero on an invoice is a number the customer will act
+   *  on, and "we could not work it out" is not zero. */
+  amount: number | null;
   currency: string;
   status: string;
 }
@@ -192,19 +195,27 @@ function StatusChip({ status }: { status: string }) {
 export function PortalDashboard({
   view,
   logo,
-  partnerBadge,
+  partnerBadge = null,
   page = "dashboard",
   onNavigate,
   onAction,
+  children,
 }: {
   view: PortalView;
   /** Our own logo, by absolute URL from our own site. */
   logo: string | null;
-  /** The Microsoft Solutions Partner badge, supplied — never drawn by us. */
-  partnerBadge: string | null;
+  /** The Microsoft Solutions Partner badge, supplied — never drawn by
+   *  us. Absent renders nothing; the badge is a trademark and is shown
+   *  only when a real file has been uploaded for it. */
+  partnerBadge?: string | null;
   page?: PortalPage;
   onNavigate?: (page: PortalPage) => void;
   onAction?: (action: string) => void;
+  /* What every page but the dashboard shows. The shell — sidebar, top
+     bar, navigation — is the same on all of them, and the dashboard's
+     own body is one page among several rather than the only thing this
+     component can draw. */
+  children?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -314,6 +325,11 @@ export function PortalDashboard({
         </header>
 
         <div className="cp-work">
+          {/* ANY PAGE BUT THE DASHBOARD draws its own body inside the
+              same shell, so the sidebar and the top bar do not blink
+              between pages and the navigation stays where it was. */}
+          {page !== "dashboard" && children ? children : (
+          <>
           {/* ── WELCOME BANNER ──────────────────────────────────── */}
           <section className="cp-hero">
             <div className="cp-hero-main">
@@ -447,15 +463,25 @@ export function PortalDashboard({
                       ) : <span />}
                     </div>
                     <Row k="Primary Domain" v={view.tenant.primaryDomain} />
-                    <Row
-                      k="Verified Domain(s)"
-                      v={view.tenant.verifiedDomains.join(", ")}
-                    />
-                    <div className="cp-kv-row">
-                      <span className="cp-kv-key">Status</span>
-                      <span className="cp-kv-val"><StatusChip status={view.tenant.status} /></span>
-                      <span />
-                    </div>
+                    {/* BOTH ROWS ARE CONDITIONAL. Nothing in this CRM
+                        records which of a tenant's domains Microsoft has
+                        verified, or a tenant status of any kind. An
+                        empty row reads as "none", which is a claim; a
+                        missing row reads as what it is, which is that we
+                        do not hold the answer. */}
+                    {view.tenant.verifiedDomains.length > 0 ? (
+                      <Row
+                        k="Verified Domain(s)"
+                        v={view.tenant.verifiedDomains.join(", ")}
+                      />
+                    ) : null}
+                    {view.tenant.status ? (
+                      <div className="cp-kv-row">
+                        <span className="cp-kv-key">Status</span>
+                        <span className="cp-kv-val"><StatusChip status={view.tenant.status} /></span>
+                        <span />
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -539,7 +565,7 @@ export function PortalDashboard({
                       <span className="cp-list-title">{i.number}</span>
                     </span>
                     <span className="num" style={{ fontWeight: 570 }}>
-                      {money(i.amount, i.currency)}
+                      {i.amount === null ? DASH : money(i.amount, i.currency)}
                     </span>
                     <StatusChip status={i.status} />
                   </div>
@@ -564,6 +590,8 @@ export function PortalDashboard({
               </div>
             </div>
           </section>
+          </>
+          )}
         </div>
       </div>
     </div>

@@ -7,6 +7,9 @@ import {
   isVisibleToCustomer, publicCompany, publicCustomer, publicDocument,
 } from "../lib/portalView.mjs";
 import { publicTicket } from "../lib/portalTickets.mjs";
+import {
+  dueForRenewal, licenceTotal, publicSubscription, publicTenant,
+} from "../lib/portalAccount.mjs";
 
 /**
  * The customer's own view of their quotes, proformas and invoices.
@@ -110,8 +113,39 @@ export async function handler(event) {
       console.warn("portal tickets unreadable:", err?.message);
     }
 
+    /* SUBSCRIPTIONS AND TENANTS, read the same defensive way as the
+       tickets and for the same reason: neither is why somebody opened
+       this link, and neither is worth taking the documents down for.
+       Both go through an allowlist — the subscription row carries the
+       sell price and our renewal notes, the tenant row carries a sealed
+       admin password, and none of that is the customer's to read. */
+    let subscriptions = [];
+    let tenants = [];
+    try {
+      const [subRes, tenantRes] = await Promise.all([
+        admin.from("subscriptions").select("id, data")
+          .eq("customer_id", link.customer_id).limit(200),
+        admin.from("customer_tenants")
+          .select("id, tenant_id, tenant_domain, order_ref")
+          .eq("customer_id", link.customer_id)
+          .order("created_at", { ascending: false }).limit(20),
+      ]);
+      if (subRes.error) console.warn("portal subscriptions unreadable:", subRes.error.message);
+      if (tenantRes.error) console.warn("portal tenants unreadable:", tenantRes.error.message);
+      subscriptions = (subRes.data ?? []).map(publicSubscription);
+      tenants = (tenantRes.data ?? []).map(publicTenant);
+    } catch (err) {
+      console.warn("portal account unreadable:", err?.message);
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+
     return json(event, 200, {
       valid: true,
+      subscriptions,
+      tenants,
+      renewals: dueForRenewal(subscriptions, today),
+      licences: licenceTotal(subscriptions),
       customer: publicCustomer(customerRes.data),
       company: publicCompany(settingsRes.data),
       documents,

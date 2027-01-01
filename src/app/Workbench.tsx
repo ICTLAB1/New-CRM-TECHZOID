@@ -36,6 +36,7 @@ import type { DocSettings } from "../domain/documents/create";
 import { OrdersScreen } from "../features/orders/OrdersScreen";
 import { DispatchScreen } from "../features/orders/DispatchScreen";
 import { RenewalsScreen } from "../features/subscriptions/RenewalsScreen";
+import { SupportTicketsScreen } from "../features/support/SupportTicketsScreen";
 import { ReceivablesScreen } from "../features/payments/ReceivablesScreen";
 import { DashboardScreen } from "../features/dashboard/DashboardScreen";
 import { ReportsScreen } from "../features/dashboard/ReportsScreen";
@@ -641,6 +642,8 @@ export function Workbench({
           currentUser={user}
           onChange={(next) => onChange("subscriptions", next)}
         />
+      ) : view === "support" ? (
+        <SupportTicketsScreen myId={user?.id ?? ""} />
       ) : view === "integrations" ? (
         <IntegrationsScreen api={integrations} user={user} users={team} settings={settings} onSettingsChange={onSettingsChange} />
       ) : view === "payment-tracker" ? (

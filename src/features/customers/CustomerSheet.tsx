@@ -15,6 +15,8 @@ import { PortalPanel } from "./PortalPanel";
 import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import { AccountHeader } from "./AccountHeader";
+import { loadTickets } from "../../data/tickets";
+import { inProgressCount, openCount } from "../../domain/support/ticket";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
 import { RecordAdvanceDialog } from "./RecordAdvanceDialog";
 import { applyAdvanceToBill } from "../../data/applyAdvance";
@@ -218,6 +220,33 @@ export function CustomerSheet({
   /* Which part of the account is in view. Opens on the money, and is
      forced open on everything for a record with no account yet. */
   const [tab, setTab] = useState<TabId>("overview");
+
+  /* WHAT SUPPORT IS CARRYING FOR THIS CUSTOMER.
+     
+     Undefined until it has actually been read, which is what makes the
+     tile draw an em dash rather than a reassuring zero: "no open
+     tickets" and "we did not look" are different answers, and only one
+     of them should stop somebody checking before they ring.
+     
+     Read here rather than passed in, because the customer sheet is
+     opened from half a dozen places and threading the count through all
+     of them would mean most of them forgot. One request, filtered to
+     this customer. */
+  const [ticketCounts, setTicketCounts] =
+    useState<{ open: number; inProgress: number } | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    if (!customer.id) { setTicketCounts(undefined); return; }
+    void (async () => {
+      const out = await loadTickets();
+      if (!alive) return;
+      if (out.state !== "ok") { setTicketCounts(undefined); return; }
+      const mine = out.tickets.filter((t) => t.customerId === customer.id);
+      setTicketCounts({ open: openCount(mine), inProgress: inProgressCount(mine) });
+    })();
+    return () => { alive = false; };
+  }, [customer.id]);
   const on = (id: TabId) => isNew || tab === id;
 
   const toast = useToast();
@@ -1111,6 +1140,7 @@ export function CustomerSheet({
             since={f.createdAt ? new Date(Number(f.createdAt)).toISOString().slice(0, 10) : ""}
             contact={profile.contacts[0]}
             summary={accountSummary(profile)}
+            tickets={ticketCounts}
             actions={currentUser && customer.id ? (
               <>
                 {/* THE COMMONEST NEXT THING. Everything above it says what

@@ -71,6 +71,11 @@ export const NAV: NavSection[] = [
       { id: "dispatch", label: "Dispatch" },
       { id: "subscriptions", label: "Subscriptions" },
       { id: "renewals", label: "Renewals" },
+      /* Support sits in Deliver because that is what a ticket is about:
+         something already sold that is not working. Not in Settings,
+         where it would be read as configuration rather than a queue
+         somebody has to work today. */
+      { id: "support", label: "Support" },
     ],
   },
   {

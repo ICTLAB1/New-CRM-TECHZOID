@@ -50,7 +50,8 @@ describe("typing", () => {
     const out = filterNav("deliver");
     expect(out).toHaveLength(1);
     expect(out[0]!.label).toBe("Deliver");
-    expect(out[0]!.items.map((i) => i.id)).toEqual(["orders", "dispatch", "subscriptions", "renewals"]);
+    expect(out[0]!.items.map((i) => i.id))
+      .toEqual(["orders", "dispatch", "subscriptions", "renewals", "support"]);
   });
 
   it("drops a section with nothing left in it", () => {
