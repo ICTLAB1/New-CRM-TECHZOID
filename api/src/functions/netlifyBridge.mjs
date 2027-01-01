@@ -187,13 +187,35 @@ export function toResponse(result) {
   if (!result || typeof result !== "object") {
     return { status: 500, jsonBody: { error: "The handler returned nothing." } };
   }
+  /* ── BINARY ──────────────────────────────────────────────────────────
+     A Netlify v1 handler returns binary as base64 text with
+     `isBase64Encoded: true`; the flag is the only thing distinguishing it
+     from a handler that genuinely means to send that text. Passing the
+     string through unchanged serves the BASE64 ITSELF, under whatever
+     content-type the handler asked for.
+
+     That is not a theoretical bug. It is why Meta could not fetch a
+     WhatsApp document header: /api/wa-doc answered 200 with
+     `content-type: application/pdf` and a body of ASCII base64 rather
+     than bytes beginning `%PDF-`, and Meta reported error 131053,
+     "Media upload error". Everything looked correct from the outside —
+     right status, right content-type, plausible length — which is what
+     made it worth a comment rather than a one-line fix.
+
+     Content-Length is deliberately not set here: Azure derives it from
+     the Buffer, and a stale value copied from the base64 string would be
+     a third longer than the body and truncate the file. */
+  const body = result.isBase64Encoded && typeof result.body === "string"
+    ? Buffer.from(result.body, "base64")
+    : result.body ?? "";
+
   return {
     status: result.statusCode ?? 200,
     headers: result.headers ?? {},
     /* `body` and not `jsonBody`: these handlers have already serialised, and
        some of them answer with HTML — the portal pages, the unsubscribe
        confirmation. Re-encoding would turn those into a quoted string. */
-    body: result.body ?? "",
+    body,
   };
 }
 

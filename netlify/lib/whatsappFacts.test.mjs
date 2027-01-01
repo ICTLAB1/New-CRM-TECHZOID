@@ -283,3 +283,43 @@ describe("the facts and the blanks they fill", () => {
     expect(sent("customer_review_request", { record: doc, customer })).toEqual(["Ravi Sharma"]);
   });
 });
+
+/* ── naming somebody who has no record ──────────────────────────────────
+   The setup check on the Integrations page sends to a typed-in number
+   with nothing behind it. Before `extra.customerName` was honoured the
+   name it passed was silently dropped, and the two checks failed
+   differently for the same reason: company_profile sent "Hello there,"
+   and customer_review_request was refused for a blank Customer name. */
+describe("a name passed in directly", () => {
+  it("names the recipient when there is no customer record at all", () => {
+    const facts = factsFor("customer_review_request", {
+      record: null, customer: null, extra: { customerName: "Abhinav" },
+    });
+    expect(facts.customer).toBe("Abhinav");
+  });
+
+  it("fills company_profile rather than falling back to the greeting", () => {
+    const facts = factsFor("company_profile", {
+      record: null, customer: null, extra: { customerName: "Abhinav" },
+    });
+    expect(facts.customer).toBe("Abhinav");
+    expect(facts.customer).not.toBe("there");
+  });
+
+  it("STILL PREFERS THE CUSTOMER'S OWN NAME when there is a record", () => {
+    /* A real send never sets this. An override that could quietly replace
+       a customer's name with something a caller invented is what the
+       fallbacks exist to prevent — so a blank one must not win. */
+    const facts = factsFor("company_profile", {
+      record: null,
+      customer: { data: { company: "Umbrella Trading" } },
+      extra: { customerName: "" },
+    });
+    expect(facts.customer).toBe("Umbrella Trading");
+  });
+
+  it("changes nothing when no name is passed", () => {
+    const facts = factsFor("company_profile", { record: null, customer: null, extra: {} });
+    expect(facts.customer).toBe("there");
+  });
+});

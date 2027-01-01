@@ -31,7 +31,7 @@ describe("the functions directory", () => {
 
   it("finds every handler", () => {
     const names = functionNames();
-    expect(names).toHaveLength(58);
+    expect(names).toHaveLength(59);
     /* The tax invoice on WhatsApp: the send, and the public address Meta
        downloads the PDF from. */
     expect(names).toContain("whatsapp-tax-invoice");
@@ -82,6 +82,35 @@ describe("the functions directory", () => {
        discount-approval-notify was its twin until the discount approvals
        were removed; it is gone, and the count above came down with it. */
     expect(names).toContain("po-approval-notify");
+  });
+
+  /* ── binary ─────────────────────────────────────────────────────────
+     The bug that stopped Meta fetching a WhatsApp document header: the
+     flag was ignored and the base64 itself was served as the PDF. */
+  it("decodes a base64 body into real bytes", () => {
+    const pdf = Buffer.from("%PDF-1.4\nhello");
+    const out = toResponse({
+      statusCode: 200,
+      headers: { "content-type": "application/pdf" },
+      body: pdf.toString("base64"),
+      isBase64Encoded: true,
+    });
+
+    expect(Buffer.isBuffer(out.body)).toBe(true);
+    /* Begins %PDF-, not "JVBERi". Anything else and Meta reports a media
+       upload error while every header looks right. */
+    expect(Buffer.compare(out.body, pdf)).toBe(0);
+  });
+
+  it("leaves a text body exactly as it is", () => {
+    const out = toResponse({ statusCode: 200, body: '{"ok":true}' });
+    expect(out.body).toBe('{"ok":true}');
+  });
+
+  it("does not decode text that merely looks like base64", () => {
+    /* Without the flag, a handler means the string it returned. */
+    const out = toResponse({ statusCode: 200, body: "payment", isBase64Encoded: false });
+    expect(out.body).toBe("payment");
   });
 
   it("names the scheduled ones, and they exist", () => {
@@ -185,9 +214,9 @@ describe("registration", () => {
     const { app, http, timer } = fakeApp();
     const names = registerNetlifyFunctions(app);
 
-    expect(names).toHaveLength(58);
+    expect(names).toHaveLength(59);
     expect([...timer.keys()].sort()).toEqual(Object.keys(SCHEDULED).sort());
-    expect(http.size).toBe(58 - Object.keys(SCHEDULED).length);
+    expect(http.size).toBe(59 - Object.keys(SCHEDULED).length);
     /* A scheduled one must not ALSO be an HTTP route: on Netlify these were
        endpoints anyone could hit, and a public URL that sends a campaign is
        not something to carry across by accident. */

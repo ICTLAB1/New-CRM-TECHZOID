@@ -106,7 +106,18 @@ export async function handler(event) {
   const { data: settings } = await admin
     .from("settings").select("data").eq("company_id", companyId).maybeSingle();
   const companyName = str(settings?.data?.company?.name, 120) || "TechZoid Technologies";
-  const name = str(body.name, 120) || user.email?.split("@")[0] || "there";
+  /* Whoever pressed the button, by their own name where the CRM knows it.
+     "there" is NOT a fallback here: it is the wording company_profile
+     falls back to on its own when there is no name, and letting it in
+     through this door produced a check that sent "Hello there," and read
+     as working. A check that cannot name its recipient has not proved the
+     templates fill correctly, so it says so instead. */
+  const { data: profile } = await admin
+    .from("profiles").select("name").eq("id", user.id).maybeSingle();
+  const name = str(body.name, 120)
+    || str(profile?.name, 120)
+    || str(user.email?.split("@")[0], 120)
+    || "TechZoid test";
 
   let documentLink = "";
   if (which === "document") {

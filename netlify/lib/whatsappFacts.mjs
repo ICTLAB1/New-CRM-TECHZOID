@@ -117,7 +117,23 @@ export async function loadRecord(admin, { recordType, recordId }) {
  */
 export function factsFor(templateName, { record, customer, extra = {} }) {
   const d = record?.data ?? {};
-  const customerName = nameOf(customer) || text(record?.customer_name) || text(d.billName);
+  /* `extra.customerName` comes FIRST, and is the only way to name somebody
+     who has no record at all.
+
+     The setup check on the Integrations page sends to a typed-in number
+     with no customer behind it, so every source below it is blank. Before
+     this line it passed a name that was silently dropped, and the two
+     checks failed differently for the same reason: company_profile has a
+     "Hello there" stand-in so it sent with the greeting wrong, while
+     customer_review_request has none and was refused outright for a blank
+     Customer name. One hole, two symptoms, neither pointing at it.
+
+     A real send never sets this — the record is the truth there, and an
+     override that could quietly replace a customer's own name with
+     something a caller made up is exactly what the fallbacks below exist
+     to prevent. */
+  const customerName = text(extra.customerName)
+    || nameOf(customer) || text(record?.customer_name) || text(d.billName);
 
   /* THE FOREIGN HALF OF A PAIR ASKS THE SAME QUESTIONS of the record as
      its rupee half -- same invoice number, same dates, same figure --
