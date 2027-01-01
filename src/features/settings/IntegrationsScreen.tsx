@@ -512,6 +512,18 @@ function WhatsAppProof({ ready, docsReady }: { ready: boolean; docsReady: boolea
           onChange={(e) => setPhone(e.target.value)}
           placeholder="9198XXXXXXXX"
           inputMode="numeric"
+          /* NO BROWSER AUTOFILL. The box is empty every time on purpose.
+             A browser that remembers the last number offers it back greyed
+             out, which reads as though the field is already filled in —
+             and the one thing this button must never do is send a real
+             message to a number somebody did not look at. The risk is not
+             hypothetical: whoever tested last may have used a customer's
+             number, and the next person would send them a test message.
+             "off" alone is ignored by Chrome on anything phone-shaped, so
+             name a field it has no saved values for. */
+          autoComplete="off"
+          name="wa-proof-number"
+          data-lpignore="true"
         />
       </Field>
       <div className="row-tight" style={{ marginTop: 10 }}>

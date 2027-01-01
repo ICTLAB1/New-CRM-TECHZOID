@@ -1,0 +1,423 @@
+/* ───────────────────────────────────────────────────────────────────
+   THE CUSTOMER PORTAL SHELL
+
+   Built to the design supplied: a dark sidebar, a light workspace, a
+   welcome banner, a row of stat cards and a grid of panels.
+
+   WHY ITS OWN STYLESHEET. This is the one screen in the product that a
+   person outside the company sees, and it is the only one with a dark
+   sidebar. Putting these rules in shell.css would mean every future
+   change to the CRM's own chrome had to be checked against a page that
+   looks nothing like it.
+
+   Colours come from the same variables as the rest of the product
+   wherever the design allows, so a brand change still lands here. The
+   sidebar's own palette is fixed, because the design is fixed.
+   ─────────────────────────────────────────────────────────────────── */
+
+.cp-shell {
+  display: grid;
+  grid-template-columns: 286px 1fr;
+  min-height: 100vh;
+  background: var(--surface-2, #f4f6fa);
+}
+
+/* ── SIDEBAR ─────────────────────────────────────────────────────── */
+
+.cp-side {
+  background: #12151c;
+  color: #cfd4de;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 0 18px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.cp-brand {
+  padding: 0 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cp-brand img { max-width: 186px; height: auto; display: block; }
+
+.cp-brand-tag {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #7d8594;
+}
+
+.cp-nav { display: flex; flex-direction: column; gap: 2px; padding: 6px 14px; }
+
+.cp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: #cfd4de;
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.cp-nav-item:hover { background: #1d222c; color: #fff; }
+
+/* The selected page. Amber, as supplied — it is the one warm thing on a
+   dark column, which is what makes it findable without reading. */
+.cp-nav-item.on {
+  background: linear-gradient(180deg, #f0b544 0%, #e0A030 100%);
+  color: #1a1205;
+  font-weight: 600;
+}
+
+.cp-nav-icon { width: 19px; flex-shrink: 0; display: grid; place-items: center; }
+
+.cp-side-foot { margin-top: auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+
+.cp-help {
+  background: #1d222c;
+  border: 1px solid #2a3140;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-help-title { color: #fff; font-weight: 600; font-size: 14.5px; }
+.cp-help-body { color: #8d95a4; font-size: 12.5px; line-height: 1.45; }
+
+.cp-help-btn {
+  margin-top: 6px;
+  background: linear-gradient(180deg, #f0b544 0%, #e0A030 100%);
+  color: #1a1205;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cp-partner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 0;
+  opacity: 0.92;
+}
+
+.cp-partner img { height: 38px; width: auto; }
+
+/* ── TOP BAR ─────────────────────────────────────────────────────── */
+
+.cp-main { display: flex; flex-direction: column; min-width: 0; }
+
+.cp-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 28px;
+  background: #fff;
+  border-bottom: 1px solid var(--line, #e3e7ee);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.cp-top-title { font-size: 21px; font-weight: 650; color: var(--ink, #161b26); }
+
+.cp-search {
+  flex: 1;
+  max-width: 420px;
+  margin-left: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cp-search input {
+  width: 100%;
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 999px;
+  padding: 9px 16px 9px 40px;
+  font: inherit;
+  font-size: 14px;
+  background: var(--surface-2, #f7f8fb);
+}
+
+.cp-search svg { position: absolute; left: 14px; color: #9aa2b1; pointer-events: none; }
+
+.cp-who { display: flex; align-items: center; gap: 11px; }
+
+.cp-avatar {
+  width: 38px; height: 38px; border-radius: 50%;
+  background: linear-gradient(135deg, #7b5cf0, #5b8def);
+  color: #fff; font-weight: 650; font-size: 13px;
+  display: grid; place-items: center;
+}
+
+.cp-who-name { font-weight: 620; font-size: 14px; line-height: 1.25; }
+.cp-who-sub { font-size: 12px; color: var(--muted, #6b7383); }
+
+/* ── WORKSPACE ───────────────────────────────────────────────────── */
+
+.cp-work { padding: 22px 28px 40px; display: flex; flex-direction: column; gap: 18px; }
+
+/* ── WELCOME BANNER ──────────────────────────────────────────────── */
+
+.cp-hero {
+  border-radius: 16px;
+  padding: 26px 30px;
+  color: #fff;
+  background:
+    radial-gradient(900px 300px at 12% 0%, rgba(240,181,68,0.20), transparent 60%),
+    linear-gradient(110deg, #1b1430 0%, #241a3d 45%, #2d1f47 100%);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.cp-hero-main { flex: 1 1 380px; min-width: 0; }
+
+/* COLOUR STATED EXPLICITLY. base.css gives every h2 the ink colour, which
+   on this banner is near-black on near-black — the heading vanishes
+   entirely. Inheriting from .cp-hero is not enough: the element rule
+   wins over the ancestor. */
+.cp-hero h2 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-size: 27px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+.cp-hero p { margin: 0; color: #c8c2db; font-size: 14.5px; line-height: 1.5; max-width: 52ch; }
+
+.cp-hero-aside { display: flex; align-items: center; gap: 26px; }
+.cp-hero-rule { width: 1px; align-self: stretch; background: rgba(255,255,255,0.18); }
+.cp-hero-list { display: flex; flex-direction: column; gap: 9px; }
+
+.cp-hero-point {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 14px; color: #ece9f5;
+}
+
+.cp-hero-tick { color: #6fd98f; flex-shrink: 0; }
+
+/* ── STAT CARDS ──────────────────────────────────────────────────── */
+
+.cp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+  gap: 16px;
+}
+
+.cp-stat {
+  background: #fff;
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 14px;
+  padding: 17px 18px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.cp-stat-icon {
+  width: 46px; height: 46px; border-radius: 12px;
+  display: grid; place-items: center; flex-shrink: 0;
+}
+
+.cp-stat-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cp-stat-label { font-size: 13px; color: var(--muted, #6b7383); font-weight: 520; }
+.cp-stat-value { font-size: 31px; font-weight: 680; line-height: 1.05; letter-spacing: -0.02em; }
+.cp-stat-foot { display: flex; align-items: center; gap: 7px; margin-top: 3px; flex-wrap: wrap; }
+
+/* The small pill under a figure. Toned by meaning, never decoration:
+   amber means somebody has to do something. */
+.cp-pill {
+  font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.cp-pill.good { background: #e8f7ed; color: #1d7a3d; }
+.cp-pill.warn { background: #fdf0dd; color: #935c0a; }
+.cp-pill.info { background: #e8effc; color: #27508f; }
+.cp-pill.flat { background: var(--surface-2, #f1f3f8); color: var(--muted, #6b7383); }
+
+/* ── PANEL GRID ──────────────────────────────────────────────────── */
+
+.cp-grid { display: grid; gap: 16px; }
+.cp-grid.two { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.cp-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.cp-panel {
+  background: #fff;
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cp-panel-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--line, #e3e7ee);
+}
+
+.cp-panel-title {
+  font-size: 15.5px; font-weight: 650; color: var(--ink, #161b26);
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+}
+
+.cp-panel-link {
+  margin-left: auto; font-size: 13px; font-weight: 570;
+  color: var(--accent, #c8761a); background: 0; border: 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; font-family: inherit;
+  white-space: nowrap;
+}
+
+.cp-panel-body { padding: 14px 18px 16px; }
+.cp-panel-body.flush { padding: 0; }
+
+/* ── TABLES ──────────────────────────────────────────────────────── */
+
+.cp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+.cp-table th {
+  text-align: left; font-weight: 570; font-size: 12px;
+  color: var(--muted, #6b7383);
+  padding: 10px 14px; background: var(--surface-2, #f7f8fb);
+  border-bottom: 1px solid var(--line, #e3e7ee);
+  white-space: nowrap;
+}
+
+.cp-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft, #eef1f6);
+  vertical-align: middle;
+}
+
+.cp-table tr:last-child td { border-bottom: 0; }
+.cp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.cp-product { display: flex; align-items: center; gap: 10px; font-weight: 570; }
+.cp-product img { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
+
+/* ── KEY / VALUE PANEL (tenant details) ──────────────────────────── */
+
+.cp-kv { display: flex; flex-direction: column; }
+
+.cp-kv-row {
+  display: grid; grid-template-columns: 124px 1fr auto;
+  gap: 10px; align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft, #eef1f6);
+  font-size: 13.5px;
+}
+
+.cp-kv-row:last-child { border-bottom: 0; }
+.cp-kv-key { color: var(--muted, #6b7383); }
+.cp-kv-val { min-width: 0; overflow-wrap: anywhere; }
+.cp-kv-val.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+
+.cp-copy {
+  border: 0; background: 0; cursor: pointer; color: #9aa2b1;
+  padding: 4px; border-radius: 6px; display: grid; place-items: center;
+}
+.cp-copy:hover { background: var(--surface-2, #f1f3f8); color: var(--ink, #161b26); }
+
+/* ── LISTS (renewals, tickets, invoices) ─────────────────────────── */
+
+.cp-list { display: flex; flex-direction: column; }
+
+.cp-list-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft, #eef1f6);
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+.cp-list-row:last-child { border-bottom: 0; }
+.cp-list-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.cp-list-title {
+  font-weight: 570;
+  color: var(--ink, #161b26);
+  /* One line. Three panels share a row, so a long subject would
+     otherwise push the rows to different heights and the three
+     panels out of alignment. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-list-sub { font-size: 12.5px; color: var(--muted, #6b7383); }
+
+/* The boxed date on a renewal row, as supplied. */
+.cp-datebox {
+  text-align: center; flex-shrink: 0;
+  background: var(--surface-2, #f7f8fb);
+  border: 1px solid var(--line, #e3e7ee);
+  border-radius: 9px; padding: 5px 11px; min-width: 56px;
+}
+.cp-datebox-day { font-size: 16px; font-weight: 680; line-height: 1.15; }
+.cp-datebox-mon { font-size: 11px; color: var(--muted, #6b7383); }
+
+.cp-ref { font-weight: 600; color: var(--accent, #c8761a); white-space: nowrap; }
+
+/* ── QUICK ACTIONS ───────────────────────────────────────────────── */
+
+.cp-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 14px;
+}
+
+.cp-action {
+  border: 1px solid transparent;
+  border-radius: 13px;
+  padding: 18px 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 9px;
+  font: inherit; font-size: 13.5px; font-weight: 570;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.cp-action:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(20,25,40,0.09); }
+.cp-action:active { transform: translateY(0); }
+
+/* ── RESPONSIVE ──────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .cp-grid.two, .cp-grid.three { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+  /* The sidebar goes away rather than shrinking. A 286px column of
+     navigation on a phone leaves no room for what the navigation is
+     for, and most people reach this page from a link on a phone. */
+  .cp-shell { grid-template-columns: 1fr; }
+  .cp-side { display: none; }
+  .cp-top { padding: 12px 16px; gap: 12px; flex-wrap: wrap; }
+  .cp-search { order: 3; max-width: none; flex-basis: 100%; margin-left: 0; }
+  .cp-work { padding: 16px 14px 32px; }
+  .cp-hero { padding: 20px; }
+  .cp-hero h2 { font-size: 22px; }
+  .cp-hero-aside { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-action, .cp-nav-item { transition: none; }
+  .cp-action:hover { transform: none; }
+}

@@ -8,6 +8,20 @@ import { DOC_IMAGES } from "../../app/demoData";
 import type { SalesDocument } from "../../domain/documents/create";
 import { money } from "../../domain/currency/format";
 import { readPortalToken } from "../../domain/portal/token";
+/* ALIASED ON PURPOSE. This file already exports its own statusTone for
+   DOCUMENTS (a quotation that is "sent" is amber — it is waiting on the
+   reader). Tickets have their own statuses and their own colours, and the
+   two must not be confused: letting the ticket palette near a document
+   chip would quietly recolour every quotation on the page. */
+import {
+  TICKET_CATEGORIES,
+  categoryWord as ticketCategoryWord,
+  draftProblem,
+  isOpen as ticketIsOpen,
+  statusTone as ticketStatusTone,
+  statusWord as ticketStatusWord,
+  type TicketCategory,
+} from "../../domain/support/ticket";
 import type { LineItem } from "../../domain/tax/types";
 import { fnPath } from "../../data/functions";
 
@@ -55,6 +69,20 @@ export interface PortalData {
   customer?: { code: string; company: string; contact: string; email: string; phone: string; gstin: string; state: string };
   company?: { name: string; tagline: string; website: string; phone: string; email: string; logo: string | null; accentColor: string };
   documents?: PortalDocument[];
+  tickets?: PortalTicket[];
+}
+
+/** A support ticket, as the server's allowlist hands it over. */
+export interface PortalTicket {
+  id: string;
+  reference: string;
+  subject: string;
+  body: string;
+  category: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -132,6 +160,154 @@ export function portalTotals(doc: PortalDocument, customerState: string) {
       roundOff: doc.roundOff,
     } as never,
     customerState,
+  );
+}
+
+
+/**
+ * Support, from the customer's side.
+ *
+ * WHY THE FORM IS SHORT. Everything a support form usually asks — who you
+ * are, which company, which account, how to reach you — we already know,
+ * because the link they opened says so. Asking again would be asking them
+ * to prove something they have already proved, and every extra field is
+ * another reason to give up and send an email instead, which is exactly
+ * the habit this replaces.
+ *
+ * So: what is wrong, what kind of thing it is, and the detail if they
+ * want to give it. Three fields, one of them optional.
+ */
+function SupportCard({
+  tickets, token, onRaised,
+}: {
+  tickets: PortalTicket[];
+  token: string;
+  onRaised: (t: PortalTicket) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [category, setCategory] = useState<TicketCategory>("other");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [raised, setRaised] = useState<string | null>(null);
+
+  const problem = draftProblem({ subject, body, category });
+
+  const send = async () => {
+    if (problem) { setError(problem); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(fnPath("portal-ticket") + "?t=" + encodeURIComponent(token), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject, body, category }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out?.valid || !out?.ticket) {
+        setError(out?.error || "We couldn't file that just now. Please try again.");
+        return;
+      }
+      onRaised(out.ticket as PortalTicket);
+      setRaised(out.ticket.reference);
+      setSubject("");
+      setBody("");
+      setCategory("other");
+      setOpen(false);
+    } catch {
+      /* A network failure, not a refusal. Saying "try again" is honest;
+         saying "we couldn't file that" would suggest we looked at it. */
+      setError("We couldn't reach us just now. Please check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Support">
+      {raised ? (
+        <p className="ok" style={{ marginTop: 0 }}>
+          Raised as <strong>{raised}</strong>. We'll be in touch — quote that
+          reference if you call.
+        </p>
+      ) : null}
+
+      {tickets.length === 0 && !open ? (
+        <p className="muted" style={{ marginTop: 0 }}>
+          Something not working, or a question about your licences? Raise it
+          here and it goes straight to our team with your account attached.
+        </p>
+      ) : null}
+
+      {tickets.length > 0 ? (
+        <div className="portal-list" style={{ marginTop: 0 }}>
+          {tickets.map((t) => (
+            <div key={t.id} className="portal-row">
+              <div className="portal-row-main">
+                <span className="portal-row-title">{t.subject}</span>
+                <span className="muted">
+                  {t.reference} &middot; {ticketCategoryWord(t.category)} &middot; raised {readableDate(t.createdAt)}
+                  {t.resolvedAt ? ` · resolved ${readableDate(t.resolvedAt)}` : ""}
+                </span>
+              </div>
+              <div className="portal-row-side">
+                <Chip tone={ticketStatusTone(t.status)}>{ticketStatusWord(t.status)}</Chip>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {open ? (
+        <div className="stack" style={{ marginTop: 14 }}>
+          <Field label="What's the problem?">
+            <Input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Two of our licences won't activate"
+              autoFocus
+            />
+          </Field>
+          <Field label="What is it about?">
+            <select
+              className="select"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as TicketCategory)}
+            >
+              {TICKET_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Anything else that would help?"
+            hint="Optional — error messages, which users, when it started."
+          >
+            <Textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={4}
+            />
+          </Field>
+          {error ? <p className="bad" style={{ margin: 0 }}>{error}</p> : null}
+          <div className="row-tight">
+            <Button onClick={send} disabled={busy || !!problem}>
+              {busy ? "Sending…" : "Raise it"}
+            </Button>
+            <Button tone="quiet" onClick={() => { setOpen(false); setError(null); }}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ marginTop: tickets.length > 0 ? 14 : 10 }}>
+          <Button onClick={() => { setOpen(true); setRaised(null); }}>
+            Raise a support ticket
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -217,7 +393,7 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
           onAnswered={() => { setOpenId(""); void load(); }}
         />
       ) : (
-        <DocumentList data={data} onOpen={setOpenId} />
+        <DocumentList data={data} onOpen={setOpenId} token={token} />
       )}
     </Frame>
   );
@@ -270,7 +446,19 @@ function Row({
   );
 }
 
-function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: string) => void }) {
+function DocumentList({ data, onOpen, token }: {
+  data: PortalData | null;
+  onOpen: (id: string) => void;
+  token: string;
+}) {
+  /* Held here, not read straight off `data`, so a ticket just raised
+     appears in the list without refetching the whole page. The server's
+     copy is the truth; this is the same row it just handed back. */
+  const [raisedHere, setRaisedHere] = useState<PortalTicket[]>([]);
+  const tickets = [...raisedHere, ...(data?.tickets ?? [])];
+  const openTickets = tickets.filter(ticketIsOpen).length;
+  const onRaised = (t: PortalTicket) => setRaisedHere((cur) => [t, ...cur]);
+
   const documents = data?.documents ?? [];
   const customerState = data?.customer?.state ?? "";
   const waiting = documents.filter((d) => d.kind === "quotation" && d.status.toLowerCase() === "sent");
@@ -325,6 +513,17 @@ function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: 
             </span>
             <span className="muted">outstanding with us</span>
           </div>
+          {/* Only when there is one. A permanent "0 open tickets" tile
+              teaches the eye to skip that corner of the page, which is
+              the corner that matters on the day there IS one. */}
+          {openTickets > 0 ? (
+            <div className="portal-tile">
+              <span className="portal-tile-value">{openTickets}</span>
+              <span className="muted">
+                {openTickets === 1 ? "support ticket open" : "support tickets open"}
+              </span>
+            </div>
+          ) : null}
         </div>
       </Card>
 
@@ -354,6 +553,11 @@ function DocumentList({ data, onOpen }: { data: PortalData | null; onOpen: (id: 
           </div>
         </Card>
       ) : null}
+
+      {/* Below the documents, because somebody opening this link is
+          usually here to read one. Support is what they do next when the
+          document did not answer it. */}
+      <SupportCard tickets={tickets} token={token} onRaised={onRaised} />
     </div>
   );
 }

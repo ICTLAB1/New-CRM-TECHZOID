@@ -6,6 +6,7 @@ import { noteView, resolveToken } from "../lib/portalToken.mjs";
 import {
   isVisibleToCustomer, publicCompany, publicCustomer, publicDocument,
 } from "../lib/portalView.mjs";
+import { publicTicket } from "../lib/portalTickets.mjs";
 
 /**
  * The customer's own view of their quotes, proformas and invoices.
@@ -58,7 +59,7 @@ export async function handler(event) {
     }
     const { link } = found;
 
-    const [customerRes, settingsRes, quotes, proformas, invoices] = await Promise.all([
+    const [customerRes, settingsRes, quotes, proformas, invoices, ticketRes] = await Promise.all([
       admin.from("customers").select("id, data").eq("id", link.customer_id).maybeSingle(),
       admin.from("settings").select("data").eq("id", "main").maybeSingle(),
       admin.from("quotes").select("id, data").eq("customer_id", link.customer_id),
@@ -83,11 +84,38 @@ export async function handler(event) {
 
     noteView(admin, link);
 
+    /* TICKETS ARE READ SEPARATELY, AND DEFENSIVELY.
+       
+       Not in the Promise.all above: a rejection there takes the whole
+       page down, and the documents are why somebody opened this link.
+       Support tickets are the newest table here — the one most likely to
+       be absent on a database a migration has not reached yet — and
+       "your quotation is unavailable" because a support list could not be
+       read is the wrong trade every time.
+       
+       Named columns, not *. The row carries priority and assigned_to,
+       which are ours and not theirs; not selecting them means a mistake
+       in portalTickets.mjs still cannot leak them. */
+    let tickets = [];
+    try {
+      const { data: ticketRows, error: ticketError } = await admin
+        .from("support_tickets")
+        .select("id, reference, subject, body, category, status, created_at, updated_at, resolved_at")
+        .eq("customer_id", link.customer_id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (ticketError) console.warn("portal tickets unreadable:", ticketError.message);
+      tickets = (ticketRows ?? []).map(publicTicket);
+    } catch (err) {
+      console.warn("portal tickets unreadable:", err?.message);
+    }
+
     return json(event, 200, {
       valid: true,
       customer: publicCustomer(customerRes.data),
       company: publicCompany(settingsRes.data),
       documents,
+      tickets,
     }, "GET, OPTIONS");
   } catch (err) {
     return fail(event, 500, "This page isn't available just now. Please try again in a moment.", err?.message, "GET, OPTIONS");
