@@ -2,6 +2,7 @@ import {
   crmIdForWebsiteDeal, customerFieldsFromEvent, noteFromEvent, normaliseStage, websiteDealId,
 } from "./inboundMap.mjs";
 import { companyForOwner, withCompany } from "./company.mjs";
+import { applyWebsiteTicketEvent } from "./websiteTicketApply.mjs";
 
 /**
  * Applying one website event to the CRM.
@@ -28,6 +29,13 @@ async function ownerId(admin) {
 }
 
 export async function applyWebsiteEvent(admin, kind, envelope) {
+  /* A support ticket is not a deal, and everything below this line is about
+     deals — it starts by demanding a deal id, which a ticket has no reason
+     to carry. Routed out here so neither path has to know about the other. */
+  if (kind === "support.ticket_raised" || kind === "support.ticket_replied") {
+    return applyWebsiteTicketEvent(admin, kind, envelope);
+  }
+
   const data = envelope.data ?? envelope.payload ?? {};
   const dealId = websiteDealId(data);
   if (!dealId) return { ok: false, reason: "No deal id in the payload." };

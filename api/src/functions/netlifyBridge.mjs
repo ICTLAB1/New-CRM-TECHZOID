@@ -71,6 +71,11 @@ export const ROUTES = {
 };
 
 export const SCHEDULED = {
+  /* Ticket state out to the website, every minute at second zero. FIVE
+     fields here would mean every SECOND — sixty pushes a minute of the
+     same tickets. netlify.toml carries the same schedule in Netlify's
+     five. */
+  "website-tickets-push": "0 * * * * *",
   /* The product catalogue, pulled from techzoidtechnologies.com. 03:20 UTC
      is 08:50 in India: after the website's overnight price updates and
      before the sales day, so the portal and the website agree all day.

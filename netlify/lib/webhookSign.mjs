@@ -26,6 +26,12 @@ export const WEBHOOK_EVENT_KINDS = [
   "deal.won",
   "deal.lost",
   "activity.logged",
+  /* Support tickets raised by a customer in their account on
+     techzoidtechnologies.com. The website is where the customer is; this
+     desk is where the team works. Before these two kinds existed, a ticket
+     raised there reached nobody here. */
+  "support.ticket_raised",
+  "support.ticket_replied",
 ];
 
 export function isValidEventKind(kind) {

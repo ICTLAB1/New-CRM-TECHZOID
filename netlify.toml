@@ -46,6 +46,17 @@
 [functions."catalogue-sync"]
   schedule = "20 3 * * *"
 
+# Telling the website what this desk has done with the tickets its customers
+# raised there. Every minute, like the quotation push it sits beside: a
+# customer watching a ticket should see a reply about as fast as they would
+# see it in an inbox.
+#
+# Declared here as well as in the function file: the schedule is the whole
+# feature, and a push that silently is not scheduled looks exactly like a
+# desk that has not replied yet.
+[functions."website-tickets-push"]
+  schedule = "* * * * *"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
