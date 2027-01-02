@@ -790,6 +790,61 @@
 .lead-done p { margin: 10px auto 0; max-width: 46ch; color: var(--ink-2); }
 .lead-done-note { font-size: var(--t-small); color: var(--ink-4); }
 
+/* ── the account, handed over on the way out ──────────────────────────
+   Left-aligned inside a centred card on purpose: it is the one thing on
+   this page somebody has to READ and ACT on rather than be reassured by,
+   and centred prose with a URL in it is neither. */
+.lead-account {
+  margin: var(--gap-wide) 0 var(--gap-wide);
+  padding: var(--gap-wide);
+  text-align: left;
+  background: var(--brand-weak);
+  border: 1px solid var(--brand-rule);
+  border-radius: var(--radius-card);
+}
+.lead-account-head { display: flex; align-items: flex-start; gap: 10px; }
+.lead-account-badge {
+  flex: 0 0 auto; width: 24px; height: 24px; margin-top: 1px;
+  display: grid; place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--good); color: var(--on-fill);
+}
+.lead-account-head strong { display: block; color: var(--ink); font-size: var(--t-mid); }
+.lead-account-head p { margin: 4px 0 0; max-width: none; font-size: var(--t-small); }
+
+.lead-account-link { display: flex; gap: 8px; margin-top: var(--gap-wide); }
+.lead-account-link input {
+  flex: 1 1 auto; min-width: 0;
+  padding: 9px 11px;
+  font-size: var(--t-small);
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-field);
+}
+.lead-account-go {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 10px var(--gap-wide);
+  margin-top: var(--gap-wide);
+}
+.lead-account-go .muted { font-size: var(--t-small); }
+
+/* What is still stopping the send. Not an error — nothing has gone
+   wrong yet — so it is a quiet note, not a red one. */
+.lead-send-need {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--brand-deep);
+}
+
+@media (max-width: 560px) {
+  /* The field and its button stop sharing a row before the URL is
+     squeezed to nothing. */
+  .lead-account-link { flex-direction: column; }
+  .lead-account-go .btn { width: 100%; justify-content: center; }
+}
+
 @media (max-width: 720px) {
   .lead-hero, .lead-step, .lead-send { padding: var(--gap-wide); }
   .lead-hero h1 { font-size: var(--t-page); }

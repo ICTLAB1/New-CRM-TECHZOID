@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Clock, Lock, ShieldCheck } from "lucide-react";
 import { Button, Card, Chip, Field, Input, Select, Textarea } from "../../components/primitives";
 import { displayName } from "../../domain/leads/repName";
@@ -68,6 +68,8 @@ export function PublicLeadForm({ refId }: { refId: string }) {
      finish. */
   const [shipElsewhere, setShipElsewhere] = useState(false);
   const [error, setError] = useState("");
+  const [account, setAccount] = useState<{ url: string; days: number }>({ url: "", days: 0 });
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -142,6 +144,37 @@ export function PublicLeadForm({ refId }: { refId: string }) {
   const gstinCheck = validateGSTIN(form.gstin);
   const gstinBad = form.gstin.trim().length > 0 && !gstinCheck.valid;
 
+  /* WHAT IS STILL STOPPING THE SEND, in the customer's own words and in
+     the order the form asks for it, so the first thing named is the
+     first thing they will find scrolling back up. Empty means nothing
+     is. The button reads this instead of repeating the same list of
+     conditions in a second place that could drift from this one. */
+  const blocking = useMemo(() => {
+    const missing: string[] = [];
+    if (!form.company.trim()) missing.push("your company name");
+    if (!form.contact.trim()) missing.push("your name");
+    if (!form.email.trim()) missing.push("an email address");
+    if (!form.phone.trim()) missing.push("a phone number");
+    if (!form.address.trim()) missing.push("your billing address");
+    if (!form.city.trim()) missing.push("your city");
+    if (!form.pincode.trim()) missing.push(isIndia ? "your PIN code" : "your post code");
+    if (shipElsewhere && !form.shipAddress.trim()) missing.push("the delivery address");
+
+    if (missing.length) {
+      const last = missing[missing.length - 1] as string;
+      const list = missing.length === 1 ? last : `${missing.slice(0, -1).join(", ")} and ${last}`;
+      return `Still needed: ${list}.`;
+    }
+    /* A number that is wrong is a different problem from one that is
+       missing, and says so rather than joining the list above.
+       taxIdBad belongs here beside gstinBad: without it a customer
+       abroad could send a malformed TRN and meet a server refusal
+       instead of the message already under the field. */
+    if (gstinBad) return "That GSTIN doesn't look right yet — check it above.";
+    if (taxIdBad) return `That ${taxLabel} doesn't look right yet — check it above.`;
+    return "";
+  }, [form, shipElsewhere, gstinBad, taxIdBad, taxLabel, isIndia]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -168,6 +201,13 @@ export function PublicLeadForm({ refId }: { refId: string }) {
         setStatus("ready");
         return;
       }
+      /* The account the registration just opened, when one could be
+         opened. Empty is normal and not an error — the server says so
+         rather than failing a registration over a link. */
+      setAccount({
+        url: typeof data.accountUrl === "string" ? data.accountUrl : "",
+        days: typeof data.accountDays === "number" ? data.accountDays : 0,
+      });
       setStatus("sent");
     } catch {
       setError("Couldn't reach us just now — check your connection and try again.");
@@ -218,9 +258,57 @@ export function PublicLeadForm({ refId }: { refId: string }) {
               {rep ? `${rep} will prepare your quotation and be in touch shortly.`
                    : "Your quotation will be prepared and somebody will be in touch shortly."}
             </p>
+            {account.url ? (
+              /* THE ACCOUNT, HANDED OVER WHILE THEY ARE STILL HERE. A
+                 registration that ends at "thank you" leaves somebody
+                 who has just typed out their company and their tax
+                 number with nothing to look at. This is the one moment
+                 they are certain to be reading. */
+              <div className="lead-account">
+                <div className="lead-account-head">
+                  <span className="lead-account-badge" aria-hidden="true"><Check size={15} /></span>
+                  <div>
+                    <strong>Your account is open</strong>
+                    <p className="muted">
+                      Quotations, invoices, subscriptions and support tickets, all in one place. No
+                      password — this link is the key, so keep it to people who should see your account.
+                    </p>
+                  </div>
+                </div>
+                <div className="lead-account-link">
+                  <input className="mono" readOnly value={account.url} onFocus={(e) => e.currentTarget.select()} />
+                  <Button
+                    tone="default"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(account.url);
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 2000);
+                    }}
+                  >
+                    {copied ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+                <div className="lead-account-go">
+                  <a className="btn btn-primary" href={account.url}>Open my account</a>
+                  {account.days > 0 ? (
+                    <span className="muted">
+                      {/* Said plainly rather than discovered later. */}
+                      Good for {account.days} days — ask us for a fresh link any time.
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
             <p className="lead-done-note">
-              It goes to the email address you gave us. There is nothing else for you to do, and you can
-              close this page.
+              {/* NOT "we have emailed you this link" — the registration
+                  sends no email, and a page that says otherwise sends
+                  somebody to watch an inbox that will stay empty. Your
+                  quotation does arrive by email; the account link is on
+                  this screen and nowhere else, which is exactly why it
+                  says to keep it. */}
+              {account.url
+                ? "Your quotation goes to the email address you gave us. Keep this link somewhere safe — it is the only copy you have been given."
+                : "It goes to the email address you gave us. There is nothing else for you to do, and you can close this page."}
             </p>
           </section>
           {branding?.company?.name || branding?.company?.website ? (
@@ -254,10 +342,17 @@ export function PublicLeadForm({ refId }: { refId: string }) {
               : "We need a few details to price this properly and to make out the paperwork in your company's name."}
           </p>
           {/* Every one of these is a fact about this form, not a claim
-              about the company. Nothing here is invented. */}
+              about the company. Nothing here is invented.
+
+              THE SECOND ONE USED TO READ "No account, nothing to sign
+              in to". It became untrue the moment sending this form
+              started opening an account, and a promise broken on the
+              very next screen is worse than one never made. What is
+              still true, and is the part anybody actually cared about,
+              is that there is no password — so that is what it says. */}
           <ul className="lead-points">
             <li><Clock size={14} /> About two minutes</li>
-            <li><Lock size={14} /> No account, nothing to sign in to</li>
+            <li><Lock size={14} /> Opens your account — no password to remember</li>
             <li><ShieldCheck size={14} /> Used only to prepare your quotation</li>
           </ul>
         </section>
@@ -522,25 +617,28 @@ export function PublicLeadForm({ refId }: { refId: string }) {
               which on a phone meant scrolling past fifteen fields to find
               out whether there was anything left to do. */}
           <div className="lead-send">
-            <Button
-              type="submit"
-              tone="primary"
-              size="lg"
-              disabled={
-                sending || gstinBad
-                || !form.company.trim() || !form.contact.trim()
-                || !form.email.trim() || !form.phone.trim()
-                || !form.address.trim() || !form.city.trim() || !form.pincode.trim()
-                || (shipElsewhere && !form.shipAddress.trim())
-              }
-            >
+            <Button type="submit" tone="primary" size="lg" disabled={sending || !!blocking}>
               {sending ? "Sending…" : "Send my details"}
             </Button>
             <p className="lead-send-note">
+              {/* A DEAD BUTTON THAT WILL NOT SAY WHY. It was disabled
+                  until seven fields were filled and explained none of
+                  it, so somebody who missed one — a PIN code, four
+                  cards up — saw a greyed-out button and no way to find
+                  out what was wrong with it. The fields are marked
+                  required, but "required" at the top of a long form and
+                  "this is what is stopping you" at the bottom are not
+                  the same sentence. */}
+              {/* BOTH LINES, NOT ONE INSTEAD OF THE OTHER. They answer
+                  different questions — where this goes, and what is
+                  stopping it — and an empty form that greets somebody
+                  with "Still needed:" everything is scolding them for
+                  not having started yet. */}
               {rep
                 ? `Goes straight to ${rep}. Used only to prepare your quotation and to get in touch about it.`
                 : "Used only to prepare your quotation and to get in touch about it."}
             </p>
+            {blocking ? <p className="lead-send-need">{blocking}</p> : null}
           </div>
         </form>
 

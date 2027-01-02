@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { clientIp, fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { isEmail, isGstin, isPan, str } from "../lib/validate.mjs";
@@ -6,6 +6,14 @@ import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { resolveRef } from "../lib/leadRef.mjs";
 import { companyForOwner, withCompany } from "../lib/company.mjs";
 import { currencyForCountry } from "../lib/currencyForCountry.mjs";
+import { publicOrigin } from "../lib/publicOrigin.mjs";
+import { hashToken, looksLikeToken } from "../lib/portalToken.mjs";
+
+/** How long the account link a registration opens stays good for.
+ *  Matches the CRM's own default for portal links (DEFAULT_PORTAL_DAYS),
+ *  so a link issued by the form and one issued by a salesperson from the
+ *  customer's panel behave the same way. */
+const ACCOUNT_LINK_DAYS = 30;
 
 /**
  * The public customer registration form.
@@ -222,5 +230,61 @@ export async function handler(event) {
     return fail(event, 500, "Something went wrong submitting your details. Please try again in a moment.", err?.message);
   }
 
-  return json(event, 200, { ok: true });
+  /* ── their account, there and then ───────────────────────────────────
+     A registration used to end at "thank you". The customer had just
+     typed out their company, their address and their tax number, and got
+     back a full stop — then waited for an email to find out whether any
+     of it had landed.
+
+     So the same submission opens their account: a portal link to the
+     place that shows their quotations, invoices, subscriptions and
+     tickets as they arrive. Nothing to sign in to, which is the whole
+     point of a link — a customer who has to invent a password to watch
+     one quotation will not do it.
+
+     ISSUED AFTER THE CUSTOMER IS SAVED, NEVER BEFORE. A token pointing
+     at a row that failed to insert is a link that resolves to nothing.
+
+     AND IT NEVER FAILS THE REGISTRATION. Their details are safely in;
+     an account link is the better ending, not the point. If minting it
+     fails, the form says thank you as it always did, and a salesperson
+     can issue one from the customer's own panel. The one thing that must
+     not happen is telling somebody their details were lost when they
+     were not. */
+  let accountUrl = "";
+  let accountDays = 0;
+  try {
+    const origin = publicOrigin();
+    if (origin) {
+      const token = randomBytes(32).toString("base64url");
+      /* The same check the portal applies before it asks the database
+         about a token. A mint that cannot satisfy it would store a hash
+         nothing can ever match — a link that is born dead. */
+      if (!looksLikeToken(token)) throw new Error("minted a token that fails its own check");
+
+      /* NO withCompany HERE. portal_tokens has no company_id column —
+         it is reached through its customer, which has one. Adding the
+         field would fail the insert outright. */
+      const { error } = await admin.from("portal_tokens").insert({
+        customer_id: id,
+        token_hash: hashToken(token),
+        label: "Account opened from the registration form",
+        expires_at: new Date(Date.now() + ACCOUNT_LINK_DAYS * 86400000).toISOString(),
+        created_by: ownerId,
+        /* The account view — their documents and everything around them.
+           NOT "onboarding", which is the Microsoft tenant form and a
+           different page entirely. The database pins this at issue, so a
+           link cannot quietly change meaning later. */
+        purpose: "documents",
+      });
+      if (error) throw error;
+      accountUrl = `${origin}/p/${token}`;
+      accountDays = ACCOUNT_LINK_DAYS;
+    }
+  } catch (err) {
+    /* Logged, not surfaced. See above. */
+    console.error("submit-lead: registered, but could not open the account —", err?.message ?? err);
+  }
+
+  return json(event, 200, { ok: true, accountUrl, accountDays });
 }
