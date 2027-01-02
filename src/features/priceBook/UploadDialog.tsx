@@ -511,7 +511,13 @@ function Preview({ result }: { result: UploadResult }) {
           <th>Product</th>
           <th>SKU</th>
           <th>Term</th>
-          <th className="num">Price we pay</th>
+          {/* THE HEADING WAS WRONG. This column has always shown
+              resellerPrice, which the mapping screen three hundred lines
+              up calls "List price on the distributor's list" — not what
+              we pay. What we pay is the DTP, and it now has its own
+              column beside it rather than borrowing this one's name. */}
+          <th className="num">DTP</th>
+          <th className="num">Reseller price</th>
         </tr>
       </thead>
       <tbody>
@@ -520,7 +526,12 @@ function Preview({ result }: { result: UploadResult }) {
             <td data-label="Product" className="strong">{i.productName}</td>
             <td data-label="SKU" className="mono">{i.sku}</td>
             <td data-label="Term">{[i.licenceType, i.unit].filter(Boolean).join(" / ") || "—"}</td>
-            <td data-label="Price we pay" className="num">
+            <td data-label="DTP" className="num">
+              {i.dtp != null
+                ? (i.currency === "INR" ? inr(i.dtp) : `${i.currency} ${i.dtp.toFixed(2)}`)
+                : <span className="muted" title="This file carried no DTP column.">—</span>}
+            </td>
+            <td data-label="Reseller price" className="num">
               {i.currency === "INR" ? inr(i.resellerPrice) : `${i.currency} ${i.resellerPrice.toFixed(2)}`}
             </td>
           </tr>

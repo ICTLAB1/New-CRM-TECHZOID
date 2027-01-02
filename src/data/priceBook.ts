@@ -260,6 +260,10 @@ export interface ParsedRow {
   licenceType: string | null;
   unit: string | null;
   resellerPrice: number;
+  /** What the list says we actually pay, when it carried a DTP column.
+   *  Null is not zero: it means the file did not say, and the typed
+   *  distributor discount answers for that line instead. */
+  dtp: number | null;
   currency: string;
   row: number;
 }

@@ -14,7 +14,9 @@ import {
   priceListHistory,
   saveMarginRule,
   searchPriceBook,
+  searchWithCost,
   termLabel,
+  type CostedHit,
   type Facet,
   type MarginRuleRow,
   type PriceBookHit,
@@ -83,7 +85,7 @@ export function PriceBookScreen({
       {tabs.length > 1 ? <Tabs tabs={tabs} active={tab} onChange={setTab} /> : null}
 
       {tab === "browse" ? (
-        <BrowseTab company={company} />
+        <BrowseTab company={company} maySeeCost={privileged} />
       ) : tab === "lists" ? (
         <ListsTab company={company} isAdmin={isAdmin} />
       ) : tab === "earning" ? (
@@ -95,9 +97,15 @@ export function PriceBookScreen({
   );
 }
 
+/** An amount in its own currency. Rupees grouped the Indian way; anything
+ *  else shown with its code, because a bare number beside a rupee figure
+ *  reads as rupees. */
+const money = (n: number, currency: string): string =>
+  currency === "INR" ? inr(n) : `${currency} ${n.toFixed(2)}`;
+
 /* ── browse ─────────────────────────────────────────────────────────── */
 
-function BrowseTab({ company }: { company: string }) {
+function BrowseTab({ company, maySeeCost }: { company: string; maySeeCost: boolean }) {
   const [query, setQuery] = useState("");
   const [oem, setOem] = useState("");
   /* The three axes one product varies on. A Microsoft product is sold on a
@@ -117,13 +125,30 @@ function BrowseTab({ company }: { company: string }) {
     setBusy(true);
     setError("");
     try {
-      setHits(await searchPriceBook(company, query, oem || null, 200, { term, billing, segment }));
+      /* TWO SEARCHES, ONE TABLE. The costed one returns what we pay —
+         the DTP off the OEM's own list, and the buying price worked out
+         from the distributor discount where the list carried no DTP
+         column. price_book_search_costed refuses anybody who may not see
+         cost, so this is not the gate; roleMaySeeCost is, and this just
+         avoids asking a question that would be refused.
+
+         The distributor discount is passed as 0 here: this screen shows
+         what the LIST says we pay, not a negotiated figure, and a
+         percentage typed on another screen has no business quietly
+         changing a number people read as fact. Where the list states no
+         DTP the column says so rather than showing a derived figure
+         dressed up as one. */
+      setHits(
+        maySeeCost
+          ? await searchWithCost(company, query, oem || null, 0, 200, { term, billing, segment })
+          : await searchPriceBook(company, query, oem || null, 200, { term, billing, segment }),
+      );
       setSearched(true);
     } catch (e) {
       setError((e as Error)?.message || "The price book could not be searched.");
     }
     setBusy(false);
-  }, [company, query, oem, term, billing, segment]);
+  }, [company, query, oem, term, billing, segment, maySeeCost]);
 
   /* Load the first page on arrival, so an empty price book says so rather
      than looking like a search nobody has run yet. */
@@ -240,6 +265,8 @@ function BrowseTab({ company }: { company: string }) {
                   <th>SKU</th>
                   <th>Term</th>
                   <th>Billing</th>
+                  {maySeeCost ? <th className="num">DTP</th> : null}
+                  {maySeeCost ? <th className="num">Reseller price</th> : null}
                   <th className="num">Minimum selling price</th>
                   <th>Price list</th>
                 </tr>
@@ -254,6 +281,22 @@ function BrowseTab({ company }: { company: string }) {
                     <td data-label="SKU" className="mono">{h.sku}</td>
                     <td data-label="Term">{[termLabel(h.licenceType), h.unit].filter(Boolean).join(" / ") || "—"}</td>
                     <td data-label="Billing">{h.billingPlan || "—"}</td>
+                    {maySeeCost ? (
+                      <td data-label="DTP" className="num">
+                        {/* WHAT WE PAY, and only an Admin sees it. A dash
+                            is the honest answer where the list carried no
+                            DTP column — inventing one from a discount
+                            would read as the OEM's figure. */}
+                        {(h as CostedHit).dtp != null
+                          ? money((h as CostedHit).dtp as number, h.currency)
+                          : <span className="muted" title="This month's list carried no DTP column.">—</span>}
+                      </td>
+                    ) : null}
+                    {maySeeCost ? (
+                      <td data-label="Reseller price" className="num">
+                        {money((h as CostedHit).resellerPrice, h.currency)}
+                      </td>
+                    ) : null}
                     <td data-label="Minimum selling price" className="num strong">
                       {h.currency === "INR" ? inr(h.minPrice) : `${h.currency} ${h.minPrice.toFixed(2)}`}
                     </td>
