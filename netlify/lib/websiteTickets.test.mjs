@@ -267,3 +267,79 @@ describe("the vocabulary", () => {
     expect(WEBSITE_TICKET_KINDS).toEqual(["support.ticket_raised", "support.ticket_replied"]);
   });
 });
+
+/* ───────────────────────────────────────────────────────────────────────
+ * THE CONTRACT WITH THE WEBSITE
+ *
+ * The two halves of this live in two repositories, and nothing makes them
+ * agree except these assertions. The values below are copied from the
+ * website's own `ticketPayloadSchema` (src/lib/crm/ticket-mirror.ts) and
+ * its Prisma enums. If somebody widens one side, this fails here rather
+ * than silently at two in the morning, when a ticket update the customer
+ * is waiting for is refused as "not a ticket update this side
+ * recognises" and nothing says so.
+ * ─────────────────────────────────────────────────────────────────────── */
+describe("the shape the website will accept", () => {
+  /* Verbatim from the website. Do not "tidy" these — they are a copy of
+     somebody else's vocabulary, not ours to shorten. */
+  const WEBSITE_STATUSES = ["OPEN", "IN_PROGRESS", "WAITING_ON_CUSTOMER", "RESOLVED", "CLOSED"];
+  const WEBSITE_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"];
+  const WEBSITE_FIELDS = [
+    "websiteRef", "crmReference", "updatedAt", "status", "priority",
+    "firstReplyAt", "resolvedAt", "respondBy", "resolveBy", "replies",
+  ];
+
+  const ticket = {
+    reference: "TK-0042",
+    website_ref: "TKT-2027-AB12CD",
+    status: "in_progress",
+    priority: "high",
+    updated_at: "2027-01-02T12:00:00.000Z",
+    created_at: "2027-01-02T09:00:00.000Z",
+    first_response_at: "2027-01-02T11:30:00.000Z",
+    resolved_at: null,
+    respond_by: "2027-01-02T14:00:00.000Z",
+    resolve_by: "2027-01-03T10:00:00.000Z",
+  };
+
+  it("sends exactly the fields the website reads, and no others", () => {
+    const { data } = ticketPushPayload(ticket, []);
+    expect(Object.keys(data).sort()).toEqual([...WEBSITE_FIELDS].sort());
+  });
+
+  it("only ever sends a status the website has", () => {
+    for (const crm of ["open", "in_progress", "waiting_customer", "resolved", "closed", "nonsense", "", null]) {
+      const { data } = ticketPushPayload({ ...ticket, status: crm }, []);
+      if (data.status !== null) expect(WEBSITE_STATUSES, `crm status ${crm}`).toContain(data.status);
+    }
+  });
+
+  it("only ever sends a priority the website has", () => {
+    for (const crm of ["low", "normal", "high", "urgent", "catastrophic", "", null]) {
+      const { data } = ticketPushPayload({ ...ticket, priority: crm }, []);
+      if (data.priority !== null) expect(WEBSITE_PRIORITIES, `crm priority ${crm}`).toContain(data.priority);
+    }
+  });
+
+  it("sends updatedAt as whole milliseconds, which is what the website stores", () => {
+    /* The website keeps it in a BigInt column and compares it with what it
+       already holds. A float, or seconds where it expects milliseconds,
+       makes every comparison wrong rather than merely odd. */
+    const { data } = ticketPushPayload(ticket, []);
+    expect(data.updatedAt).toBe(Date.parse("2027-01-02T12:00:00.000Z"));
+    expect(Number.isInteger(data.updatedAt)).toBe(true);
+  });
+
+  it("gives every reply the id the website keys its uniqueness on", () => {
+    const { data } = ticketPushPayload(ticket, [
+      { id: "ev-1", kind: "reply", internal: false, by_customer: false, body: "On it.", author_name: "Rahul", created_at: "2027-01-02T11:30:00.000Z" },
+    ]);
+    expect(data.replies).toHaveLength(1);
+    expect(Object.keys(data.replies[0]).sort()).toEqual(["authorName", "body", "createdAt", "id"]);
+    expect(data.replies[0].id).toBe("ev-1");
+  });
+
+  it("names the kind the website dispatches on", () => {
+    expect(ticketPushPayload(ticket, []).kind).toBe("ticket.upsert");
+  });
+});
