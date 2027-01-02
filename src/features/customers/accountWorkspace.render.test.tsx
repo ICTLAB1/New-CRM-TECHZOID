@@ -326,3 +326,34 @@ describe("what the documents list says about money received", () => {
     expect(screen.getByText(/outstanding/i)).toBeTruthy();
   });
 });
+
+describe("the tiles go somewhere", () => {
+  /* Reported: "why we cannot click on these to check the quote or
+     invoice etc." They were plain divs — a tile reading "Quotes 1" was
+     a dead end, and the tab strip was the only way through. */
+  it("makes a tile with a destination a real button", () => {
+    const went: string[] = [];
+    render(<AccountTiles tiles={[
+      { key: "quotes", icon: "doc", tint: "#eaf0fd", fg: "#2d5bb9",
+        label: "Quotes", value: 1, sub: "₹97,10,928",
+        onOpen: () => went.push("documents") },
+    ]} />);
+
+    const tile = screen.getByRole("button", { name: /Quotes: 1/ });
+    fireEvent.click(tile);
+    expect(went).toEqual(["documents"]);
+  });
+
+  it("leaves a tile with nowhere to go as a plain tile", () => {
+    /* Open tickets has no tab in this panel. A tile that takes a hover
+       and a cursor and then does nothing teaches people that none of
+       them work. */
+    render(<AccountTiles tiles={[
+      { key: "tickets", icon: "headset", tint: "#fdeaf1", fg: "#b5306a",
+        label: "Open tickets", value: "—", sub: "not loaded" },
+    ]} />);
+
+    expect(screen.queryByRole("button", { name: /Open tickets/ })).toBeNull();
+    expect(screen.getByText("Open tickets")).toBeTruthy();
+  });
+});

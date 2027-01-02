@@ -149,23 +149,57 @@ export interface AccountTile {
   value: ReactNode;
   /** The line underneath, or "" for none. */
   sub?: ReactNode;
+
+  /**
+   * Where this tile goes when it is clicked.
+   *
+   * A tile saying "Quotes 1" is the obvious place to press to see the
+   * quote, and it did nothing — the tiles were plain <div>s, so the
+   * number was a dead end and the only way through was the tab strip.
+   *
+   * ABSENT MEANS NOT CLICKABLE, AND THAT IS DELIBERATE. Open tickets has
+   * nowhere to go inside this panel — there is no tickets tab. A tile
+   * that takes a hover and a cursor and then does nothing teaches people
+   * that none of them work, so it stays a plain tile and looks like one.
+   */
+  onOpen?: () => void;
 }
 
 export function AccountTiles({ tiles }: { tiles: AccountTile[] }) {
   return (
     <div className="ca-tiles">
-      {tiles.map((t) => (
-        <div className="ca-tile" key={t.key}>
-          <span className="ca-tile-head">
-            <span className="ca-tile-ico" style={{ background: t.tint, color: t.fg }}>
-              <Ico name={t.icon} size={14} />
+      {tiles.map((t) => {
+        const body = (
+          <>
+            <span className="ca-tile-head">
+              <span className="ca-tile-ico" style={{ background: t.tint, color: t.fg }}>
+                <Ico name={t.icon} size={14} />
+              </span>
+              <span className="ca-tile-label">{t.label}</span>
             </span>
-            <span className="ca-tile-label">{t.label}</span>
-          </span>
-          <span className="ca-tile-value num">{t.value}</span>
-          {t.sub ? <span className="ca-tile-sub">{t.sub}</span> : null}
-        </div>
-      ))}
+            <span className="ca-tile-value num">{t.value}</span>
+            {t.sub ? <span className="ca-tile-sub">{t.sub}</span> : null}
+          </>
+        );
+
+        /* A REAL BUTTON, not a div with an onClick. It is reachable by
+           Tab, it fires on Enter and Space, and a screen reader calls it
+           a button — none of which a clickable div does. */
+        return t.onOpen
+          ? (
+            <button
+              type="button"
+              className="ca-tile ca-tile-go"
+              key={t.key}
+              onClick={t.onOpen}
+              /* The count alone would be read as a bare number. */
+              aria-label={`${t.label}: ${String(t.value)}. Open.`}
+            >
+              {body}
+            </button>
+          )
+          : <div className="ca-tile" key={t.key}>{body}</div>;
+      })}
     </div>
   );
 }

@@ -834,18 +834,21 @@ export function CustomerSheet({
         label: "Quotes",
         value: summary.quotes.count,
         sub: tallyValue(summary.quotes),
+        onOpen: () => setTab("documents"),
       },
       {
         key: "invoices", icon: "receipt", tint: "#e7f6ec", fg: "#1d7a44",
         label: "Invoices",
         value: summary.invoices.count,
         sub: tallyValue(summary.invoices),
+        onOpen: () => setTab("documents"),
       },
       {
         key: "subscriptions", icon: "layers", tint: "#f1eafd", fg: "#6a42c4",
         label: "Subscriptions",
         value: summary.products.lines,
         sub: seats > 0 ? `${seats.toLocaleString("en-IN")} licences` : "no seat count",
+        onOpen: () => setTab("products"),
       },
       {
         key: "renewals", icon: "refresh", tint: "#fdf1e0", fg: "#b4700f",
@@ -860,6 +863,7 @@ export function CustomerSheet({
         sub: summary.nextRenewal?.on
           ? `Next: ${fmtDate(summary.nextRenewal.on)}`
           : "nothing on a term",
+        onOpen: () => setTab("renewals"),
       },
       {
         key: "tickets", icon: "headset", tint: "#fdeaf1", fg: "#b5306a",
@@ -882,6 +886,9 @@ export function CustomerSheet({
             ? `${owed.bills.length} ${owed.bills.length === 1 ? "bill" : "bills"} unpaid`
             : "nothing unpaid"
           : "not loaded",
+        /* Money owed is read off the invoices, which is where the
+           documents tab shows it. */
+        onOpen: () => setTab("documents"),
       },
     ];
   }, [summary, profile, ticketCounts, dueSoon]);
