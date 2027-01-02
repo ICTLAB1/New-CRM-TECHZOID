@@ -74,7 +74,11 @@ describe("no decoration", () => {
     //                 a background it would be decoration; drawn as a
     //                 mask it is the edge treatment that makes one
     //                 object out of a band and a photograph.
-    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.hero-photo$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$|^\.acct-head$/;
+    /* .portal-login — the customer's sign-in page at /login. The same
+       navy wash the CRM's own .signin-scrim carries, for the same
+       reason: a full-page sign-in with a flat fill reads as an error
+       page, and this is the first thing a customer sees of us. */
+    const ALLOWED = /-wrap::after$|^\.skel$|^\.hero$|^\.hero::after$|^\.hero-photo$|^\.rail-glow$|^\.signin-glow$|^\.rail-ink$|^\.bar$|^\.bar\.is-last$|^\.signin-go$|^\.signin-go:hover:not\(:disabled\)$|^\.signin-scrim$|^\.acct-head$|^\.portal-login$/;
     const uses = [...allCode.matchAll(/([^{}]*)\{[^}]*(linear|radial|conic)-gradient[^}]*\}/g)]
       .map((m) => (m[1] ?? "").trim().split("\n").pop()?.trim() ?? "");
     for (const selector of uses) {

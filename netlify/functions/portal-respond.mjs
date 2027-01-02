@@ -2,7 +2,7 @@ import { clientIp, fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
-import { resolveToken } from "../lib/portalToken.mjs";
+import { resolvePortalCaller } from "../lib/portalCaller.mjs";
 import { stageAfterPortalAnswer } from "../lib/portalStage.mjs";
 
 /**
@@ -35,12 +35,16 @@ export async function handler(event) {
   if (!body) return fail(event, 400, "That didn't come through properly.", null, "POST, OPTIONS");
 
   const token = str(body.token, 200);
+  /* Or a sign-in; see ../lib/portalCaller.mjs. Accepting an answer on a
+     quotation is a decision the customer is recorded as having made, so
+     it must work whichever way they got in. */
+  const session = str(body.session, 200);
   const documentId = str(body.documentId, 64);
   const answer = ANSWERS[str(body.answer, 20).toLowerCase()];
   const note = str(body.note, 1000);
   const signedBy = str(body.signedBy, 120);
 
-  if (!token || !documentId || !answer) {
+  if ((!token && !session) || !documentId || !answer) {
     return fail(event, 400, "That didn't come through properly.", null, "POST, OPTIONS");
   }
 
@@ -55,7 +59,7 @@ export async function handler(event) {
   if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds), null, "POST, OPTIONS");
 
   try {
-    const found = await resolveToken(admin, token);
+    const found = await resolvePortalCaller(admin, { token, session });
     if (!found.ok) {
       console.warn("portal response rejected:", found.reason);
       return fail(event, 403, "This link is no longer active. Please ask for a fresh one.", null, "POST, OPTIONS");
@@ -68,7 +72,7 @@ export async function handler(event) {
       .from("quotes")
       .select("id, customer_id, data")
       .eq("id", documentId)
-      .eq("customer_id", found.link.customer_id)
+      .eq("customer_id", found.customerId)
       .maybeSingle();
     if (error) throw error;
     if (!row) return fail(event, 404, "We couldn't find that quotation.", null, "POST, OPTIONS");
@@ -114,7 +118,7 @@ export async function handler(event) {
       .from("quotes")
       .update({ data: nextData, updated_at: new Date(now).toISOString() })
       .eq("id", row.id)
-      .eq("customer_id", found.link.customer_id);
+      .eq("customer_id", found.customerId);
     if (writeError) throw writeError;
 
     /* And into the customer's activity timeline, so it reaches the
@@ -122,7 +126,7 @@ export async function handler(event) {
        they may not open for a week. Best-effort: the answer is recorded
        above, and losing the timeline entry must not fail the response the
        customer just gave. */
-    await recordOnCustomer(admin, found.link.customer_id, {
+    await recordOnCustomer(admin, found.customerId, {
       text: `Quotation ${str(row.data?.number, 80) || row.id} ${answer.verb} through the customer portal${who !== "the customer" ? ` by ${who}` : ""}.${note ? ` They said: ${note}` : ""}`,
       by: who,
       at: now,

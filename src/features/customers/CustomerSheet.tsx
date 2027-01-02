@@ -11,6 +11,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { NotesPanel } from "./NotesPanel";
 import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
+import { CustomerLoginPanel } from "./CustomerLoginPanel";
 import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel, type AccountSection } from "./Customer360Panel";
 import {
@@ -1503,6 +1504,17 @@ export function CustomerSheet({
           saved={!isNew}
           currentUserId={currentUser?.id ?? ""}
           portalHost={String(settings["portalHost"] ?? "")}
+        />
+
+        {/* The user ID and password, beneath the links because it is the
+            other way into the same account — and Admin-only, because it
+            can lock a customer out of it. */}
+        <CustomerLoginPanel
+          customerId={customer.id}
+          company={String(f.company ?? "")}
+          saved={!isNew}
+          canEdit={currentUser?.role === "Admin"}
+          api={api}
         />
 
         {/* Microsoft tenants: asking the customer for what Microsoft needs,

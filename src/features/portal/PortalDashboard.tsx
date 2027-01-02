@@ -199,9 +199,12 @@ export function PortalDashboard({
   page = "dashboard",
   onNavigate,
   onAction,
+  onSignOut,
   children,
 }: {
   view: PortalView;
+  /** Present only for a signed-in customer; see the button below. */
+  onSignOut?: () => void;
   /** Our own logo, by absolute URL from our own site. */
   logo: string | null;
   /** The Microsoft Solutions Partner badge, supplied — never drawn by
@@ -322,6 +325,15 @@ export function PortalDashboard({
               </span>
             </span>
           </div>
+
+          {/* ONLY WHEN SIGNED IN. Somebody reading a link from a
+              quotation has nothing to sign out of, and a button that
+              did nothing would be worse than no button. */}
+          {onSignOut ? (
+            <button type="button" className="cp-signout" onClick={onSignOut}>
+              Sign out
+            </button>
+          ) : null}
         </header>
 
         <div className="cp-work">

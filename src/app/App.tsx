@@ -6,6 +6,8 @@ import { SignIn, NoProfile } from "./SignIn";
 import { COMPANY_LOCKUP_PATH } from "./brand";
 import { PublicLeadForm } from "../features/leads/PublicLeadForm";
 import { CustomerPortal } from "../features/portal/CustomerPortal";
+import { PortalEntrance } from "../features/portal/PortalEntrance";
+import { isCustomerLoginUrl } from "../domain/portal/session";
 import { VendorQuote } from "../features/portal/VendorQuote";
 import { TenantOnboarding } from "../features/portal/TenantOnboarding";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -67,6 +69,19 @@ export function App() {
       <ToastProvider>
         <ErrorBoundary where="this form">
           <TenantOnboarding />
+        </ErrorBoundary>
+      </ToastProvider>
+    );
+  }
+
+  /* /login — the customer's own sign-in, with a user ID and password.
+     Checked BEFORE the CRM's sign-in screen so a customer who lands here
+     never sees a Microsoft button meant for our staff. */
+  if (isCustomerLoginUrl(window.location)) {
+    return (
+      <ToastProvider>
+        <ErrorBoundary where="signing in">
+          <PortalEntrance />
         </ErrorBoundary>
       </ToastProvider>
     );

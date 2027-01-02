@@ -190,6 +190,33 @@ export interface CreatedMember {
   note?: string | null;
 }
 
+/** What an Admin is asking to do to a customer's sign-in. */
+export interface CustomerLoginRequest {
+  customerId: string;
+  action: "status" | "set" | "disable" | "enable";
+  /** A new user ID. Lower-cased and trimmed by the server. */
+  userId?: string;
+  /** A password the admin chose. Leave empty to have one generated. */
+  password?: string;
+  /** On an existing login, ask for a fresh generated password. */
+  generate?: boolean;
+}
+
+/** What may be shown about a sign-in. NEVER the hash, never the password. */
+export interface CustomerLoginStatus {
+  userId: string;
+  disabled: boolean;
+  lastLoginAt: string;
+  lockedUntil: string;
+  createdAt: string;
+}
+
+export interface CustomerLoginResult {
+  login: CustomerLoginStatus | null;
+  /** Shown once, and only when we generated it. See the note above. */
+  password: string;
+}
+
 export interface IntegrationsApi {
   mailbox(): Promise<MailboxConnection | null>;
   /**
@@ -221,6 +248,19 @@ export interface IntegrationsApi {
    * stop a send: the message goes out as it always did.
    */
   accountLink(customerId: string, label?: string): Promise<string>;
+  /**
+   * A customer's own sign-in — read, create, reset, turn off.
+   *
+   * ADMIN ONLY, and checked on the server rather than here: a browser
+   * claiming to be an Admin is a browser saying something.
+   *
+   * The `password` in the answer is the ONE time a generated password
+   * is readable. It is not stored in readable form and cannot be asked
+   * for again; whoever pressed the button passes it on there and then.
+   * A password the admin typed comes back as "" — it is already in
+   * their hands, and echoing it would only put it in another log.
+   */
+  customerLogin(body: CustomerLoginRequest): Promise<CustomerLoginResult>;
   /**
    * Send the company profile to several people, one message each.
    *
@@ -393,6 +433,15 @@ export function netlifyApi(): IntegrationsApi {
       return call<Diagnostics>("ms-diagnostics", { method: "GET", headers: await authHeader() });
     },
 
+    async customerLogin(body) {
+      /* NOT swallowed, unlike accountLink. An admin pressing "reset
+         password" has to know whether it worked — telling them it did
+         when it did not would have them read a dead password down the
+         phone. */
+      const out = await post<CustomerLoginResult>("customer-credentials", body);
+      return { login: out.login ?? null, password: out.password ?? "" };
+    },
+
     async accountLink(customerId, label) {
       try {
         const { url } = await post<{ url: string }>("account-link", { customerId, label });
@@ -494,6 +543,7 @@ export function demoApi(): IntegrationsApi {
        minus the link, which is what an empty string means everywhere
        else this value travels. */
     accountLink: async () => "",
+    customerLogin: async () => ({ login: null, password: "" }),
     startMailboxConnection: async () => refuse("Connecting a mailbox"),
     teamMailboxes: async () => refuse("Checking who has connected a mailbox"),
     disconnectMailbox: async () => refuse("Disconnecting a mailbox"),

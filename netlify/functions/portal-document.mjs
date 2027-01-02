@@ -2,7 +2,7 @@ import { clientIp, fail, guard, json } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
-import { resolveToken } from "../lib/portalToken.mjs";
+import { resolvePortalCaller } from "../lib/portalCaller.mjs";
 import { isVisibleToCustomer, printableDocument, printableSettings } from "../lib/portalPrint.mjs";
 
 /**
@@ -41,9 +41,10 @@ export async function handler(event) {
   if (stop) return stop;
 
   const token = str(event.queryStringParameters?.t, 200);
+  const session = str(event.queryStringParameters?.s, 200);
   const id = str(event.queryStringParameters?.id, 64);
   const kind = str(event.queryStringParameters?.kind, 20);
-  if (!token || !id || !TABLES[kind]) {
+  if ((!token && !session) || !id || !TABLES[kind]) {
     return fail(event, 400, "This link looks incomplete.", null, "GET, OPTIONS");
   }
 
@@ -58,7 +59,7 @@ export async function handler(event) {
   if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds), null, "GET, OPTIONS");
 
   try {
-    const found = await resolveToken(admin, token);
+    const found = await resolvePortalCaller(admin, { token, session });
     if (!found.ok) {
       console.warn("portal document rejected:", found.reason);
       return json(event, 200, { ok: false }, "GET, OPTIONS");
@@ -66,7 +67,7 @@ export async function handler(event) {
 
     const [docRes, settingsRes] = await Promise.all([
       admin.from(TABLES[kind]).select("id, data")
-        .eq("id", id).eq("customer_id", found.link.customer_id).maybeSingle(),
+        .eq("id", id).eq("customer_id", found.customerId).maybeSingle(),
       admin.from("settings").select("data").eq("id", "main").maybeSingle(),
     ]);
 

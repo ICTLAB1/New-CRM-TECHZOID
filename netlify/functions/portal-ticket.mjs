@@ -2,7 +2,7 @@ import { clientIp, fail, guard, json } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
-import { resolveToken } from "../lib/portalToken.mjs";
+import { resolvePortalCaller } from "../lib/portalCaller.mjs";
 import { publicTicket, readTicketDraft } from "../lib/portalTickets.mjs";
 
 /**
@@ -33,8 +33,13 @@ export async function handler(event) {
   const stop = guard(event, "POST", "POST, OPTIONS");
   if (stop) return stop;
 
+  /* A link or a sign-in; see ../lib/portalCaller.mjs. The rule this
+     file exists to enforce is unchanged — the ticket is filed against
+     whoever the CREDENTIAL says, never against a customer named in the
+     request — and now there are two kinds of credential. */
   const token = str(event.queryStringParameters?.t, 200);
-  if (!token) return fail(event, 400, "This link looks incomplete.", null, "POST, OPTIONS");
+  const session = str(event.queryStringParameters?.s, 200);
+  if (!token && !session) return fail(event, 400, "This link looks incomplete.", null, "POST, OPTIONS");
 
   let admin;
   try {
@@ -61,14 +66,17 @@ export async function handler(event) {
   }
 
   try {
-    const found = await resolveToken(admin, token);
+    const found = await resolvePortalCaller(admin, { token, session });
     if (!found.ok) {
       /* Same answer whatever went wrong, as elsewhere: a different message
          for "revoked" than for "never existed" is a probe oracle. */
-      console.warn("portal ticket link rejected:", found.reason);
-      return json(event, 200, { valid: false }, "POST, OPTIONS");
+      console.warn("portal ticket access rejected:", found.via, found.reason);
+      return json(event, 200, {
+        valid: false,
+        ...(found.via === "session" ? { signedOut: true } : {}),
+      }, "POST, OPTIONS");
     }
-    const { link } = found;
+    const link = { customer_id: found.customerId, id: found.link?.id ?? null };
 
     const read = readTicketDraft(body);
     if (!read.ok) return fail(event, 400, read.error, null, "POST, OPTIONS");

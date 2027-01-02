@@ -8,6 +8,7 @@ import { DOC_IMAGES } from "../../app/demoData";
 import type { SalesDocument } from "../../domain/documents/create";
 import { money } from "../../domain/currency/format";
 import { readPortalToken } from "../../domain/portal/token";
+import { clearSession, readSession } from "../../domain/portal/session";
 /* ALIASED ON PURPOSE. This file already exports its own statusTone for
    DOCUMENTS (a quotation that is "sent" is amber — it is waiting on the
    reader). Tickets have their own statuses and their own colours, and the
@@ -45,6 +46,40 @@ import {
  * sent, and it must not start fetching anything else — the redaction lives on
  * the server precisely so that a mistake in a component cannot leak.
  */
+
+/**
+ * How this page proves who it is.
+ *
+ * ── WHY AN OBJECT AND NOT A STRING ───────────────────────────────────
+ *
+ * There are two ways into the portal — the link on a quotation, and a
+ * user ID and password — and everything below the top of this file
+ * needs to pass one of them on: the document list, the download, the
+ * answer on a quotation, the support ticket. Threading a bare `token`
+ * and a bare `session` side by side through all of them would mean
+ * every call site deciding again which to use, and the one that got it
+ * wrong would be a download that works signed out and fails signed in.
+ *
+ * So the decision is made ONCE, in credQuery and credBody, and what
+ * travels is the pair.
+ */
+export interface PortalCred {
+  /** From the URL: /p/<token>. "" when signed in. */
+  token: string;
+  /** From storage, after a sign-in. "" when following a link. */
+  session: string;
+}
+
+/* THE SESSION WINS WHEN BOTH ARE PRESENT — a signed-in customer
+   following an old link in their own inbox sends both, and the session
+   is the stronger claim: somebody proved they know the password, and it
+   survives the link expiring. Matches netlify/lib/portalCaller.mjs. */
+export const credQuery = (c: PortalCred): string =>
+  c.session ? `s=${encodeURIComponent(c.session)}` : `t=${encodeURIComponent(c.token)}`;
+
+/** The same choice, for an endpoint that reads its credential from the body. */
+export const credBody = (c: PortalCred): { token?: string; session?: string } =>
+  c.session ? { session: c.session } : { token: c.token };
 
 export interface PortalDocument {
   id: string;
@@ -190,10 +225,10 @@ export function portalTotals(doc: PortalDocument, customerState: string) {
  * want to give it. Three fields, one of them optional.
  */
 function SupportCard({
-  tickets, token, onRaised,
+  tickets, cred, onRaised,
 }: {
   tickets: PortalTicket[];
-  token: string;
+  cred: PortalCred;
   onRaised: (t: PortalTicket) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -211,7 +246,7 @@ function SupportCard({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(fnPath("portal-ticket") + "?t=" + encodeURIComponent(token), {
+      const res = await fetch(fnPath("portal-ticket") + "?" + credQuery(cred), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subject, body, category }),
@@ -402,27 +437,55 @@ function toPortalView(data: PortalData | null): PortalView {
   };
 }
 
-export function CustomerPortal({ token = readPortalToken(window.location) }: { token?: string } = {}) {
+export function CustomerPortal({
+  token = readPortalToken(window.location),
+  /* The session of somebody who signed in. Read from storage by
+     default so a returning customer lands straight in their account;
+     see src/domain/portal/session.ts for why it is never in the URL. */
+  session = readSession()?.token ?? "",
+  onSignedOut,
+}: { token?: string; session?: string; onSignedOut?: () => void } = {}) {
   const [state, setState] = useState<"loading" | "invalid" | "ready" | "failed">("loading");
   const [data, setData] = useState<PortalData | null>(null);
   const [openId, setOpenId] = useState("");
   const [page, setPage] = useState<PortalPage>("dashboard");
 
+  /* Built once and passed down, rather than each child deciding again
+     which of the two credentials to use. See PortalCred above. */
+  const cred = useMemo<PortalCred>(() => ({ token, session }), [token, session]);
+
   const load = useCallback(async () => {
     /* A token that is not even the right shape is answered here rather than
        sent to the server. Nothing is gained by asking, and a truncated link
        gets the same honest answer a revoked one does. */
-    if (!token) { setState("invalid"); return; }
+    if (!token && !session) { setState("invalid"); return; }
     try {
-      const res = await fetch(fnPath("portal") + "?t=" + encodeURIComponent(token));
-      const body = (await res.json()) as PortalData;
-      if (!body.valid) { setState("invalid"); return; }
+      /* The session is the stronger claim when both are to hand — see
+         netlify/lib/portalCaller.mjs. Sent as `s`, never in the path. */
+      const query = session
+        ? "?s=" + encodeURIComponent(session)
+        : "?t=" + encodeURIComponent(token);
+      const res = await fetch(fnPath("portal") + query);
+      const body = (await res.json()) as PortalData & { signedOut?: boolean };
+      if (!body.valid) {
+        /* A SESSION THAT ENDED IS NOT A DEAD LINK. The customer needs a
+           password box, not "ask us for a fresh link" — so the stale
+           session is thrown away and the page hands back to the caller,
+           which shows the sign-in form. */
+        if (body.signedOut) {
+          clearSession();
+          onSignedOut?.();
+          return;
+        }
+        setState("invalid");
+        return;
+      }
       setData(body);
       setState("ready");
     } catch {
       setState("failed");
     }
-  }, [token]);
+  }, [token, session, onSignedOut]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -483,7 +546,7 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
         <DocumentView
           doc={open}
           customerState={data?.customer?.state ?? ""}
-          token={token}
+          cred={cred}
           onBack={() => setOpenId("")}
           onAnswered={() => { setOpenId(""); void load(); }}
         />
@@ -498,6 +561,18 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
      display would have lost all three. */
   return (
     <PortalDashboard
+      /* Only a signed-in customer can sign out; a link holder has
+         nothing to end. The local state goes first so the button
+         responds with no connection, and the server is told after. */
+      onSignOut={session ? () => {
+        void fetch(fnPath("customer-login"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "signout", session }),
+        }).catch(() => {});
+        clearSession();
+        onSignedOut?.();
+      } : undefined}
       view={toPortalView(data)}
       logo={data?.company?.logo ?? null}
       page={page}
@@ -509,7 +584,7 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
       }}
     >
       {page === "dashboard" ? null : (
-        <DocumentList data={data} onOpen={setOpenId} token={token} />
+        <DocumentList data={data} onOpen={setOpenId} cred={cred} />
       )}
     </PortalDashboard>
   );
@@ -532,13 +607,13 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
  * redraw, and the row that had keyboard focus stopped being that row.
  */
 function Row({
-  doc, customerState, onOpen, token,
+  doc, customerState, onOpen, cred,
 }: {
   doc: PortalDocument;
   customerState: string;
   onOpen: (id: string) => void;
-  /** The link this page was opened with, so the row can fetch its file. */
-  token: string;
+  /** How to prove who we are, so the row can fetch its file. */
+  cred: PortalCred;
 }) {
   const note = doc.kind === "quotation" && doc.status.toLowerCase() === "sent"
     ? validityNote(doc.validUntil)
@@ -572,15 +647,15 @@ function Row({
           </Chip>
         </span>
       </button>
-      <RowDownload doc={doc} token={token} />
+      <RowDownload doc={doc} cred={cred} />
     </div>
   );
 }
 
-function DocumentList({ data, onOpen, token }: {
+function DocumentList({ data, onOpen, cred }: {
   data: PortalData | null;
   onOpen: (id: string) => void;
-  token: string;
+  cred: PortalCred;
 }) {
   /* Held here, not read straight off `data`, so a ticket just raised
      appears in the list without refetching the whole page. The server's
@@ -672,7 +747,7 @@ function DocumentList({ data, onOpen, token }: {
       {waiting.length > 0 ? (
         <Card title="Waiting for your response" padded={false}>
           <div className="portal-list">
-            {waiting.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} token={token} />)}
+            {waiting.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} cred={cred} />)}
           </div>
         </Card>
       ) : null}
@@ -680,7 +755,7 @@ function DocumentList({ data, onOpen, token }: {
       {rest.length > 0 ? (
         <Card title={waiting.length > 0 ? "Everything else" : "Documents"} padded={false}>
           <div className="portal-list">
-            {rest.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} token={token} />)}
+            {rest.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} cred={cred} />)}
           </div>
         </Card>
       ) : null}
@@ -688,7 +763,7 @@ function DocumentList({ data, onOpen, token }: {
       {/* Below the documents, because somebody opening this link is
           usually here to read one. Support is what they do next when the
           document did not answer it. */}
-      <SupportCard tickets={tickets} token={token} onRaised={onRaised} />
+      <SupportCard tickets={tickets} cred={cred} onRaised={onRaised} />
     </div>
   );
 }
@@ -720,7 +795,7 @@ function DocumentList({ data, onOpen, token }: {
  * the allowlist check — and a customer's copy that disagrees with the
  * company's is the thing this whole path exists to prevent.
  */
-function usePdfDownload(doc: PortalDocument, token: string) {
+function usePdfDownload(doc: PortalDocument, cred: PortalCred) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -729,7 +804,7 @@ function usePdfDownload(doc: PortalDocument, token: string) {
     setError("");
     try {
       const res = await fetch(
-        `${fnPath("portal-document")}?t=${encodeURIComponent(token)}`
+        `${fnPath("portal-document")}?${credQuery(cred)}`
         + `&id=${encodeURIComponent(doc.id)}&kind=${encodeURIComponent(doc.kind)}`,
       );
       const body = await res.json() as {
@@ -760,8 +835,8 @@ function usePdfDownload(doc: PortalDocument, token: string) {
 }
 
 /** The full-width button on an open document. */
-function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) {
-  const { busy, error, download } = usePdfDownload(doc, token);
+function DownloadButton({ doc, cred }: { doc: PortalDocument; cred: PortalCred }) {
+  const { busy, error, download } = usePdfDownload(doc, cred);
   return (
     <>
       <Button tone="primary" loading={busy} loadingLabel="Preparing…" disabled={busy} onClick={() => void download()}>
@@ -783,8 +858,8 @@ function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) 
  * STOPS THE CLICK FROM REACHING THE ROW. The row opens the document;
  * this button is inside it and must not do both.
  */
-function RowDownload({ doc, token }: { doc: PortalDocument; token: string }) {
-  const { busy, error, download } = usePdfDownload(doc, token);
+function RowDownload({ doc, cred }: { doc: PortalDocument; cred: PortalCred }) {
+  const { busy, error, download } = usePdfDownload(doc, cred);
   return (
     <button
       type="button"
@@ -805,11 +880,11 @@ function RowDownload({ doc, token }: { doc: PortalDocument; token: string }) {
 /* ── one document ───────────────────────────────────────────────────── */
 
 function DocumentView({
-  doc, customerState, token, onBack, onAnswered,
+  doc, customerState, cred, onBack, onAnswered,
 }: {
   doc: PortalDocument;
   customerState: string;
-  token: string;
+  cred: PortalCred;
   onBack: () => void;
   onAnswered: () => void;
 }) {
@@ -824,7 +899,7 @@ function DocumentView({
       <div className="row-tight no-print wrap">
         <Button onClick={onBack}>← All documents</Button>
         {/* The document, as a file they can keep or forward. */}
-        <DownloadButton doc={doc} token={token} />
+        <DownloadButton doc={doc} cred={cred} />
         {/* SAVE A COPY, without us having to build one. The browser's own
             print-to-PDF produces a clean page from the print stylesheet,
             which is what somebody forwarding this to their accounts
@@ -936,7 +1011,7 @@ function DocumentView({
         </Card>
       ) : null}
 
-      {canAnswer ? <RespondCard doc={doc} token={token} onAnswered={onAnswered} /> : null}
+      {canAnswer ? <RespondCard doc={doc} cred={cred} onAnswered={onAnswered} /> : null}
     </div>
   );
 }
@@ -952,7 +1027,7 @@ function TotalRow({ label, value, strong }: { label: string; value: string; stro
 
 /* ── accepting or declining ─────────────────────────────────────────── */
 
-function RespondCard({ doc, token, onAnswered }: { doc: PortalDocument; token: string; onAnswered: () => void }) {
+function RespondCard({ doc, cred, onAnswered }: { doc: PortalDocument; cred: PortalCred; onAnswered: () => void }) {
   const [answer, setAnswer] = useState<"" | "accept" | "decline">("");
   /* WHAT HAPPENED, said out loud. The first version sent the answer and
      bounced straight back to the list, where the only evidence was a chip
@@ -972,7 +1047,7 @@ function RespondCard({ doc, token, onAnswered }: { doc: PortalDocument; token: s
       const res = await fetch(fnPath("portal-respond"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, documentId: doc.id, answer, signedBy: name.trim(), note: note.trim() }),
+        body: JSON.stringify({ ...credBody(cred), documentId: doc.id, answer, signedBy: name.trim(), note: note.trim() }),
       });
       const body = await res.json();
       if (!res.ok) {

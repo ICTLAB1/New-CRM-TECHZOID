@@ -2,7 +2,8 @@ import { clientIp, fail, guard, json } from "../lib/http.mjs";
 import { adminClient } from "../lib/auth.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { str } from "../lib/validate.mjs";
-import { noteView, resolveToken } from "../lib/portalToken.mjs";
+import { noteView } from "../lib/portalToken.mjs";
+import { resolvePortalCaller } from "../lib/portalCaller.mjs";
 import {
   isVisibleToCustomer, publicCompany, publicCustomer, publicDocument,
 } from "../lib/portalView.mjs";
@@ -36,8 +37,13 @@ export async function handler(event) {
   const stop = guard(event, "GET", "GET, OPTIONS");
   if (stop) return stop;
 
+  /* EITHER DOOR. `t` is the link in a quotation, `s` the session of
+     somebody who signed in with a user ID and password. See
+     ../lib/portalCaller.mjs — both mean "this request is for customer
+     X" and nothing below this line cares which was used. */
   const token = str(event.queryStringParameters?.t, 200);
-  if (!token) return fail(event, 400, "This link looks incomplete.", null, "GET, OPTIONS");
+  const session = str(event.queryStringParameters?.s, 200);
+  if (!token && !session) return fail(event, 400, "This link looks incomplete.", null, "GET, OPTIONS");
 
   let admin;
   try {
@@ -52,15 +58,30 @@ export async function handler(event) {
   if (!rl.allowed) return fail(event, 429, tooManyMessage(rl.retryAfterSeconds), null, "GET, OPTIONS");
 
   try {
-    const found = await resolveToken(admin, token);
+    const found = await resolvePortalCaller(admin, { token, session });
     if (!found.ok) {
       /* 200, not 404, and the same body whatever went wrong. A different
          status or message for "revoked" than for "never existed" is a probe
          oracle, and the page has something useful to say either way. */
-      console.warn("portal link rejected:", found.reason);
-      return json(event, 200, { valid: false }, "GET, OPTIONS");
+      console.warn("portal access rejected:", found.via, found.reason);
+      /* `signedOut` tells the page to offer the sign-in form rather
+         than the dead-link message — a customer whose session expired
+         needs a password box, not "ask us for a fresh link". */
+      /* `signedOut` ONLY WHEN IT IS TRUE. A link holder gets exactly
+         the body they always got; the extra key appears for the one
+         case that needs it, so the page can offer a password box
+         instead of "ask us for a fresh link". */
+      return json(event, 200, {
+        valid: false,
+        ...(found.via === "session" ? { signedOut: true } : {}),
+      }, "GET, OPTIONS");
     }
-    const { link } = found;
+    /* THE WHOLE ROW WHEN THERE IS ONE. A link carries a view counter
+       that a salesperson reads to tell whether the customer opened the
+       quotation, and noteView needs its id to bump it. A signed-in
+       customer has no such row — and no counter to bump, which is
+       correct: their sign-ins are recorded on the login instead. */
+    const link = found.link ?? { customer_id: found.customerId };
 
     const [customerRes, settingsRes, quotes, proformas, invoices, ticketRes] = await Promise.all([
       admin.from("customers").select("id, data").eq("id", link.customer_id).maybeSingle(),
@@ -85,7 +106,8 @@ export async function handler(event) {
       .map(([kind, row]) => publicDocument(kind, row))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-    noteView(admin, link);
+    /* Only a link has a counter; see above. */
+    if (found.via === "link") noteView(admin, link);
 
     /* TICKETS ARE READ SEPARATELY, AND DEFENSIVELY.
        
