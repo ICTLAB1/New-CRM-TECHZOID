@@ -2,6 +2,7 @@ import { fail, guard, json, readJson } from "../lib/http.mjs";
 import { adminClient, signedInUser } from "../lib/auth.mjs";
 import { checkAttachment, emailList, isEmail, str } from "../lib/validate.mjs";
 import { companyProfileAttachment } from "../lib/companyProfileAttachment.mjs";
+import { profileRidesWith } from "../lib/profileRidesWith.mjs";
 import { documentAttachments } from "../lib/documentAttachments.mjs";
 import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { sendMail } from "../lib/mailer.mjs";
@@ -173,7 +174,14 @@ export async function handler(event) {
      Getting it wrong either re-sends the profile on every revision or
      never sends it again. */
   let sentProfile = false;
-  if (att.attachment) {
+  /* THE KIND OF DOCUMENT DECIDES, NOT WHETHER THERE IS ONE.
+     This read `if (att.attachment)` — "did this message carry any
+     attachment" — so a receipt voucher, a tax invoice and a purchase
+     order each went out with the company introduction clipped to the
+     back. Reported as "when we are sending payment receipts etc to
+     customers, still company profile is going along with". See
+     lib/profileRidesWith.mjs for what counts as an introduction. */
+  if (att.attachment && profileRidesWith(docType)) {
     /* WHICH COMPANY'S INTRODUCTION. The browser works the arm out from
        the customer's country with the same rule that chose the
        letterhead — see src/domain/company/arms.ts — so the profile and

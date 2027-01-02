@@ -1,3 +1,4 @@
+import { REVIEW_URL } from "../integrations/reviewInvite";
 import {
   buildEmailHtml, buildEmailText,
   type EmailCompany, type EmailContent, type EmailProductGroup, type EmailSender,
@@ -392,9 +393,19 @@ export function messageFor(draft: ProfileDraft, recipient: ProfileRecipient): Pr
        retyped per send is a block of claims nobody is keeping true. */
     highlights: draft.highlights === undefined ? PROFILE_HIGHLIGHTS : draft.highlights,
     forwardNote: draft.forwardNote === undefined ? PROFILE_FORWARD_NOTE : draft.forwardNote,
-    /* undefined leaves the template's own default in place; null is the
-       greeting saying "no review button on this one". */
-    reviewUrl: draft.reviewUrl,
+    /* SPELLED OUT, like the two above it.
+       This read `draft.reviewUrl` and leaned on a default buried in the
+       email template — and that default was applying to every quotation,
+       receipt and renewal notice in the CRM as well, which nobody
+       intended. The template no longer guesses; absent means no review
+       button anywhere.
+
+       The profile mailshot is the one send where a review button
+       genuinely belongs — it is marketing, to people who chose to hear
+       from us — so the default that used to arrive by accident is
+       stated here on purpose. null is still the greeting saying "not on
+       this one". */
+    reviewUrl: draft.reviewUrl === undefined ? REVIEW_URL : draft.reviewUrl,
     callToAction: draft.callToAction ?? null,
     /* DELIBERATELY NOT MARKED AUTOMATED. A person chose these recipients
        and pressed Send; the line that says a machine sent it would be

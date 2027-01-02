@@ -798,6 +798,21 @@ function EmailDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+
+  /* ── THE SENTENCE THAT SAYS WHY WE ARE WRITING ──────────────────────
+     Asked for: "Add a personalized sentence explaining the prior
+     conversation or request that led to this quotation."
+
+     Empty by default and never pre-filled. The CRM knows this
+     customer's history and could assemble something plausible from it;
+     a sentence about a conversation that did not happen is worse than
+     no sentence, because the customer notices and what they learn is
+     that we send machine mail signed by a person. */
+  const [context, setContext] = useState("");
+
+  /* The customer's account link, fetched when the dialog opens. "" means
+     no link — see below; the message simply goes without one. */
+  const [accountUrl, setAccountUrl] = useState("");
   /* ── WHICH MAILBOX THIS GOES OUT FROM ─────────────────────────────
      Empty means the sender's own, which is what every quotation did
      before and is still the default: changing where a customer sees a
@@ -883,6 +898,27 @@ function EmailDialog({
      than by the person. It changes what a refusal means: a mailbox they
      never picked cannot be left to them to puzzle out. */
   const [branchChose, setBranchChose] = useState(false);
+  /* ── THE ACCOUNT LINK, FETCHED WHEN THE DIALOG OPENS ────────────────
+     Not at send time: the preview shows exactly what leaves, so the
+     link has to be in the content the preview is built from.
+
+     ONLY FOR A DOCUMENT GOING TO A CUSTOMER WE KNOW. A follow-up with
+     no customer id has no account to link to, and minting a token for
+     nobody would be a credential issued into the void. */
+  useEffect(() => {
+    if (!open || !quotation || !customerId) { setAccountUrl(""); return; }
+    let live = true;
+    void api.accountLink(customerId, `Sent with ${quotation.number || "a document"} by email`)
+      .then((url) => { if (live) setAccountUrl(url); })
+      /* api.accountLink already swallows; this is belt and braces so a
+         rejected promise can never leave the dialog in a broken state. */
+      .catch(() => { if (live) setAccountUrl(""); });
+    return () => { live = false; };
+  }, [open, api, quotation, customerId]);
+
+  /* Nothing typed on the last document should appear on the next one. */
+  useEffect(() => { if (!open) setContext(""); }, [open]);
+
   useEffect(() => { if (!open) branchApplied.current = false; }, [open]);
   useEffect(() => {
     if (!open || branchApplied.current || !branch.branch) return;
@@ -970,6 +1006,11 @@ function EmailDialog({
         quotation,
         greeting: greetingToSend,
         attachmentName: attachment?.filename ?? null,
+        /* The sentence the salesperson wrote about what led to this,
+           and the link to the customer's account. Both absent is the
+           ordinary case and changes nothing. */
+        context: context.trim() || null,
+        accountUrl: accountUrl || null,
       };
       const result = await api.sendEmail({
         to, cc, subject,
@@ -1180,6 +1221,31 @@ function EmailDialog({
           </div>
         ) : null}
         <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+        {/* ── WHAT LED TO THIS ───────────────────────────────────────
+            Asked for: "Add a personalized sentence explaining the prior
+            conversation or request that led to this quotation."
+
+            ABOVE the message and not inside it, so it cannot be lost
+            when a follow-up tone rewrites the body, and so it is
+            obviously a different kind of thing: one sentence the
+            salesperson knows and the CRM does not.
+
+            Only on a document going to a customer — a follow-up has
+            already said why we are writing. */}
+        {quotation ? (
+          <Field
+            label="What led to this"
+            hint={'Optional, and it is the line that makes this read as a letter rather than a mailshot. "Following your call on Tuesday about the 30 Business Premium seats."'}
+          >
+            <Input
+              value={context}
+              maxLength={200}
+              placeholder="Following your enquiry of 28 December…"
+              onChange={(e) => setContext(e.target.value)}
+            />
+          </Field>
+        ) : null}
+
         <Field label="Message" hint="Your signature and the company details are added automatically underneath.">
           <Textarea rows={9} value={message} onChange={(e) => setMessage(e.target.value)} />
         </Field>
@@ -1280,7 +1346,15 @@ function EmailDialog({
             <iframe
               title="Email preview"
               sandbox=""
-              srcDoc={buildEmailHtml({ body: message, sender, company, quotation, greeting: greetingToSend, attachmentName: attach ? "quotation.pdf" : null })}
+              /* THE SAME CONTENT THE SEND BUILDS. A preview that leaves
+                 out the context line or the account link is a preview of
+                 a different email. */
+              srcDoc={buildEmailHtml({
+                body: message, sender, company, quotation, greeting: greetingToSend,
+                attachmentName: attach ? "quotation.pdf" : null,
+                context: context.trim() || null,
+                accountUrl: accountUrl || null,
+              })}
               style={{ width: "100%", height: 380, border: "1px solid var(--rule)", borderRadius: 8, marginTop: 10, background: "#fff" }}
             />
           ) : null}

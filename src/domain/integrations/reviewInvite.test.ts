@@ -86,9 +86,22 @@ describe("the link it will send people to", () => {
 });
 
 describe("whether the strip appears at all", () => {
-  it("IS THERE BY DEFAULT, with the built-in link", () => {
-    expect(client.reviewInviteHtml(undefined, PALETTE, esc)).toContain(client.REVIEW_URL);
-    expect(client.reviewInviteText(undefined)).toContain(client.REVIEW_URL);
+  it("IS NOT THERE UNLESS SOMEBODY ASKS FOR IT", () => {
+    /* ── THIS TEST USED TO SAY THE OPPOSITE ───────────────────────
+       It read "IS THERE BY DEFAULT, with the built-in link", and that
+       default was the defect. No caller in the CRM ever passed a review
+       address, so every quotation, payment receipt and renewal notice
+       carried a Google review button pointed at a hard-coded URL that
+       nobody had chosen to put there — a promotional call-to-action on
+       a financial document, which is one of the things that was sorting
+       this company's mail as bulk.
+
+       The one send where a review button does belong — the profile
+       mailshot — now asks for it by name, in domain/outreach/
+       profileMail.ts, beside the two other defaults it already set
+       that way. */
+    expect(client.reviewInviteHtml(undefined, PALETTE, esc)).toBe("");
+    expect(client.reviewInviteText(undefined)).toBe("");
   });
 
   it("IS LEFT OUT ENTIRELY when there is no link", () => {
@@ -97,6 +110,13 @@ describe("whether the strip appears at all", () => {
       expect(client.reviewInviteHtml(off, PALETTE, esc), String(off)).toBe("");
       expect(client.reviewInviteText(off), String(off)).toBe("");
     }
+  });
+
+  it("IS THERE, in full, when a caller names an address", () => {
+    /* The capability is untouched — only the default changed. */
+    const html = client.reviewInviteHtml(client.REVIEW_URL, PALETTE, esc);
+    expect(html).toContain(client.REVIEW_URL);
+    expect(client.reviewInviteText(client.REVIEW_URL)).toContain(client.REVIEW_URL);
   });
 
   it("a company can switch it off, or point it at its own profile", () => {

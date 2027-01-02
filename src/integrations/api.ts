@@ -208,6 +208,19 @@ export interface IntegrationsApi {
   diagnostics(): Promise<Diagnostics>;
 
   sendEmail(request: EmailRequest): Promise<EmailResult>;
+
+  /**
+   * A link to one customer's account, for a document email to carry.
+   *
+   * Asked for: "include a secure link instead of only an attachment."
+   * The attachment stays; this is the second way in, and the one that
+   * works on a phone.
+   *
+   * Returns "" when no link could be opened — no public address
+   * configured, or the mint failed. That is not an error and must not
+   * stop a send: the message goes out as it always did.
+   */
+  accountLink(customerId: string, label?: string): Promise<string>;
   /**
    * Send the company profile to several people, one message each.
    *
@@ -380,6 +393,18 @@ export function netlifyApi(): IntegrationsApi {
       return call<Diagnostics>("ms-diagnostics", { method: "GET", headers: await authHeader() });
     },
 
+    async accountLink(customerId, label) {
+      try {
+        const { url } = await post<{ url: string }>("account-link", { customerId, label });
+        return typeof url === "string" ? url : "";
+      } catch {
+        /* SWALLOWED ON PURPOSE. A quotation must not fail to send
+           because a convenience link could not be minted. The caller
+           gets "" and composes without one. */
+        return "";
+      }
+    },
+
     async sendEmail(request) {
       return post<EmailResult>("email-send", {
         to: request.to,
@@ -464,6 +489,11 @@ export function demoApi(): IntegrationsApi {
   };
   return {
     mailbox: async () => null,
+    /* NOT refuse(). The preview has no server, and a document email in
+       the preview should compose and render exactly as it does live —
+       minus the link, which is what an empty string means everywhere
+       else this value travels. */
+    accountLink: async () => "",
     startMailboxConnection: async () => refuse("Connecting a mailbox"),
     teamMailboxes: async () => refuse("Checking who has connected a mailbox"),
     disconnectMailbox: async () => refuse("Disconnecting a mailbox"),

@@ -71,13 +71,34 @@ export function reviewHref(url?: string | null): string {
  * @param palette the surrounding email's colours, so it reads as part of
  *                the message rather than as something bolted on.
  */
+/**
+ * ── WHY AN ABSENT URL MEANS NO REVIEW BLOCK ──────────────────────────
+ *
+ * Both builders below used to read `url === undefined ? REVIEW_URL : url`,
+ * so a caller that said nothing about reviews got the Google button
+ * anyway, pointed at a hard-coded address.
+ *
+ * Nobody in this codebase ever passed a real URL. Which means every
+ * quotation, every payment receipt and every renewal notice carried a
+ * marketing call-to-action to an outside domain that no one had chosen to
+ * put there.
+ *
+ * That is a taste problem and a deliverability problem at once: an
+ * unasked-for promotional CTA on a financial document is one of the things
+ * that makes a transactional message look like bulk mail — and these were
+ * going to spam.
+ *
+ * Absent now means absent. A review invitation appears where somebody
+ * decided it should, by passing an address.
+ */
 export function reviewInviteHtml(
   url: string | null | undefined,
   palette: { accent: string; ink: string; muted: string; rule: string; tint: string },
   escape: (v: unknown) => string,
   badgeUrl?: string | null,
 ): string {
-  const href = reviewHref(url === undefined ? REVIEW_URL : url);
+  /* ASKING FOR IT IS NOT THE DEFAULT — see the note on reviewHref. */
+  const href = reviewHref(url);
   if (!href) return "";
   const { accent, ink, muted, rule, tint } = palette;
 
@@ -129,7 +150,8 @@ export function reviewInviteHtml(
 /** The same invitation for the plain-text part, which is a real
  *  alternative and not a stripped copy — so the link is spelled out. */
 export function reviewInviteText(url?: string | null): string {
-  const href = reviewHref(url === undefined ? REVIEW_URL : url);
+  /* ASKING FOR IT IS NOT THE DEFAULT — see the note on reviewHref. */
+  const href = reviewHref(url);
   if (!href) return "";
   return [REVIEW_HEADING, REVIEW_LINE, `${REVIEW_BUTTON}: ${href}`].join("\n");
 }

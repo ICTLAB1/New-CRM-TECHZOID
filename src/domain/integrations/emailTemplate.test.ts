@@ -621,9 +621,23 @@ describe("the sender's job title", () => {
 
 describe("certifications in the email", () => {
   const certs = ["ISO 9001:2015", "ISO/IEC 27001:2022", "ISO/IEC 20000-1:2018"];
+  /* ── showcase: true, AND WHY IT IS NEEDED NOW ──────────────────────
+     The certifications band, the "Why Choose" band and the partner
+     strip used to be on every document email. They were three bands of
+     marketing artwork on a priced offer, and the message they rode on
+     was being filed as bulk — reported as "make it light version email,
+     as it is going in spam on all customers".
+
+     They are opt-in now. The rule these tests protect has not changed
+     one bit: WHEREVER the band appears, it is driven by the company's
+     own list in Settings rather than by a hardcoded set, and every
+     standard is captioned. So they ask for the band and then check it.
+
+     That the band is absent from an ordinary send is its own test,
+     at the bottom of this block. */
   const content = () => {
     const c = withQuote();
-    return { ...c, company: { ...c.company, certifications: certs } };
+    return { ...c, showcase: true, company: { ...c.company, certifications: certs } };
   };
 
   it("NAMES THEM, AND SAYS WHAT EACH ONE IS", () => {
@@ -645,7 +659,7 @@ describe("certifications in the email", () => {
   it("PRINTS THE ONES SETTINGS HOLDS, NOT A LIST FROM THIS FILE", () => {
     const c = withQuote();
     const html = buildEmailHtml({
-      ...c,
+      ...c, showcase: true,
       company: { ...c.company, certifications: ["ISO 14001:2015"] },
     });
     expect(html).toContain("ISO 14001:2015");
@@ -661,7 +675,7 @@ describe("certifications in the email", () => {
        on every quotation, with nothing to say why. */
     const c = withQuote();
     const html = buildEmailHtml({
-      ...c,
+      ...c, showcase: true,
       company: { ...c.company, certifications: CERTIFICATIONS.map((x) => x.name) },
     });
     for (const { name, caption } of CERTIFICATIONS) {
@@ -725,6 +739,23 @@ describe("saying a machine sent it", () => {
   });
 });
 
+describe("the marketing bands on a document", () => {
+  it("are absent from an ordinary quotation", () => {
+    /* "make it light version email, as it is going in spam on all
+       customers." Nineteen remote images and three bands of promotional
+       artwork on a message whose job is to carry a price. */
+    const html = buildEmailHtml(withQuote() as never);
+    expect(html).not.toContain("Why Choose");
+    expect(html).not.toContain("A Certified Company");
+    expect(html).not.toContain("Our Technology Partners");
+  });
+
+  it("are there when a caller deliberately asks", () => {
+    const html = buildEmailHtml({ ...withQuote(), showcase: true } as never);
+    expect(html).toContain("Why Choose");
+  });
+});
+
 describe("the invitation to review us", () => {
   /* One builder covers the quotation, the armed follow-ups, a shared
      link and the company-profile mailshot, so these four assertions are
@@ -735,26 +766,41 @@ describe("the invitation to review us", () => {
     company: { name: "Example Reseller Private Limited" },
   };
 
-  it("IS ON A CUSTOMER EMAIL WITHOUT ANY CALLER ASKING FOR IT", () => {
-    /* Four call sites, and "every email" means none of them should have
-       to remember. Absent means the built-in link. */
+  const asked = { ...base, reviewUrl: "https://g.page/r/CabWioL1kTckEBM/review" };
+
+  it("IS NOT ON A CUSTOMER EMAIL THAT DID NOT ASK FOR IT", () => {
+    /* ── THIS TEST USED TO ASSERT THE OPPOSITE ────────────────────
+       It read "IS ON A CUSTOMER EMAIL WITHOUT ANY CALLER ASKING FOR
+       IT", on the reasoning that "every email" means no call site
+       should have to remember.
+
+       In practice no call site ever DID pass an address, so "every
+       email" came to include every quotation, every payment receipt and
+       every renewal notice — a promotional call-to-action to an outside
+       domain on financial correspondence, which is one of the things
+       that was sorting this company's mail into junk folders.
+
+       The profile mailshot, which is the message a review button was
+       written for, asks for it by name in domain/outreach/
+       profileMail.ts. */
     const html = buildEmailHtml(base as never);
-    expect(html).toContain("https://g.page/r/CabWioL1kTckEBM/review");
-    expect(html).toContain("Review us on Google");
+    expect(html).not.toContain("g.page");
+    expect(html).not.toContain("Review us on Google");
+    expect(buildEmailText(base as never)).not.toContain("g.page");
   });
 
   it("IS IN THE PLAIN-TEXT HALF TOO, spelled out", () => {
     /* The text part is what a client that refuses HTML shows and what a
        screen reader reaches, so a button nobody can press is no use: the
        link itself has to be there. */
-    const text = buildEmailText(base as never);
+    const text = buildEmailText(asked as never);
     expect(text).toContain("https://g.page/r/CabWioL1kTckEBM/review");
   });
 
   it("SITS AFTER THE SIGNATURE, not in the middle of the message", () => {
     /* The message ends where the sender's name is. An ask above that
        interrupts what the customer opened the email to read. */
-    const html = buildEmailHtml(base as never);
+    const html = buildEmailHtml(asked as never);
     expect(html.indexOf("Abhinav Jain")).toBeGreaterThan(-1);
     expect(html.indexOf("Review us on Google")).toBeGreaterThan(html.indexOf("Abhinav Jain"));
   });

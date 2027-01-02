@@ -97,6 +97,31 @@ export interface EmailCompany {
    */
   signatureImage?: { src: string; alt: string; width?: number } | null;
 
+  /**
+   * Whether the decorative artwork is drawn.
+   *
+   * ── SET BY THE TEMPLATE, NOT BY THE CALLER ───────────────────────
+   *
+   * buildEmailHtml derives this from `showcase`, so every helper below
+   * gets the answer without twenty signatures having to carry it.
+   *
+   * ── WHAT "DECORATIVE" MEANS HERE ─────────────────────────────────
+   *
+   * A quotation was pulling NINETEEN pictures: the logo twice, a header
+   * photograph, a ribbon tail for each section, a little icon beside
+   * every summary row, four marketing tiles, three contact icons and a
+   * footer curve. Eighteen of them carry no information — the row that
+   * says "Valid until 16 Jan 2027" says it in words, and the icon to
+   * its left is an ornament.
+   *
+   * A message that is mostly remote images is read as advertising by
+   * every filter there is, and most of those images are blocked by
+   * Outlook anyway, so the customer sees the gaps rather than the
+   * design. The company's mark stays, because that is identity rather
+   * than ornament. The rest goes.
+   */
+  decorative?: boolean;
+
   /** The Google review badge, absolute, or "" for the text stars. Resolved
    *  in emailIdentity.ts under the same rule as the strip above: a relative
    *  path in an email resolves against nothing. */
@@ -304,6 +329,77 @@ export interface EmailContent {
    *  domain/integrations/automated.ts. */
   automated?: AutomatedKind;
   /**
+   * The marketing furniture on a document send: "A Certified Company",
+   * "Why Choose TechZoid?", and the technology-partner logo strip.
+   *
+   * ── OFF BY DEFAULT, AND WHY ──────────────────────────────────────
+   *
+   * Reported: "make it light version email, as it is going in spam on
+   * all customers."
+   *
+   * A quotation used to leave here as nineteen kilobytes of HTML across
+   * twenty-seven nested tables, most of it three bands of marketing
+   * artwork, against a plain-text part of one and a half. A filter
+   * looking at that sees a newsletter, not a business letter — the
+   * picture-to-words ratio, the promotional copy and the logo strip are
+   * each ordinary newsletter signals, and a transactional message
+   * wearing all three is asking to be sorted as bulk.
+   *
+   * None of it is information the customer needs. The quotation number,
+   * the lines, the tax split, the total, the validity and who to reply
+   * to are the message; "Expert Technical Team" beside five icons is
+   * not.
+   *
+   * So it is opt-in. Somebody who wants the full showcase on a
+   * particular send can ask for it; the everyday quotation goes out
+   * light.
+   */
+  showcase?: boolean;
+
+  /**
+   * A link to the customer's own account, where this document can be
+   * read on a page of ours.
+   *
+   * Asked for: "include a secure link instead of only an attachment."
+   *
+   * THE ATTACHMENT STAYS. Their accounts department wants the file, and
+   * a link that expires is no substitute for a copy they hold. This is
+   * the second way in, not a replacement — and it is the friendlier one
+   * on a phone, where a two-megabyte PDF is a decision rather than a
+   * tap.
+   *
+   * Minted per send by netlify/functions/account-link.mjs. Absent is
+   * normal: no public address configured, or the mint failed, and the
+   * message goes out exactly as it used to.
+   */
+  accountUrl?: string | null;
+
+  /**
+   * One sentence saying what this document is in answer to.
+   *
+   * Asked for: "Add a personalized sentence explaining the prior
+   * conversation or request that led to this quotation."
+   *
+   * ── WHY IT IS WORTH A FIELD OF ITS OWN ───────────────────────────
+   *
+   * "Please find attached quotation TTPL/Q/2627/0412" is true of every
+   * quotation this company has ever sent, which is exactly the problem.
+   * A filter sorting mail into bulk is looking for signs that a message
+   * was written for one person; a reader deciding whether to open it is
+   * doing the same thing with better judgement. "Following your call on
+   * Tuesday about the thirty Business Premium seats" answers both at
+   * once.
+   *
+   * TYPED BY A PERSON, NEVER GENERATED. The CRM knows a customer's
+   * history and could assemble something from it, and a sentence about
+   * a conversation that did not happen is worse than no sentence: the
+   * customer notices, and what they learn is that we send machine mail
+   * with a human's name at the bottom. The salesperson who had the call
+   * writes the line, or there is no line.
+   */
+  context?: string | null;
+
+  /**
    * Where the "review us on Google" button points.
    *
    * ABSENT MEANS THE BUILT-IN LINK, so every customer email carries the
@@ -367,9 +463,10 @@ const ABOUT_W = SPAN - 12 - SUM_W;
 /* The strip's colours, taken from this email's own palette so it reads as
    part of the message rather than as something bolted on. */
 const REVIEW_PALETTE = { accent: ACCENT, ink: INK, muted: MUTED, rule: RULE, tint: ZEBRA };
-/* On a document the strip sits inside the letterhead, where a warm gold
-   button beside a navy and orange band reads as a third brand. */
-const REVIEW_BRAND = { accent: SAFFRON, ink: BRAND_NAVY, muted: MUTED, rule: LINE, tint: PANEL };
+/* The document palette for the review strip is GONE with the strip
+   itself — documents no longer carry one. Removed rather than kept
+   unused, so nothing suggests a quotation is a place a review button
+   might belong. */
 
 /**
  * Escape text for HTML.
@@ -661,7 +758,9 @@ const pic = (src: string, w: number, alt = "", extra = ""): string =>
     : "";
 
 const iconPic = (company: EmailCompany, name: string, size: number): string =>
-  pic(asset(company, `icons/${name}.png`), size);
+  /* Every ornament in the message comes through here. See
+     EmailCompany.decorative for why a light message has none. */
+  company.decorative === false ? "" : pic(asset(company, `icons/${name}.png`), size);
 
 /** A section label: the solid tab with the angled tail. The tail is an
  *  image because Word draws neither a skew nor a clip-path, and Word is
@@ -696,7 +795,9 @@ export function letterheadHtml(company: EmailCompany): string {
      fallback. The other way round, a company that set its own would see
      ours on every quotation and have no way to tell why. */
   const mark = pic(company.logo || asset(company, "logo-dark.png"), 178, "");
-  const photo = pic(asset(company, "header-photo.png"), 150);
+  /* A stock photograph beside the letter. Decoration, and 150px of
+     remote image on a priced offer. */
+  const photo = company.decorative === false ? "" : pic(asset(company, "header-photo.png"), 150);
   const strapline = company.tagline?.trim() || "Connect, Communicate &amp; Collaborate";
 
   return `<tr><td style="padding:14px ${GUT}px 0;">
@@ -988,8 +1089,12 @@ function senderBlockHtml(company: EmailCompany, sender: EmailSender): string {
 /* Exported for netlify/lib/letterhead.test.mjs, which holds the server
    twin of this beside it and fails on any difference. */
 export function footerBandHtml(company: EmailCompany, registration: string): string {
-  const curve = asset(company, "footer-curve.png");
-  const mark = pic(asset(company, "logo-white.png"), 150, company.name ?? "");
+  const curve = company.decorative === false ? "" : asset(company, "footer-curve.png");
+  /* THE SECOND COPY OF THE LOGO. The footer band already names the
+     company in text directly beneath it; on a light message one mark
+     at the top is the identity and this one is a repeat. */
+  const mark = company.decorative === false ? ""
+    : pic(asset(company, "logo-white.png"), 150, company.name ?? "");
 
   const FLAG: Record<string, string> = { India: "flag-in", UAE: "flag-ae" };
   const cells = (company.offices ?? []).filter((o) => o.address?.trim()).map((o) => {
@@ -1108,6 +1213,35 @@ function itemsHtml(q: EmailQuotation): string {
  * Numbered in text as well as by position: a step marker carried only by
  * colour or a bullet glyph is lost to a screen reader and to Outlook.
  */
+/**
+ * "Read it online" — the link beside the attachment.
+ *
+ * A PLAIN LINK, NOT A BUTTON. A coloured call-to-action button is what
+ * advertising looks like; a sentence with a link in it is what a letter
+ * looks like, and these messages were being filed as advertising.
+ *
+ * THE ADDRESS IS SHOWN, not hidden behind "click here". A customer who
+ * can see it is on the company's own domain will follow it; one who is
+ * asked to click an unnamed link in an email about money, quite
+ * rightly, will not.
+ */
+function accountLinkHtml(url: string): string {
+  const href = String(url ?? "").trim();
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(href)) return "";
+
+  return `<p style="margin:0 0 20px;font-size:14px;line-height:1.55;color:${INK};">
+    You can also read this in your account, along with everything else we have sent you:
+    <a href="${escapeHtml(href)}" style="color:${ACCENT};text-decoration:underline;word-break:break-word;">${escapeHtml(href)}</a>
+  </p>`;
+}
+
+/** The sentence a salesperson wrote about what led to this document. */
+function contextHtml(text: string | null | undefined): string {
+  const line = String(text ?? "").trim();
+  if (!line) return "";
+  return `<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:${INK};">${escapeHtml(line)}</p>`;
+}
+
 function nextStepsHtml(q: EmailQuotation): string {
   const steps = [
     "Review the attached document in full — it carries the complete specification and terms.",
@@ -1375,8 +1509,19 @@ function keyBlockHtml(block: NonNullable<EmailContent["keyBlock"]>): string {
 }
 
 export function buildEmailHtml(content: EmailContent): string {
-  const { company, sender } = content;
+  const { sender } = content;
   const q = content.quotation ?? null;
+
+  /* See EmailContent.showcase. Absent means a light message. */
+  const showcase = content.showcase === true;
+
+  /* DERIVED ONCE AND SHADOWING THE REAL ONE, so every helper below —
+     all of which already take `company` — gets the right answer without
+     a `lite` argument being threaded through twenty signatures. A
+     caller that sets `decorative` itself is still obeyed. */
+  const company: EmailCompany = showcase || content.company.decorative !== undefined
+    ? content.company
+    : { ...content.company, decorative: false };
 
   const addressLine = (company.addressLines ?? []).filter(Boolean).join(", ");
 
@@ -1479,7 +1624,12 @@ export function buildEmailHtml(content: EmailContent): string {
                 greeting and the covering words go in the right-hand
                 column, where the design puts them; everything that is not
                 a document keeps the single column below. */ ""}
-          ${q ? headlineHtml(company, q, greetingHtml + heading + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)) : ""}
+          ${/* The context sentence goes directly under the greeting,
+                where the first thing the customer reads is why we are
+                writing rather than a document number. */ ""}
+          ${q ? headlineHtml(company, q,
+              greetingHtml + heading + contextHtml(content.context)
+              + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)) : ""}
 
           ${q ? `<tr><td style="padding:18px ${GUT}px 0;">
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;">
@@ -1490,14 +1640,15 @@ export function buildEmailHtml(content: EmailContent): string {
               </tr>
             </table>
           </td></tr>
-          <tr><td style="padding:16px ${GUT}px 0;">${certifiedHtml(company)}</td></tr>
-          <tr><td style="padding:12px ${GUT}px 0;">${whyHtml(company)}</td></tr>` : ""}
+          ${showcase ? `<tr><td style="padding:16px ${GUT}px 0;">${certifiedHtml(company)}</td></tr>
+          <tr><td style="padding:12px ${GUT}px 0;">${whyHtml(company)}</td></tr>` : ""}` : ""}
 
           <tr>
             <td style="padding:${q ? "18px" : "22px"} ${GUT}px 4px;">
-              ${q ? "" : greetingHtml + heading + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)}
+              ${q ? "" : greetingHtml + heading + contextHtml(content.context) + forwardNoteHtml(content.forwardNote) + paragraphs(content.body)}
               ${q ? itemsHtml(q) : ""}
               ${q ? nextStepsHtml(q) : ""}
+              ${q && content.accountUrl ? accountLinkHtml(content.accountUrl) : ""}
               ${content.keyBlock ? keyBlockHtml(content.keyBlock) : ""}
               ${content.highlights ? highlightsHtml(content.highlights) : ""}
               ${productsHtml(content.products ?? [])}
@@ -1518,8 +1669,15 @@ export function buildEmailHtml(content: EmailContent): string {
             </td>
           </tr>
 
-          ${q ? partnersHtml(company) : ""}
-          ${q ? `<tr><td style="padding:12px ${GUT}px 0;">${reviewInviteHtml(content.reviewUrl, REVIEW_BRAND, escapeHtml, company.reviewBadge)}</td></tr>` : ""}
+          ${q && showcase ? partnersHtml(company) : ""}
+          ${/* NO REVIEW BUTTON ON A DOCUMENT. Asked for directly: "in
+                quotation sender remove google rating section". A
+                quotation is a priced offer somebody is about to make a
+                purchasing decision on; an ask for a public star rating
+                on the same page is both the wrong moment and one more
+                promotional link on a message that needs to read as
+                business correspondence. The feedback feature asks for
+                reviews, where asking is the point. */ ""}
           ${q ? senderBlockHtml(company, sender) : ""}
 
           ${/* THE COMPANY BAND. On a document it is the design's navy
@@ -1586,6 +1744,14 @@ export function buildEmailText(content: EmailContent): string {
   }
 
   if (q) out.push(`YOUR ${q.label.toUpperCase()} IS READY`, "");
+
+  /* THE SAME SENTENCE THE HTML OPENS WITH, in the same place. The text
+     part is a real alternative, not a summary — see the note on this
+     function — and what this message is in answer to is the first thing
+     the customer needs. */
+  if (String(content.context ?? "").trim()) {
+    out.push(String(content.context).trim(), "");
+  }
 
   if (String(content.forwardNote ?? "").trim()) {
     out.push(String(content.forwardNote).trim(), "");
@@ -1713,6 +1879,16 @@ export function buildEmailText(content: EmailContent): string {
   }
 
   if (content.attachmentName) out.push("", "Attached: " + content.attachmentName);
+
+  /* THE LINK SPELLED OUT. A button is no use to a reader whose client
+     refuses HTML, and this half is exactly who that reader is. */
+  if (String(content.accountUrl ?? "").trim()) {
+    out.push(
+      "",
+      "You can also read this in your account, along with everything else we have sent you:",
+      String(content.accountUrl).trim(),
+    );
+  }
 
   const sig = [
     sender.name,
