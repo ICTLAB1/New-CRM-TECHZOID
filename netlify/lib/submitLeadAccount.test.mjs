@@ -116,7 +116,10 @@ describe("the account a registration opens", () => {
     const res = await post();
     const out = body(res);
     expect(out.ok).toBe(true);
-    expect(out.accountUrl).toMatch(/^https:\/\/crm\.example\.test\/p\/[A-Za-z0-9_-]{32,128}$/);
+    /* 22 characters since the link was shortened; the shape check still
+       accepts the older 43 so live links keep working. */
+    expect(out.accountUrl).toMatch(/^https:\/\/crm\.example\.test\/p\/[A-Za-z0-9_-]{22,128}$/);
+    expect(out.accountUrl.split("/p/")[1]).toHaveLength(22);
     expect(out.accountDays).toBe(30);
   });
 

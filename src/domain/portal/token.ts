@@ -11,17 +11,50 @@
  * SHA-256, which is useless to anybody who steals it.
  */
 
-const TOKEN_BYTES = 32;
+/* ── 16 BYTES, NOT 32: A LINK SOMEBODY CAN READ OUT ──────────────────
+   Asked for: "make customer account link short."
+
+   43 characters of token made a link of about 71, which wraps in an
+   email, breaks across lines in WhatsApp, and cannot be read down a
+   phone. 16 bytes is 22 characters and a link of about 50 — it fits on
+   one line everywhere it is sent.
+
+   128 BITS IS STILL FAR BEYOND GUESSING. An attacker would have to try
+   2^127 tokens on average. Every attempt is an HTTPS request against a
+   rate limiter, and the link expires in 30 days; at a million guesses a
+   second — which this endpoint does not permit — the expected time to
+   one hit is longer than the universe has existed. The 256-bit version
+   was not protecting against anything the 128-bit one does not.
+
+   OLDER LINKS KEEP WORKING. The shape check below still accepts up to
+   128 characters, so every 43-character token already in customers'
+   inboxes resolves exactly as before. */
+const TOKEN_BYTES = 16;
 
 /** Matches netlify/lib/portalToken.mjs. If those two disagree about the
  *  alphabet or the length, every link fails at once — which is the right way
  *  for a disagreement between them to show up. */
-const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{22,128}$/;
+
+/* ── THE SUPPLIER'S LINK IS STILL THE LONG KIND ──────────────────────
+   Shortening the CUSTOMER's link relaxed the shape check to 22. The RFQ
+   link is minted at 24 bytes — 32 characters — by requisitionSend.mjs
+   and was not shortened, so reading it through the relaxed rule would
+   accept eleven characters fewer than anything that link can contain.
+
+   That is not a way in on its own: a caller still needs a string whose
+   SHA-256 matches a stored row. But a shape check exists to throw out
+   nonsense before the database is asked, and one looser than its own
+   minter has stopped doing its job. Two minters, two rules. */
+const RFQ_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 export const looksLikeToken = (value: string): boolean => TOKEN_RE.test(value ?? "");
 
-/** 32 bytes from the platform CSPRNG, url-safe base64, no padding: 43
- *  characters, 256 bits. Not a uuid — a v4 uuid carries 122 bits and reads
+/** The same check for a supplier's quoting link, which is longer. */
+export const looksLikeQuotingToken = (value: string): boolean => RFQ_TOKEN_RE.test(value ?? "");
+
+/** 16 bytes from the platform CSPRNG, url-safe base64, no padding: 22
+ *  characters, 128 bits. Not a uuid — a v4 uuid carries 122 bits and reads
  *  like an identifier rather than a secret, and this is a secret. */
 export function newPortalToken(): string {
   const bytes = new Uint8Array(TOKEN_BYTES);
@@ -138,9 +171,9 @@ export const isQuotingUrl = (url: { pathname?: string; search: string }): boolea
 
 export function readQuotingToken(url: { pathname?: string; search: string }): string {
   const query = (new URLSearchParams(url.search).get("rfq") ?? "").trim();
-  if (looksLikeToken(query)) return query;
+  if (looksLikeQuotingToken(query)) return query;
   const path = decodeURIComponent(RFQ_RE.exec(url.pathname ?? "")?.[1] ?? "").trim();
-  return looksLikeToken(path) ? path : "";
+  return looksLikeQuotingToken(path) ? path : "";
 }
 
 export function quotingLink(base: string, token: string): string {

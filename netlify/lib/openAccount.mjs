@@ -64,7 +64,10 @@ export async function openAccount(admin, { customerId, createdBy, label = "" } =
   if (!origin) return { url: "", days: 0 };
 
   try {
-    const token = randomBytes(32).toString("base64url");
+    /* 16 bytes, 22 characters. See the note on TOKEN_BYTES in
+       src/domain/portal/token.ts for why this is short and why that
+       is safe. The two minters must agree or links differ by origin. */
+    const token = randomBytes(16).toString("base64url");
     /* The same check the portal applies before it asks the database about
        a token. A mint that cannot satisfy it would store a hash nothing
        can ever match — a link born dead. */

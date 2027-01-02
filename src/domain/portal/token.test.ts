@@ -6,11 +6,15 @@ import {
 } from "./token";
 
 describe("the secret in a portal link", () => {
-  it("is 256 bits, url-safe, and never the same twice", () => {
+  /* 22 characters, not the 43 this once asserted. The link was shortened
+     so it fits on one line in an email and in WhatsApp — see the note on
+     TOKEN_BYTES. 128 bits is still beyond guessing against a rate-limited
+     endpoint on a link that expires in 30 days. */
+  it("is 128 bits, url-safe, and never the same twice", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 200; i++) {
       const token = newPortalToken();
-      expect(token).toHaveLength(43);
+      expect(token).toHaveLength(22);
       expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
       expect(seen.has(token)).toBe(false);
       seen.add(token);
@@ -170,5 +174,20 @@ describe("the supplier's quoting link", () => {
   it("builds a link on a host typed without a scheme", () => {
     expect(quotingLink("crm.example.test", "tok")).toBe("https://crm.example.test/rfq/tok");
     expect(quotingLink("https://crm.example.test/", "tok")).toBe("https://crm.example.test/rfq/tok");
+  });
+});
+
+describe("links issued before the shortening", () => {
+  it("still pass the shape check", () => {
+    /* Every 43-character token already sitting in a customer's inbox has
+       to keep working. Refusing them would break a live link to make a
+       new one tidier. */
+    expect(looksLikeToken("a".repeat(43))).toBe(true);
+    expect(looksLikeToken("a".repeat(22))).toBe(true);
+  });
+
+  it("but a token shorter than anything we mint is still refused", () => {
+    expect(looksLikeToken("a".repeat(21))).toBe(false);
+    expect(looksLikeToken("")).toBe(false);
   });
 });

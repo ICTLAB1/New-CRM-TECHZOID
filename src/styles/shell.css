@@ -862,14 +862,33 @@
    this one is read rather than filled in, so it is a list and a document
    instead of a form. */
 .portal-list { display: flex; flex-direction: column; }
+/* The row holds two controls now: the body, which opens the document,
+   and a download that must not also open it. The row itself is no longer
+   the button — it keeps the class so its styles and the motion rule that
+   names .portal-row still find it. */
 .portal-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 0 16px 0 0;
+  border-top: 1px solid var(--rule);
+}
+.portal-row-open {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; padding: 14px 16px; text-align: left;
-  background: none; border: 0; border-top: 1px solid var(--rule); cursor: pointer;
-  font: inherit; color: inherit;
+  flex: 1 1 auto; min-width: 0; padding: 14px 0 14px 16px; text-align: left;
+  background: none; border: 0; cursor: pointer; font: inherit; color: inherit;
 }
 .portal-row:first-child { border-top: 0; }
 .portal-row:hover { background: var(--surface-2); }
+
+/* Quiet until wanted: a column of filled buttons down a document list
+   reads as a page of adverts, and the row's own job is still to open. */
+.portal-row-get {
+  flex-shrink: 0; padding: 7px 13px; border-radius: 8px;
+  border: 1px solid var(--rule); background: var(--surface);
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--accent);
+  cursor: pointer; white-space: nowrap;
+}
+.portal-row-get:hover:not(:disabled) { background: var(--surface-2); border-color: var(--accent); }
+.portal-row-get:disabled { opacity: 0.6; cursor: default; }
 .portal-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .portal-row-title { font-weight: 600; color: var(--ink); }
 .portal-row-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
@@ -912,7 +931,11 @@
 @media (max-width: 560px) {
   /* The amount and the status stop fitting beside a long document number
      before the number does, so they wrap under it rather than squeezing it. */
-  .portal-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+  /* On a phone the row stacks, and the download sits under it at full
+     width rather than being squeezed against the amount. */
+  .portal-row { flex-direction: column; align-items: stretch; gap: 0; padding: 0 16px 12px; }
+  .portal-row-open { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 0 10px; }
+  .portal-row-get { width: 100%; padding: 10px 13px; }
   .portal-row-side { gap: 10px; }
 }
 

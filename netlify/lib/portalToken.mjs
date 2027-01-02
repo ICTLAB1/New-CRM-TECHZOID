@@ -10,14 +10,16 @@ import { createHash } from "node:crypto";
  *
  * Plain SHA-256 rather than bcrypt or argon2, and that is a considered choice
  * rather than the usual mistake. Those exist to make GUESSING feasible inputs
- * expensive — a password somebody chose. This input is 32 bytes from a CSPRNG;
+ * expensive — a password somebody chose. This input is 16 bytes from a CSPRNG;
  * there is no dictionary for it and no amount of hashing work changes that.
  * What matters is that the stored value is not itself usable as a link, and a
  * one-way hash gives that.
  */
 
 /** The shape a token must have before the database is asked about it. */
-const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+/* 22 is a 16-byte token, 43 is the 32-byte one issued before the link
+   was shortened. Both resolve; see src/domain/portal/token.ts. */
+const TOKEN_RE = /^[A-Za-z0-9_-]{22,128}$/;
 
 export const looksLikeToken = (value) => TOKEN_RE.test(String(value ?? ""));
 

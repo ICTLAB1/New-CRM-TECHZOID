@@ -532,33 +532,48 @@ export function CustomerPortal({ token = readPortalToken(window.location) }: { t
  * redraw, and the row that had keyboard focus stopped being that row.
  */
 function Row({
-  doc, customerState, onOpen,
+  doc, customerState, onOpen, token,
 }: {
   doc: PortalDocument;
   customerState: string;
   onOpen: (id: string) => void;
+  /** The link this page was opened with, so the row can fetch its file. */
+  token: string;
 }) {
   const note = doc.kind === "quotation" && doc.status.toLowerCase() === "sent"
     ? validityNote(doc.validUntil)
     : "";
+  /* ── A ROW IS NOW TWO CONTROLS, NOT ONE ─────────────────────────────
+     It used to be a single <button>: the whole row opened the document.
+     A download button had to go somewhere, and a <button> inside a
+     <button> is invalid HTML — browsers repair it by moving the inner
+     one out, and the click handlers end up on the wrong elements.
+
+     So the row is a plain element holding two real buttons: the body,
+     which opens, and the download, which does not. The row keeps its
+     own class, so every style and the motion rule that names
+     .portal-row still apply to it. */
   return (
-    <button type="button" className="portal-row" onClick={() => onOpen(doc.id)}>
-      <span className="portal-row-main">
-        <span className="portal-row-title">
-          {KIND_LABEL[doc.kind] ?? doc.kind} {doc.number}
+    <div className="portal-row">
+      <button type="button" className="portal-row-open" onClick={() => onOpen(doc.id)}>
+        <span className="portal-row-main">
+          <span className="portal-row-title">
+            {KIND_LABEL[doc.kind] ?? doc.kind} {doc.number}
+          </span>
+          <span className="muted">{doc.subject || readableDate(doc.date)}</span>
+          {note ? <span className="portal-urgent">{note}</span> : null}
         </span>
-        <span className="muted">{doc.subject || readableDate(doc.date)}</span>
-        {note ? <span className="portal-urgent">{note}</span> : null}
-      </span>
-      <span className="portal-row-side">
-        <span className="portal-row-amount num">
-          {money(portalTotals(doc, customerState).grand, doc.currency)}
+        <span className="portal-row-side">
+          <span className="portal-row-amount num">
+            {money(portalTotals(doc, customerState).grand, doc.currency)}
+          </span>
+          <Chip tone={statusTone(doc.status)}>
+            {STATUS_LABEL[doc.status.toLowerCase()] ?? doc.status}
+          </Chip>
         </span>
-        <Chip tone={statusTone(doc.status)}>
-          {STATUS_LABEL[doc.status.toLowerCase()] ?? doc.status}
-        </Chip>
-      </span>
-    </button>
+      </button>
+      <RowDownload doc={doc} token={token} />
+    </div>
   );
 }
 
@@ -657,7 +672,7 @@ function DocumentList({ data, onOpen, token }: {
       {waiting.length > 0 ? (
         <Card title="Waiting for your response" padded={false}>
           <div className="portal-list">
-            {waiting.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} />)}
+            {waiting.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} token={token} />)}
           </div>
         </Card>
       ) : null}
@@ -665,7 +680,7 @@ function DocumentList({ data, onOpen, token }: {
       {rest.length > 0 ? (
         <Card title={waiting.length > 0 ? "Everything else" : "Documents"} padded={false}>
           <div className="portal-list">
-            {rest.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} />)}
+            {rest.map((doc) => <Row key={doc.id} doc={doc} customerState={customerState} onOpen={onOpen} token={token} />)}
           </div>
         </Card>
       ) : null}
@@ -692,7 +707,20 @@ function DocumentList({ data, onOpen, token }: {
  * it is fetched per document, on this button — see
  * netlify/functions/portal-document.mjs, which is a second allowlist.
  */
-function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) {
+/**
+ * Fetching a document and turning it into a saved PDF.
+ *
+ * ── WHY IT IS A HOOK AND NOT JUST THE BUTTON ─────────────────────────
+ *
+ * A customer can now download from two places: the row in their list,
+ * which is where somebody who came to fetch an invoice looks first, and
+ * the open document, which is where somebody who came to read one ends
+ * up. Both must produce THE SAME FILE. Two copies of this would be two
+ * chances for one of them to forget the Arabic font, or the settings, or
+ * the allowlist check — and a customer's copy that disagrees with the
+ * company's is the thing this whole path exists to prevent.
+ */
+function usePdfDownload(doc: PortalDocument, token: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -728,6 +756,12 @@ function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) 
     }
   };
 
+  return { busy, error, download };
+}
+
+/** The full-width button on an open document. */
+function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) {
+  const { busy, error, download } = usePdfDownload(doc, token);
   return (
     <>
       <Button tone="primary" loading={busy} loadingLabel="Preparing…" disabled={busy} onClick={() => void download()}>
@@ -735,6 +769,36 @@ function DownloadButton({ doc, token }: { doc: PortalDocument; token: string }) 
       </Button>
       {error ? <div className="notice notice-bad"><span>{error}</span></div> : null}
     </>
+  );
+}
+
+/**
+ * The same download, on the row itself.
+ *
+ * A customer who opened their account to fetch last month's invoice had
+ * to know that a row was clickable, click it, read a document they did
+ * not come to read, and find the button at the bottom. The file they
+ * wanted was two screens from the list it was listed on.
+ *
+ * STOPS THE CLICK FROM REACHING THE ROW. The row opens the document;
+ * this button is inside it and must not do both.
+ */
+function RowDownload({ doc, token }: { doc: PortalDocument; token: string }) {
+  const { busy, error, download } = usePdfDownload(doc, token);
+  return (
+    <button
+      type="button"
+      className="portal-row-get"
+      disabled={busy}
+      /* The label says which document, because a screen reader on this
+         list would otherwise hear "Download" a dozen times with nothing
+         to tell them apart. */
+      aria-label={`Download ${KIND_LABEL[doc.kind] ?? doc.kind} ${doc.number}`}
+      title={error || "Download PDF"}
+      onClick={(e) => { e.stopPropagation(); void download(); }}
+    >
+      {busy ? "…" : error ? "Retry" : "Download"}
+    </button>
   );
 }
 
