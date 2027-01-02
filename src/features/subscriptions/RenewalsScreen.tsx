@@ -26,6 +26,7 @@ import {
   RENEWAL_STAGES, setSubscriptionType, SUB_BILLING, SUB_STATUSES, SUB_TYPES, SUB_VENDORS,
   valueAtRisk, type Subscription,
 } from "../../domain/subscriptions/expiry";
+import { blankSubscription, saveSubscription } from "../../domain/subscriptions/save";
 import { inrList, inrShort } from "../../domain/currency/format";
 import { fmtDate } from "../../domain/dates";
 import { SendWhatsAppDialog } from "../whatsapp/SendWhatsAppDialog";
@@ -104,12 +105,10 @@ export function RenewalsScreen({
   }, [subscriptions, perpetual, termed, window, query]);
 
   const save = (raw: Subscription) => {
-    /* A perpetual licence loses its term here, not in the form: an old row
-       edited for something else must not keep a countdown it should never
-       have had. */
-    const sub = normalizeSubscription(raw);
-    const exists = subscriptions.some((s) => s.id === sub.id);
-    onChange(exists ? subscriptions.map((s) => (s.id === sub.id ? sub : s)) : [sub, ...subscriptions]);
+    /* Normalising and placing the row is one rule, shared with the
+       customer account's own Add subscription — see
+       src/domain/subscriptions/save.ts for why it is not written twice. */
+    onChange(saveSubscription(subscriptions, raw));
     setEditing(null);
     toast("Subscription saved.", "good");
   };
@@ -138,7 +137,7 @@ export function RenewalsScreen({
         title="Subscriptions & renewals"
         sub="What is about to lapse, and what it is worth."
         actions={
-          <Button tone="primary" onClick={() => setEditing({ id: Math.random().toString(36).slice(2, 10), ownerId: currentUser.id, status: "Active", renewalStage: "Upcoming" })}>
+          <Button tone="primary" onClick={() => setEditing(blankSubscription(currentUser.id))}>
             New subscription
           </Button>
         }
@@ -318,10 +317,24 @@ export function RenewalsScreen({
   );
 }
 
-function SubscriptionModal({
-  sub, customers, onSave, onClose,
+/**
+ * The one subscription editor.
+ *
+ * EXPORTED so a customer's own account can raise a subscription through
+ * the same form rather than growing a second one. A second form is a
+ * second set of field rules, a second place the perpetual question gets
+ * asked differently, and a second thing to keep in step with the vendor
+ * and billing lists.
+ */
+export function SubscriptionModal({
+  sub, customers, onSave, onClose, lockCustomer,
 }: {
   sub: Subscription;
+  /** Raised from that customer's own account, so the picker becomes a
+   *  statement of fact. Asking which customer, on their account, is
+   *  asking a question the screen can already see the answer to — and
+   *  leaves room to file the record against the wrong one. */
+  lockCustomer?: boolean;
   /** `email` and `ccEmails` are read so the send dialog can say where
    *  the reminder goes and who is copied, rather than sending somebody
    *  to another screen to find out. */
@@ -355,6 +368,14 @@ function SubscriptionModal({
     >
       <div className="stack">
         <Field label="Customer">
+          {lockCustomer ? (
+            /* Ink, not muted: this is a statement of fact, and grey
+               reads as a placeholder or a disabled field — as if the
+               name had failed to load rather than been decided. */
+            <p style={{ margin: 0, fontWeight: 620, fontSize: 15 }}>
+              {s.customerName || "(this customer)"}
+            </p>
+          ) : (
           <SearchSelect
             value={s.customerId ?? ""}
             options={customers.map((c) => ({
@@ -371,6 +392,7 @@ function SubscriptionModal({
               setS((cur) => ({ ...cur, customerId: id, customerName: c?.company ?? "" }));
             }}
           />
+          )}
         </Field>
         <Field label="Product"><Input value={s.product ?? ""} onChange={set("product")} /></Field>
         <div className="grid grid-2">

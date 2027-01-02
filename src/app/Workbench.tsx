@@ -9,6 +9,7 @@ import type { Intent } from "./intent";
 import { TasksScreen } from "../features/tasks/TasksScreen";
 import { TODAY } from "../domain/dates";
 import { dueForRenewal } from "../domain/subscriptions/expiry";
+import { saveSubscription } from "../domain/subscriptions/save";
 import { computePaymentInfo } from "../domain/payments/ledger";
 import { computeDocument } from "../domain/tax/compute";
 
@@ -407,6 +408,10 @@ export function Workbench({
           api={integrations}
           companyId={activeCompanyId}
           onChange={(next, ownership) => { handleCustomersChange(next); applyOwnership(ownership); }}
+          /* A subscription raised from a customer's account goes into the
+             same list the renewals screen reads, through the same rule —
+             it is one record store, not a copy kept beside it. */
+          onSaveSubscription={(sub) => onChange("subscriptions", saveSubscription(subscriptions, sub))}
           /* Straight to the company-profile screen with these customers
              already chosen, rather than a second mail composer here. */
           onSendProfile={(ids) => { setProfileFor(ids); setView("company-profile"); }}

@@ -109,6 +109,31 @@ describe("the row of things you can do to a customer", () => {
   });
 });
 
+describe("adding a subscription from the account", () => {
+  it("HIDES the action rather than disabling it when nothing can save", () => {
+    /* A button that does nothing teaches people the screen is broken, and
+       they stop trying the ones that work. */
+    expect(sheetCode).toContain("{onSaveSubscription ? (");
+    const action = sheetCode.slice(sheetCode.indexOf("{onSaveSubscription ? ("),
+                                   sheetCode.indexOf("Add subscription"));
+    expect(action).not.toContain("disabled");
+  });
+
+  it("does NOT build the record inline", () => {
+    /* blankSubscription is where the owner requirement is stated. A
+       record assembled here by hand is exactly how `ownerId: ""` reached
+       the table and broke every new subscription once already. */
+    expect(sheetCode).toContain("blankSubscription(currentUser?.id");
+    expect(sheetCode).not.toMatch(/setNewSub\(\{\s*id:/);
+  });
+
+  it("opens the renewals screen's own editor, with the customer locked", () => {
+    /* A second form would be a second set of field rules to keep in step
+       with the vendor, type and billing lists. */
+    expect(sheetCode).toMatch(/<SubscriptionModal[\s\S]{0,200}lockCustomer/);
+  });
+});
+
 describe("the panel's chrome", () => {
   it("holds no state and fetches nothing", () => {
     /* The moment it decides something, there are two answers to the

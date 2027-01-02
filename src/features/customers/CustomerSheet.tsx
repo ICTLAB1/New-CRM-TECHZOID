@@ -21,6 +21,8 @@ import { RaiseTicketDialog } from "./RaiseTicketDialog";
 import { stageLabel, stageTone, tallyValue } from "../../domain/customers/accountWords";
 import { fmtDate } from "../../domain/dates";
 import { dueForRenewal, type Subscription } from "../../domain/subscriptions/expiry";
+import { blankSubscription } from "../../domain/subscriptions/save";
+import { SubscriptionModal } from "../subscriptions/RenewalsScreen";
 import { loadTickets } from "../../data/tickets";
 import { inProgressCount, openCount } from "../../domain/support/ticket";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
@@ -134,6 +136,14 @@ function GstinStatus({ gstin }: { gstin: string }) {
 }
 
 export interface CustomerSheetProps {
+  /**
+   * Save a subscription raised from this account.
+   *
+   * OPTIONAL, and the action hides without it rather than appearing and
+   * then failing. The record goes into the same list the renewals screen
+   * reads, through the same rule — one store, not a copy kept beside it.
+   */
+  onSaveSubscription?: (sub: Subscription) => void;
   /** Everything known about this customer, assembled in
    *  domain/customers/profile. Absent for a record never saved. */
   profile?: CustomerProfile;
@@ -217,7 +227,7 @@ export interface CustomerSheetProps {
 }
 
 export function CustomerSheet({
-  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, canCorrectAccount = false, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onCopyDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback,
+  profile, unavailable = [], open = true, customer, isNew = false, users, customFields, canReassign, canCorrectAccount = false, currentUser, settings = {}, focus, companyId, documents, sellerState = "", api, onBillAdded, onOpenDocument, onCopyDocument, onNewQuotation, onSave, onClose, feedbackRequests, onRequestFeedback, onSaveSubscription,
 }: CustomerSheetProps) {
   /* The accountant's upload, in two steps: read and file it, then send it.
      Separate state, because the first can succeed and the second be put
@@ -243,6 +253,11 @@ export function CustomerSheet({
 
   /* Raising one from here, for the customer who just rang. */
   const [raisingTicket, setRaisingTicket] = useState(false);
+
+  /* A licence or subscription being added against this account. Holds the
+     draft rather than a boolean, because the editor is the renewals
+     screen's own and wants a record to open on. */
+  const [newSub, setNewSub] = useState<Subscription | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -986,6 +1001,28 @@ export function CustomerSheet({
               <AccountAct icon="headset" onClick={() => setRaisingTicket(true)}>
                 Create ticket
               </AccountAct>
+              {/* WHAT THEY HOLD, added where somebody is already looking
+                  at what they hold. Until now a licence could only be
+                  recorded on the renewals screen, which meant leaving the
+                  account, finding the customer again in a second picker,
+                  and hoping it was the same one. The form is that screen's
+                  own — a second form would be a second set of field rules
+                  to keep in step. Hidden, not disabled, where the screen
+                  was given no way to save: a button that does nothing
+                  teaches people the screen is broken. */}
+              {onSaveSubscription ? (
+                <AccountAct
+                  icon="layers"
+                  onClick={() => setNewSub(
+                    blankSubscription(currentUser?.id ?? "", {
+                      id: customer.id, name: customerLabel(f),
+                    }),
+                  )}
+                  title={`Record a licence or subscription for ${customerLabel(f)}`}
+                >
+                  Add subscription
+                </AccountAct>
+              ) : null}
               <AccountAct
                 icon="cloud"
                 caret
@@ -1525,6 +1562,24 @@ export function CustomerSheet({
               open: (cur?.open ?? 0) + 1,
               inProgress: cur?.inProgress ?? 0,
             }));
+          }}
+        />
+      ) : null}
+
+      {/* The renewals screen's own editor, with the customer locked: on
+          their account, asking which customer is asking a question the
+          screen can already see the answer to — and leaves room to file
+          the licence against the wrong one. */}
+      {newSub && onSaveSubscription ? (
+        <SubscriptionModal
+          sub={newSub}
+          lockCustomer
+          customers={[]}
+          onClose={() => setNewSub(null)}
+          onSave={(sub) => {
+            onSaveSubscription(sub);
+            setNewSub(null);
+            toast("Subscription saved.", "good");
           }}
         />
       ) : null}

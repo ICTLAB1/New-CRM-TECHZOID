@@ -37,6 +37,7 @@ import { csvFilename, downloadCsv, toCsv } from "../../domain/reports/csv";
 import { StatTile, SummaryBar } from "../../components/primitives";
 import { RowMenu } from "../../components/RowMenu";
 import { CustomerSheet } from "./CustomerSheet";
+import type { Subscription } from "../../domain/subscriptions/expiry";
 
 /* The icons this screen draws. All on the same 24px grid and 1.8 stroke
    every other icon in this product uses, rather than pulled from a set
@@ -120,6 +121,14 @@ export interface CustomersScreenProps {
   /** Read for `confirmBeforeSave` and passed to the sheet. */
   settings?: Record<string, unknown>;
   onChange: (customers: Customer[], workspace: Workspace) => void;
+  /**
+   * Save a subscription raised from a customer's own account.
+   *
+   * OPTIONAL, and the Add subscription action is hidden without it — not
+   * shown and then refused. A button that does nothing teaches people the
+   * screen is broken, and they stop trying the ones that work.
+   */
+  onSaveSubscription?: (sub: Subscription) => void;
   /** Take them to the mailbox connection screen. Offered when a review
    *  request cannot be sent because this person has not connected theirs:
    *  "could not send", with nowhere to go, teaches somebody that the
@@ -152,7 +161,7 @@ export interface CustomersScreenProps {
 type Pending = { customer: Customer; duplicate: ReturnType<typeof findDuplicate<Customer>> };
 
 export function CustomersScreen({
-  documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, intent,
+  documents = {}, subscriptions = [], customers, workspace, users, customFields, currentUser, settings = {}, api, onChange, onSaveSubscription, intent,
   companyId, onSendProfile, onConnectMailbox, onOpenDocument, onCopyDocument, onNewQuotation }: CustomersScreenProps) {
   const toast = useToast();
   const [query, setQuery] = useState("");
@@ -1089,6 +1098,9 @@ export function CustomersScreen({
         <CustomerSheet
           open={open}
           customer={record}
+          /* Undefined where the workbench did not supply a saver — the
+             action hides rather than appearing and then failing. */
+          onSaveSubscription={onSaveSubscription}
           focus={focusFiles ? "files" : undefined}
           /* The whole record: documents, people, licences, renewals, what
              is owed, open opportunities. Assembled in domain/customers
