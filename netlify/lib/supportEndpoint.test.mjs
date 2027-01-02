@@ -32,6 +32,16 @@ function makeClient() {
         return (DB[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v));
       },
       maybeSingle() { return Promise.resolve({ data: q._rows()[0] ?? null, error: null }); },
+      insert(row) {
+        const made = { id: `new-${(DB[table] ?? []).length + 1}`, reference: "TK-4502", ...row };
+        (DB[table] ??= []).push(made);
+        const chain = {
+          select() { return chain; },
+          maybeSingle() { return Promise.resolve({ data: made, error: null }); },
+          then(resolve) { return Promise.resolve({ data: [made], error: null }).then(resolve); },
+        };
+        return chain;
+      },
       update(patch) {
         const chain = {
           eq(col, val) { filters.push([col, val]); return chain; },
@@ -210,5 +220,75 @@ describe("reading the queue", () => {
     const out = parse(await get());
     expect(out.people.map((p) => p.id).sort()).toEqual(["u-me", "u-other"]);
     expect(Object.keys(out.people[0]).sort()).toEqual(["id", "name"]);
+  });
+});
+
+describe("raising a ticket for a customer who rang", () => {
+  const raise = (over = {}) => post({
+    create: true, customerId: "cust-a", subject: "Seats will not activate", ...over,
+  });
+
+  it("files it against the customer, open and owned by whoever took the call", async () => {
+    /* A ticket that arrives unassigned from the person who took the
+       call is a ticket the queue flags as neglected within two days. */
+    const res = await raise();
+    expect(res.statusCode).toBe(201);
+    const made = DB.support_tickets.at(-1);
+    expect(made.customer_id).toBe("cust-a");
+    expect(made.status).toBe("open");
+    expect(made.assigned_to).toBe("u-me");
+  });
+
+  it("takes the contact details from the RECORD, never from the request", async () => {
+    /* So a ticket cannot carry a name and an email belonging to nobody. */
+    await raise({
+      contact_name: "Someone Made Up",
+      contact_email: "made-up@example.test",
+    });
+    const made = DB.support_tickets.at(-1);
+    expect(made.contact_name).toBe("");
+    expect(made.contact_email).toBe("");
+    expect(made.contact_name).not.toBe("Someone Made Up");
+  });
+
+  it("refuses a ticket with no subject", async () => {
+    expect((await raise({ subject: "" })).statusCode).toBe(400);
+    expect((await raise({ subject: "   " })).statusCode).toBe(400);
+  });
+
+  it("refuses a ticket that names no customer", async () => {
+    expect((await raise({ customerId: "" })).statusCode).toBe(400);
+  });
+
+  it("refuses a customer that is not there", async () => {
+    expect((await raise({ customerId: "cust-nope" })).statusCode).toBe(404);
+  });
+
+  it("falls back to 'other' and 'normal' rather than refusing an odd value", async () => {
+    await raise({ category: "wizardry", priority: "blocker" });
+    const made = DB.support_tickets.at(-1);
+    expect(made.category).toBe("other");
+    expect(made.priority).toBe("normal");
+  });
+
+  it("keeps a real category and priority", async () => {
+    await raise({ category: "billing", priority: "urgent" });
+    const made = DB.support_tickets.at(-1);
+    expect(made.category).toBe("billing");
+    expect(made.priority).toBe("urgent");
+  });
+
+  it("will not let the request set the reference or the id", async () => {
+    /* The reference is the table's own sequence. One sent from a browser
+       would collide with a real ticket's. */
+    await raise({ id: "forced", reference: "TK-0001" });
+    const made = DB.support_tickets.at(-1);
+    expect(made.id).not.toBe("forced");
+    expect(made.reference).toBe("TK-4502");
+  });
+
+  it("refuses an unsigned-in caller", async () => {
+    signedIn = null;
+    expect((await raise()).statusCode).toBe(401);
   });
 });

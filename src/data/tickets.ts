@@ -88,6 +88,35 @@ export async function loadTickets(): Promise<TicketLoad> {
   }
 }
 
+/**
+ * Raise a ticket for a customer, from inside the CRM.
+ *
+ * Somebody rings and the person who answers needs it on the record
+ * before the call ends. The contact details are NOT sent: the server
+ * reads them from the customer record, so a ticket cannot carry a name
+ * and an email belonging to nobody.
+ */
+export async function raiseTicket(
+  customerId: string,
+  draft: { subject: string; body: string; category: string; priority?: string },
+): Promise<TicketSave> {
+  if (!hasBackend()) {
+    return { state: "error", error: "This build has no server to save to." };
+  }
+  try {
+    const { res, body } = await ask("support-tickets", {
+      method: "POST",
+      body: JSON.stringify({ create: true, customerId, ...draft }),
+    });
+    if (!res.ok || !body?.ticket) {
+      return { state: "error", error: String(body?.error || "We couldn't raise that.") };
+    }
+    return { state: "ok", ticket: fromRow(body.ticket) };
+  } catch {
+    return { state: "error", error: "We couldn't reach the server. Check your connection." };
+  }
+}
+
 export async function changeTicket(
   id: string,
   change: TicketChange,

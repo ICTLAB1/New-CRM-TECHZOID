@@ -5,73 +5,121 @@ import { readFileSync } from "node:fs";
  * What the customer panel is allowed to look like.
  *
  * These are the decisions that are easy to undo by accident, because
- * undoing them looks tidier in a diff than keeping them: four tiles made
- * the same colour again, a semantic token borrowed because its hue was
- * the one wanted, a second filled button added beside the first.
+ * undoing them looks tidier in a diff than keeping them: six tiles made
+ * the same colour again, a second filled button added beside the first,
+ * a figure quietly printed as nought when nothing was behind it.
+ *
+ * THE PANEL IS DRAWN BY CustomerAccountPanel AND FILLED BY CustomerSheet.
+ * The chrome has no state and no opinions; the sheet supplies the
+ * figures and the handlers. So what a tile says lives in the sheet, and
+ * how a tile looks lives in the panel, and these assertions are split
+ * the same way.
  */
 const css = readFileSync(new URL("../../styles/components.css", import.meta.url), "utf8");
-const tokens = readFileSync(new URL("../../styles/tokens.css", import.meta.url), "utf8");
-const header = readFileSync(new URL("./AccountHeader.tsx", import.meta.url), "utf8");
+const panelCss = readFileSync(new URL("./accountPanel.css", import.meta.url), "utf8");
+const panel = readFileSync(new URL("./CustomerAccountPanel.tsx", import.meta.url), "utf8");
 const sheet = readFileSync(new URL("./CustomerSheet.tsx", import.meta.url), "utf8");
 const tenant = readFileSync(new URL("./TenantPanel.tsx", import.meta.url), "utf8");
 
-const TONES = ["quote", "bill", "hold", "term"] as const;
+/** Comments are not markup. Stripped so a sentence about a button in a
+ *  comment cannot satisfy an assertion about the button itself. */
+const bare = (src: string) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "");
 
-describe("the four account tiles", () => {
-  it("gives each figure its own tone", () => {
-    for (const tone of TONES) {
-      expect(header, `no tile is toned ${tone}`).toContain(`tone="${tone}"`);
-      expect(css, `nothing styles the ${tone} tile`).toContain(`.acct-tile[data-tone="${tone}"]`);
+const sheetCode = bare(sheet);
+
+describe("the six account tiles", () => {
+  /* The slice is the tile list only. */
+  const tiles = sheetCode.slice(
+    sheetCode.indexOf("const accountTiles"),
+    sheetCode.indexOf("}, [summary, profile, ticketCounts]);"),
+  );
+
+  it("draws all six the design asks for", () => {
+    for (const label of [
+      "Quotes", "Invoices", "Subscriptions", "Renewals due",
+      "Open tickets", "Outstanding",
+    ]) {
+      expect(tiles, `no tile is labelled ${label}`).toContain(`label: "${label}"`);
     }
   });
 
-  it("paints them from the categorical tokens, never the semantic ones", () => {
-    /* THE POINT OF THE WHOLE --cat-* FAMILY. --good means paid and
-       --warn means needs attention; an invoice RAISED is not paid, and a
-       renewal eleven months out needs nothing. Borrowing those here
-       would read as a judgement the CRM is not making, and would spend
-       the vocabulary that a genuinely overdue figure needs. */
-    const block = css.slice(css.indexOf('.acct-tile[data-tone="quote"]'),
-                            css.indexOf(".acct-tile-top"));
-    expect(block).not.toMatch(/var\(--(good|warn|bad)[\w-]*\)/);
-    for (const tone of TONES) expect(block).toContain(`var(--cat-${tone}`);
+  it("gives each figure its own colour, none repeated", () => {
+    /* The colour is a finding aid across six boxes of numbers. Two tiles
+       the same tint is two tiles somebody has to read to tell apart. */
+    const tints = [...tiles.matchAll(/tint: "(#[0-9a-f]{6})"/gi)].map((m) => m[1]);
+    expect(tints).toHaveLength(6);
+    expect(new Set(tints).size).toBe(6);
   });
 
-  it("defines every categorical token it paints with", () => {
-    for (const tone of TONES) {
-      for (const suffix of ["", "-weak", "-rule"]) {
-        expect(tokens, `--cat-${tone}${suffix} is used but not defined`)
-          .toContain(`--cat-${tone}${suffix}:`);
-      }
-    }
-  });
-
-  /* The colour is a finding aid. Somebody who cannot tell the four tints
-     apart still has the label, which is the actual fact. */
   it("never leaves a tile to its colour alone", () => {
-    for (const label of ["Quoted", "Invoiced", "Products held", "Next renewal"]) {
-      expect(header).toContain(`label="${label}"`);
-    }
+    /* Somebody who cannot tell six tints apart still has the label,
+       which is the actual fact. */
+    const labels = [...tiles.matchAll(/label: "/g)];
+    expect(labels).toHaveLength(6);
+  });
+
+  it("says an em dash, never a nought, when nothing was loaded", () => {
+    /* "They owe us nothing" and "we did not look" are different answers
+       and only one of them should stop somebody checking. */
+    expect(tiles).toContain('ticketCounts ? ticketCounts.open : "—"');
+    expect(tiles).toContain('"not loaded"');
+  });
+
+  it("does NOT print a Total Business figure", () => {
+    /* The design's sixth tile says Total Business and there is no
+       definition of it anywhere in this CRM: lifetime invoiced is
+       already the second tile, and anything wider would be a figure
+       invented to fill a box. */
+    expect(tiles).not.toMatch(/Total Business/i);
   });
 });
 
 describe("the row of things you can do to a customer", () => {
-  /* The slice is the actions prop only: the rest of the sheet is full of
-     primary buttons belonging to dialogs, which are not this row. */
-  const actions = sheet.slice(sheet.indexOf("actions={currentUser"),
-                              sheet.indexOf("</AccountHeader>") > -1
-                                ? sheet.indexOf("</AccountHeader>")
-                                : sheet.indexOf("{/* TABS ACROSS THE ACCOUNT"));
+  const actions = sheetCode.slice(sheetCode.indexOf("<AccountActions>"),
+                                  sheetCode.indexOf("</AccountActions>"));
 
   it("fills exactly one button, the one most people came to press", () => {
-    expect((actions.match(/tone="primary"/g) ?? []).length).toBe(1);
+    /* A row of six identical buttons makes somebody read all six to
+       find the one they wanted. */
+    expect((actions.match(/\bprimary\b/g) ?? []).length).toBe(1);
     expect(actions).toContain("New quotation");
   });
 
+  it("offers every action the design shows", () => {
+    for (const label of [
+      "New quotation", "Upload invoice", "Record payment",
+      "Order update", "Create ticket", "More",
+    ]) {
+      expect(actions, `no action reads ${label}`).toContain(label);
+    }
+  });
+
+  it("says WHY an action is disabled, never just greys it out", () => {
+    /* A button that looks broken and a button waiting for something
+       look identical without it. */
+    expect(actions).toContain("disabled={unsaved}");
+    expect(actions).toMatch(/title=\{unsaved/);
+  });
+
   it("outlines the rest rather than leaving them as bare text", () => {
-    /* Three borderless buttons beside a filled one read as links. */
-    expect((actions.match(/tone="default"/g) ?? []).length).toBe(3);
-    expect(actions).not.toContain('tone="quiet"');
+    /* Five borderless buttons beside a filled one read as links. */
+    expect(panelCss).toContain(".ca-act");
+    expect(panelCss).toMatch(/\.ca-act\s*\{[^}]*border:/);
+  });
+});
+
+describe("the panel's chrome", () => {
+  it("holds no state and fetches nothing", () => {
+    /* The moment it decides something, there are two answers to the
+       same question: its own and the sheet's. */
+    expect(panel).not.toMatch(/\buseState\b|\buseEffect\b|\bfetch\(/);
+  });
+
+  it("prints a genuine nought on a tab rather than hiding it", () => {
+    /* "Invoices 0" is an answer. A tab that hides it leaves somebody
+       opening it to find out. */
+    expect(panel).toContain("t.count != null");
   });
 });
 

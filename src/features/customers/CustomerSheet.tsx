@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilePlus, FileUp, IndianRupee, PackageCheck } from "lucide-react";
 import { Confirm, Modal } from "../../components/Modal";
 import { UploadInvoiceFlow } from "../paymentTracker/UploadInvoiceFlow";
 import { SendInvoiceDialog } from "./SendInvoiceDialog";
@@ -14,7 +13,14 @@ import { VerifyPanel } from "./VerifyPanel";
 import { PortalPanel } from "./PortalPanel";
 import { TenantPanel } from "./TenantPanel";
 import { Customer360Panel, type AccountSection } from "./Customer360Panel";
-import { AccountHeader } from "./AccountHeader";
+import {
+  AccountAct, AccountActions, AccountIdentity, AccountTabs, AccountTiles,
+  type AccountTile,
+} from "./CustomerAccountPanel";
+import { RaiseTicketDialog } from "./RaiseTicketDialog";
+import { stageLabel, stageTone, tallyValue } from "../../domain/customers/accountWords";
+import { fmtDate } from "../../domain/dates";
+import { dueForRenewal, type Subscription } from "../../domain/subscriptions/expiry";
 import { loadTickets } from "../../data/tickets";
 import { inProgressCount, openCount } from "../../domain/support/ticket";
 import { composeInvoiceMessage, fileAsBase64, invoiceEmailBodies } from "./invoiceMessage";
@@ -234,6 +240,9 @@ export function CustomerSheet({
      this customer. */
   const [ticketCounts, setTicketCounts] =
     useState<{ open: number; inProgress: number } | undefined>(undefined);
+
+  /* Raising one from here, for the customer who just rang. */
+  const [raisingTicket, setRaisingTicket] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -755,6 +764,110 @@ export function CustomerSheet({
     enabled: askBeforeSave(settings),
   });
 
+  /* ── THE SIX FIGURES ACROSS THE TOP ──────────────────────────────
+     
+     Every one of them is already defined somewhere that is tested —
+     accountSummary for the money, the ticket rules for the counts, the
+     profile for what they hold and what they owe. Nothing is worked out
+     here, because a tile with a number in it gets repeated in meetings
+     and a number this component invented is one nothing else agrees
+     with.
+     
+     THE SIXTH IS "OUTSTANDING", NOT "TOTAL BUSINESS". The design's
+     sixth tile says Total Business, and there is no definition of that
+     anywhere in this CRM: lifetime invoiced is already the second tile,
+     and anything wider would be a figure invented to fill a box.
+     Outstanding is real, it is on the record, and it is the thing
+     somebody about to ring this customer most needs to know.
+     
+     An em dash where there is nothing behind the figure, never a zero.
+     "They owe us nothing" and "we did not look" are different answers
+     and only one of them should stop somebody checking. */
+  const summary = profile ? accountSummary(profile) : null;
+
+  /* Which vendors they actually hold something from, for the line under
+     the name. Read off the subscriptions rather than typed on the
+     record, so it cannot say Adobe after the last Adobe licence lapsed. */
+  const vendorsHeld = useMemo(() => {
+    const names = new Set<string>();
+    for (const l of profile?.licences ?? []) {
+      const v = String(l.vendor ?? "").trim();
+      if (v) names.add(v);
+    }
+    return [...names].sort().join(", ");
+  }, [profile]);
+
+  /* What falls due inside ninety days, by the renewals screen's own rule
+     — not a second definition written here. The profile's renewal rows
+     carry the three fields that rule reads (status, renewalStage,
+     expiryDate); the rest of a subscription is not consulted. */
+  const dueSoon = useMemo(
+    () => dueForRenewal((profile?.renewals ?? []) as unknown as Subscription[], 90),
+    [profile],
+  );
+
+  const accountTiles: AccountTile[] = useMemo(() => {
+    if (!summary) return [];
+    const seats = summary.products.seats;
+    const owed = profile?.outstanding;
+    return [
+      {
+        key: "quotes", icon: "doc", tint: "#eaf0fd", fg: "#2d5bb9",
+        label: "Quotes",
+        value: summary.quotes.count,
+        sub: tallyValue(summary.quotes),
+      },
+      {
+        key: "invoices", icon: "receipt", tint: "#e7f6ec", fg: "#1d7a44",
+        label: "Invoices",
+        value: summary.invoices.count,
+        sub: tallyValue(summary.invoices),
+      },
+      {
+        key: "subscriptions", icon: "layers", tint: "#f1eafd", fg: "#6a42c4",
+        label: "Subscriptions",
+        value: summary.products.lines,
+        sub: seats > 0 ? `${seats.toLocaleString("en-IN")} licences` : "no seat count",
+      },
+      {
+        key: "renewals", icon: "refresh", tint: "#fdf1e0", fg: "#b4700f",
+        label: "Renewals due",
+        /* A COUNT, with the date underneath — the design's shape, and the
+           right one: five tiles counting things and a sixth printing a
+           date makes somebody read the label to know which they are
+           looking at. Ninety days, as the design says, and worked out by
+           the same rule the renewals screen uses rather than a second
+           one written here. */
+        value: dueSoon.length,
+        sub: summary.nextRenewal?.on
+          ? `Next: ${fmtDate(summary.nextRenewal.on)}`
+          : "nothing on a term",
+      },
+      {
+        key: "tickets", icon: "headset", tint: "#fdeaf1", fg: "#b5306a",
+        label: "Open tickets",
+        value: ticketCounts ? ticketCounts.open : "—",
+        sub: !ticketCounts
+          ? "not loaded"
+          : ticketCounts.inProgress > 0
+            ? `${ticketCounts.inProgress} in progress`
+            : ticketCounts.open > 0 ? "waiting on us" : "nothing open",
+      },
+      {
+        key: "outstanding", icon: "wallet", tint: "#e6f6f6", fg: "#14827d",
+        label: "Outstanding",
+        value: owed && owed.total > 0
+          ? moneyList(owed.total, owed.currency)
+          : owed ? "nil" : "—",
+        sub: owed
+          ? owed.bills.length > 0
+            ? `${owed.bills.length} ${owed.bills.length === 1 ? "bill" : "bills"} unpaid`
+            : "nothing unpaid"
+          : "not loaded",
+      },
+    ];
+  }, [summary, profile, ticketCounts, dueSoon]);
+
   return (
     <Modal
       open={open}
@@ -794,7 +907,108 @@ export function CustomerSheet({
           left half of the dialog was being held open for nothing, which
           squeezed every field into a 380px rail beside an expanse of
           white and read as a screen that had failed to load. */}
-      <div className="account-grid" data-solo={profile ? undefined : "form"}>
+      {/* ── THE ACCOUNT, AS THE SUPPLIED DESIGN LAYS IT OUT ──────────
+          Who they are, what can be done about them, the six figures
+          somebody opened them for, and tabs across the record rather
+          than down it. The chrome is CustomerAccountPanel's; everything
+          it sits over is this sheet's own behaviour, unchanged.
+
+          Hidden on an unsaved record: there is no account yet to
+          summarise, and a bill filed against a customer that exists
+          only in this browser would have nothing to belong to. */}
+      {profile && !isNew ? (
+        <>
+          <AccountIdentity
+            name={customerLabel(f)}
+            statusLabel={stageLabel(f.stage)}
+            statusTone={stageTone(f.stage)}
+            code={f.code ? String(f.code) : ""}
+            since={f.createdAt
+              ? fmtDate(new Date(Number(f.createdAt)).toISOString().slice(0, 10))
+              : ""}
+            type={f.segment ? String(f.segment) : ""}
+            vendors={vendorsHeld}
+            contact={profile.contacts[0] ? {
+              name: profile.contacts[0].name,
+              role: profile.contacts[0].role,
+              phone: profile.contacts[0].phone,
+              email: profile.contacts[0].email,
+            } : undefined}
+          />
+
+          {currentUser && customer.id ? (
+            <AccountActions>
+              {/* THE COMMONEST NEXT THING, and the only filled button.
+                  Everything above this row says what the customer has
+                  been quoted and billed; the answer to reading it is
+                  usually to quote them again, and a row of six identical
+                  buttons makes somebody read all six to find that out.
+
+                  DISABLED WHILE THERE ARE UNSAVED EDITS rather than
+                  quietly throwing them away: this leaves the record for
+                  another screen, and a half-typed GSTIN that vanishes
+                  reads as the CRM having lost it. The title says so,
+                  because a button that looks broken and a button that is
+                  waiting for something look identical. */}
+              {onNewQuotation ? (
+                <AccountAct
+                  primary
+                  icon="plus"
+                  disabled={unsaved}
+                  title={unsaved
+                    ? "Save this customer first — raising a quotation leaves this record"
+                    : `Raise a quotation for ${customerLabel(f)}`}
+                  onClick={() => onNewQuotation(customer.id)}
+                >
+                  New quotation
+                </AccountAct>
+              ) : null}
+              <AccountAct icon="upload" onClick={() => setUploading(true)}>
+                Upload invoice
+              </AccountAct>
+              {/* Money in before anything is billed. A registered person
+                  who takes an advance has to issue a receipt voucher,
+                  and there was nowhere in the CRM to record one. */}
+              <AccountAct icon="rupee" onClick={() => setTakingAdvance(true)}>
+                Record payment
+              </AccountAct>
+              {/* Where the order has got to, in the customer's inbox.
+                  One button for both moments — confirmed and complete —
+                  because they are the same letter with a different
+                  sentence, and two would be two places to keep the
+                  wording in step. */}
+              <AccountAct icon="box" onClick={() => setOrderUpdate(true)}>
+                Order update
+              </AccountAct>
+              {/* Something broke and they rang. Until this existed a
+                  ticket could only begin in the customer's own portal,
+                  which is not what happens when something is broken. */}
+              <AccountAct icon="headset" onClick={() => setRaisingTicket(true)}>
+                Create ticket
+              </AccountAct>
+              <AccountAct
+                icon="cloud"
+                caret
+                onClick={() => setTab("setup")}
+                title="Portal links and Microsoft tenants"
+              >
+                More
+              </AccountAct>
+            </AccountActions>
+          ) : null}
+
+          <AccountTiles tiles={accountTiles} />
+
+          {/* TABS ACROSS THE ACCOUNT, not down it. Everything below used
+              to be one column: on a busy customer, reaching the renewals
+              meant a page and a half of scrolling past documents and
+              notes. The counts are on the tabs so the part you want can
+              be found without opening each one. */}
+          <AccountTabs tabs={tabsFor(profile)} active={tab} onSelect={setTab} />
+        </>
+      ) : null}
+
+      <div className="account-grid ca" data-solo={profile ? undefined : "form"}>
         {/* THE FORM IS THE SECOND COLUMN, and on a wide screen it is drawn
             on the right: the account is what the customer rang about, and
             the fields are what somebody occasionally corrects. */}
@@ -1128,95 +1342,6 @@ export function CustomerSheet({
         </div>
 
         <div className="account-main stack-wide">
-        {/* WHO THEY ARE AND THE FOUR FIGURES SOMEBODY OPENED THEM FOR,
-            with the accountant's upload beside them. Hidden on an unsaved
-            record: there is no account yet to summarise, and a bill filed
-            against a customer that exists only in this browser would have
-            nothing to belong to. */}
-        {profile && !isNew ? (
-          <AccountHeader
-            name={customerLabel(f)}
-            stage={f.stage}
-            since={f.createdAt ? new Date(Number(f.createdAt)).toISOString().slice(0, 10) : ""}
-            contact={profile.contacts[0]}
-            summary={accountSummary(profile)}
-            tickets={ticketCounts}
-            actions={currentUser && customer.id ? (
-              <>
-                {/* THE COMMONEST NEXT THING. Everything above it says what
-                    this customer has been quoted and billed; the answer to
-                    reading that is usually to quote them again.
-
-                    DISABLED WHILE THERE ARE UNSAVED EDITS rather than
-                    quietly throwing them away: this leaves the record for
-                    another screen, and a half-typed GSTIN that vanishes
-                    reads as the CRM having lost it. */}
-                {/* THE PRIMARY ONE, and the only one. Everything above
-                    this row says what the customer has been quoted and
-                    billed; the answer to reading it is usually to quote
-                    them again, and a row of four identical buttons makes
-                    somebody read all four to find that out. */}
-                {onNewQuotation ? (
-                  <Button
-                    tone="primary"
-                    disabled={unsaved}
-                    title={unsaved
-                      ? "Save this customer first — raising a quotation leaves this record"
-                      : `Raise a quotation for ${customerLabel(f)}`}
-                    onClick={() => onNewQuotation(customer.id)}
-                  >
-                    <FilePlus size={15} /> New quotation
-                  </Button>
-                ) : null}
-                {/* OUTLINED, not borderless. Three bare text buttons beside
-                    a filled one read as links and get missed; an outline
-                    says "this is a thing you can press" without competing
-                    with the one action most people came to take. */}
-                <Button tone="default" onClick={() => setUploading(true)}>
-                  <FileUp size={15} /> Upload an invoice
-                </Button>
-                {/* Money in before anything is billed. A registered person
-                    who takes an advance has to issue a receipt voucher,
-                    and there was nowhere in the CRM to record one. */}
-                <Button tone="default" onClick={() => setTakingAdvance(true)}>
-                  <IndianRupee size={15} /> Record a payment
-                </Button>
-                {/* Where the order has got to, in the customer's inbox.
-                    The same button covers both moments — confirmed and
-                    complete — because they are the same letter with a
-                    different sentence, and two buttons would be two
-                    places to keep the wording in step. */}
-                <Button tone="default" onClick={() => setOrderUpdate(true)}>
-                  <PackageCheck size={15} /> Order update
-                </Button>
-              </>
-            ) : null}
-          />
-        ) : null}
-
-        {/* TABS ACROSS THE ACCOUNT, not down it. Everything below used to
-            be one column: on a busy customer, reaching the renewals meant
-            a page and a half of scrolling past documents and notes. The
-            counts are on the tabs so the part you want can be found
-            without opening each one. */}
-        {profile && !isNew ? (
-          <nav className="acct-tabs" role="tablist" aria-label="This account">
-            {tabsFor(profile).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                className={`acct-tab${tab === t.id ? " on" : ""}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-                {t.count != null ? <span className="acct-tab-count">{t.count}</span> : null}
-              </button>
-            ))}
-          </nav>
-        ) : null}
-
         {/* What this company has been sent, and what came of it. */}
         {profile ? (
           <Customer360Panel
@@ -1380,6 +1505,29 @@ export function CustomerSheet({
         ) : null}
         </div>
       </div>
+
+      {/* Raised from the account, for the customer who just rang. It
+          opens assigned to whoever raised it — somebody typing a
+          customer's problem into the CRM has already picked it up. */}
+      {currentUser && customer.id ? (
+        <RaiseTicketDialog
+          open={raisingTicket}
+          customerId={customer.id}
+          customerName={customerLabel(f)}
+          onClose={() => setRaisingTicket(false)}
+          onRaised={(reference) => {
+            toast(`Ticket ${reference} raised, assigned to you.`);
+            /* The tile above counts what support is carrying. Counting
+               the new one here rather than re-reading the queue: the
+               server has already told us it exists, and a second round
+               trip to learn what we just did is a round trip. */
+            setTicketCounts((cur) => ({
+              open: (cur?.open ?? 0) + 1,
+              inProgress: cur?.inProgress ?? 0,
+            }));
+          }}
+        />
+      ) : null}
 
       {/* Read the uploaded invoice, show what it read, file it as a bill.
           The customer comes from this record and is never guessed at from

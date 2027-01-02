@@ -2,7 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
-import { AccountHeader } from "./AccountHeader";
+import {
+  AccountIdentity, AccountTiles, type AccountTile,
+} from "./CustomerAccountPanel";
+import { stageLabel, stageTone, tallyValue } from "../../domain/customers/accountWords";
 import type { Settlement } from "../../domain/receipts/against";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { accountSummary } from "../../domain/customers/accountSummary";
@@ -36,24 +39,57 @@ const profileOf = (sources: Parameters<typeof buildCustomerProfile>[1] = {}, c =
   buildCustomerProfile(c, { sellerState: "Delhi", ...sources });
 
 describe("the head of a customer's account", () => {
+  /* THE CHROME IS CustomerAccountPanel's AND THE FIGURES ARE THE SHEET'S,
+     so this mounts the chrome with the figures built the way
+     CustomerSheet builds them. Building them here rather than importing
+     a helper is deliberate: if the sheet's arithmetic changes, this test
+     should keep asserting what the panel is supposed to SAY, and the
+     sheet's own wiring test is what holds it to saying it. */
+  const tilesFor = (profile: ReturnType<typeof profileOf>): AccountTile[] => {
+    const summary = accountSummary(profile);
+    const seats = summary.products.seats;
+    return [
+      { key: "quotes", icon: "doc", tint: "#eaf0fd", fg: "#2d5bb9",
+        label: "Quotes", value: summary.quotes.count, sub: tallyValue(summary.quotes) },
+      { key: "invoices", icon: "receipt", tint: "#e7f6ec", fg: "#1d7a44",
+        label: "Invoices", value: summary.invoices.count, sub: tallyValue(summary.invoices) },
+      { key: "subscriptions", icon: "layers", tint: "#f1eafd", fg: "#6a42c4",
+        label: "Subscriptions", value: summary.products.lines,
+        sub: seats > 0 ? `${seats.toLocaleString("en-IN")} licences` : "no seat count" },
+      { key: "renewals", icon: "refresh", tint: "#fdf1e0", fg: "#b4700f",
+        label: "Renewals due",
+        value: summary.nextRenewal ? 1 : 0,
+        sub: summary.nextRenewal?.on
+          ? `Next: ${summary.nextRenewal.on}`
+          : "nothing on a term" },
+      { key: "tickets", icon: "headset", tint: "#fdeaf1", fg: "#b5306a",
+        label: "Open tickets", value: "—", sub: "not loaded" },
+      { key: "outstanding", icon: "wallet", tint: "#e6f6f6", fg: "#14827d",
+        label: "Outstanding", value: "nil", sub: "nothing unpaid" },
+    ];
+  };
+
   const show = (sources: Parameters<typeof buildCustomerProfile>[1] = {}, c = customer()) => {
     const profile = profileOf(sources, c);
     render(
-      <AccountHeader
-        name={String(c.company)}
-        stage={c.stage}
-        since="2026-08-24"
-        contact={profile.contacts[0]}
-        summary={accountSummary(profile)}
-      />,
+      <>
+        <AccountIdentity
+          name={String(c.company)}
+          statusLabel={stageLabel(c.stage)}
+          statusTone={stageTone(c.stage)}
+          since="24 Aug 2026"
+          contact={profile.contacts[0]}
+        />
+        <AccountTiles tiles={tilesFor(profile)} />
+      </>,
     );
   };
 
   it("names them, says what they are to us and since when", () => {
     show();
     expect(screen.getByText("Trident Realty Pvt Ltd")).toBeTruthy();
-    expect(screen.getByText("Active customer")).toBeTruthy();
-    expect(screen.getByText(/Customer since/)).toBeTruthy();
+    expect(screen.getByText(/Active customer/)).toBeTruthy();
+    expect(screen.getByText(/Since 24 Aug 2026/)).toBeTruthy();
   });
 
   it("puts the person you would ring at the top, with their number", () => {
@@ -65,7 +101,7 @@ describe("the head of a customer's account", () => {
       .toBe("mailto:rajesh@trident.example");
   });
 
-  it("carries the four figures, each with what qualifies it", () => {
+  it("carries the six figures, each with what qualifies it", () => {
     show({
       documents: {
         quotations: [doc({ id: "q1" }), doc({ id: "q2", number: "QT-2" })],
@@ -76,17 +112,24 @@ describe("the head of a customer's account", () => {
       ] as never,
     });
 
-    const tile = (label: string) => screen.getByText(label).closest(".acct-tile") as HTMLElement;
-    expect(within(tile("Quoted")).getByText("2")).toBeTruthy();
-    expect(within(tile("Quoted")).getByText(/2,360/)).toBeTruthy();
-    expect(within(tile("Invoiced")).getByText("1")).toBeTruthy();
-    expect(within(tile("Products held")).getByText("250 seats")).toBeTruthy();
-    expect(within(tile("Next renewal")).getByText("Microsoft 365 E3")).toBeTruthy();
+    const tile = (label: string) => screen.getByText(label).closest(".ca-tile") as HTMLElement;
+    expect(within(tile("Quotes")).getByText("2")).toBeTruthy();
+    expect(within(tile("Quotes")).getByText(/2,360/)).toBeTruthy();
+    expect(within(tile("Invoices")).getByText("1")).toBeTruthy();
+    expect(within(tile("Subscriptions")).getByText("250 licences")).toBeTruthy();
+    /* A COUNT with the date underneath, not a date as the headline:
+       five tiles counting things and a sixth printing a date makes
+       somebody read the label to know which they are looking at. */
+    expect(within(tile("Renewals due")).getByText("1")).toBeTruthy();
+    expect(within(tile("Renewals due")).getByText(/Next: 2027-08-31/)).toBeTruthy();
+    /* The two the old four-tile header could not answer at all. */
+    expect(within(tile("Open tickets")).getByText("—")).toBeTruthy();
+    expect(within(tile("Outstanding")).getByText("nil")).toBeTruthy();
   });
 
   it("says a dash, not a zero, where there is nothing to count", () => {
     show();
-    const tile = screen.getByText("Quoted").closest(".acct-tile") as HTMLElement;
+    const tile = screen.getByText("Quotes").closest(".ca-tile") as HTMLElement;
     expect(within(tile).getByText("—")).toBeTruthy();
   });
 
@@ -96,7 +139,7 @@ describe("the head of a customer's account", () => {
         quotations: [doc({ id: "q1", currency: "INR" }), doc({ id: "q2", number: "QT-2", currency: "USD" })],
       },
     });
-    const tile = screen.getByText("Quoted").closest(".acct-tile") as HTMLElement;
+    const tile = screen.getByText("Quotes").closest(".ca-tile") as HTMLElement;
     /* The count is a fact either way; the sum is not. */
     expect(within(tile).getByText("2")).toBeTruthy();
     expect(within(tile).getByText("more than one currency")).toBeTruthy();
@@ -105,9 +148,21 @@ describe("the head of a customer's account", () => {
   it("leaves out a customer-since nobody recorded", () => {
     const profile = profileOf();
     render(
-      <AccountHeader name="Trident" summary={accountSummary(profile)} contact={profile.contacts[0]} since="" />,
+      <AccountIdentity
+        name="Trident"
+        statusLabel={stageLabel("customer")}
+        contact={profile.contacts[0]}
+        since=""
+      />,
     );
-    expect(screen.queryByText(/Customer since/)).toBeNull();
+    expect(screen.queryByText(/Since/)).toBeNull();
+  });
+
+  it("leaves out the contact block entirely when there is nobody on the record", () => {
+    /* An empty card with a person-shaped icon reads as a contact whose
+       name failed to load. */
+    render(<AccountIdentity name="Trident" statusLabel="Lead" />);
+    expect(document.querySelector(".ca-id-contact")).toBeNull();
   });
 });
 

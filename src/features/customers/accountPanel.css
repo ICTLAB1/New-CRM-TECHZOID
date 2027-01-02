@@ -335,3 +335,31 @@
   .ca-id { margin: 0 14px; }
   .ca-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── THE PANEL WORN BY THE CUSTOMER SHEET ───────────────────────────
+   The pieces above were drawn for a panel that owns its own scrolling.
+   Inside the account modal the dialog already scrolls and already has
+   padding, so the body here is a bare grid: two nested scroll regions
+   means a wheel over the right half moves the wrong thing. */
+.account-grid.ca {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+
+/* The design's proportion — roughly 59:41 — rather than the fixed 440px
+   rail the account used to have. At 440px the Cc field truncated its own
+   placeholder and every hint set as a narrow column of three-word lines. */
+@media (min-width: 1200px) {
+  .account-grid.ca { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); }
+  .account-grid.ca > .account-main { order: 1; }
+  .account-grid.ca > .account-form { order: 2; }
+}
+
+/* Narrower than that it is one column, and the FIELDS come first: on a
+   phone the panel is usually open because somebody is editing. */
+.account-grid.ca[data-solo="form"] { grid-template-columns: minmax(0, 1fr); }
+
+/* The chrome sits above both columns and spans the dialog, so it needs
+   no padding of its own — the modal supplies it. */
+.account-grid.ca ~ * { min-width: 0; }

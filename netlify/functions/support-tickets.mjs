@@ -13,7 +13,8 @@ import { str } from "../lib/validate.mjs";
  * person behind the request.
  *
  * GET  — the queue, newest 400, with customer and assignee names resolved.
- * POST — change one ticket's status, priority or assignee.
+ * POST — change one ticket's status, priority or assignee, OR, with
+ *        `create: true`, raise a new one against a customer.
  *
  * WHAT CANNOT BE CHANGED HERE: the subject, the body, the category and
  * the customer. Those are the customer's account of their own problem,
@@ -23,6 +24,10 @@ import { str } from "../lib/validate.mjs";
 
 const STATUSES = new Set(["open", "in_progress", "resolved", "closed"]);
 const PRIORITIES = new Set(["low", "normal", "high", "urgent"]);
+
+/* Kept in step with the table's check constraint in
+   supabase/092_support_tickets.sql and with src/domain/support/ticket.ts. */
+const CATEGORIES = new Set(["licence", "tenant", "billing", "technical", "other"]);
 
 export async function handler(event) {
   const stop = guard(event, ["GET", "POST"], "GET, POST, OPTIONS");
@@ -38,9 +43,22 @@ export async function handler(event) {
     return fail(event, 500, "Support is unavailable just now.", err?.message, "GET, POST, OPTIONS");
   }
 
-  return event.httpMethod === "GET"
-    ? list(event, admin)
-    : change(event, admin, user);
+  if (event.httpMethod === "GET") return list(event, admin);
+
+  let body;
+  try {
+    body = JSON.parse(event.body || "{}");
+  } catch {
+    return fail(event, 400, "We couldn't read that.", null, "GET, POST, OPTIONS");
+  }
+
+  /* Raising one and working one are different enough to be different
+     functions: a new ticket needs a customer and a subject and has no
+     status to change, and folding the two into one branchy handler is
+     how a create quietly starts accepting an id. */
+  return body.create
+    ? raise(event, admin, user, body)
+    : change(event, admin, user, body);
 }
 
 async function list(event, admin) {
@@ -116,14 +134,73 @@ async function list(event, admin) {
   }
 }
 
-async function change(event, admin, user) {
-  let body;
-  try {
-    body = JSON.parse(event.body || "{}");
-  } catch {
-    return fail(event, 400, "We couldn't read that.", null, "GET, POST, OPTIONS");
+/**
+ * Raise a ticket on a customer's behalf.
+ *
+ * Somebody rings, and the person who answers needs it on the record
+ * before they have put the phone down. Without this the only way a
+ * ticket could exist was for the customer to open their portal and type
+ * it themselves, which is not what happens when something is broken.
+ *
+ * The contact details are READ FROM THE CUSTOMER RECORD, never taken
+ * from the request — the same rule the portal's own create follows, so
+ * a ticket cannot carry a name and an email that belong to nobody.
+ */
+async function raise(event, admin, user, body) {
+  const customerId = str(body.customerId, 80);
+  if (!customerId) return fail(event, 400, "Which customer?", null, "GET, POST, OPTIONS");
+
+  const subject = str(body.subject, 140).trim();
+  if (!subject) {
+    return fail(event, 400, "A ticket needs a subject.", null, "GET, POST, OPTIONS");
   }
 
+  const category = CATEGORIES.has(body.category) ? body.category : "other";
+  const priority = PRIORITIES.has(body.priority) ? body.priority : "normal";
+
+  try {
+    const { data: customer, error: customerError } = await admin
+      .from("customers").select("id, data").eq("id", customerId).maybeSingle();
+    if (customerError) {
+      return fail(event, 500, "We couldn't read that customer.", customerError.message,
+        "GET, POST, OPTIONS");
+    }
+    if (!customer) {
+      return fail(event, 404, "That customer is gone.", null, "GET, POST, OPTIONS");
+    }
+
+    const d = customer.data ?? {};
+    const { data: row, error } = await admin
+      .from("support_tickets")
+      .insert({
+        customer_id: customerId,
+        subject,
+        body: str(body.body, 4000),
+        category,
+        priority,
+        status: "open",
+        /* RAISED BY US MEANS OWNED BY US. Somebody typing a customer's
+           problem into the CRM has already picked it up, and a ticket
+           that arrives unassigned from the person who took the call is
+           a ticket the queue will flag as neglected within two days. */
+        assigned_to: user.id,
+        contact_name: str(d.contact, 120),
+        contact_email: str(d.email, 320),
+      })
+      .select("id, reference, subject, body, category, status, priority, customer_id, assigned_to, contact_name, contact_email, created_at, updated_at, resolved_at")
+      .maybeSingle();
+
+    if (error) {
+      console.error("support ticket create failed:", error.message);
+      return fail(event, 500, "We couldn't raise that.", error.message, "GET, POST, OPTIONS");
+    }
+    return json(event, 201, { ticket: row }, "GET, POST, OPTIONS");
+  } catch (err) {
+    return fail(event, 500, "We couldn't raise that.", err?.message, "GET, POST, OPTIONS");
+  }
+}
+
+async function change(event, admin, user, body) {
   const id = str(body.id, 80);
   if (!id) return fail(event, 400, "Which ticket?", null, "GET, POST, OPTIONS");
 
