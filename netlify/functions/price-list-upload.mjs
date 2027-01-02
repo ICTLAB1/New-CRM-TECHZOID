@@ -5,6 +5,9 @@ import { consume, tooManyMessage } from "../lib/ratelimit.mjs";
 import { forUser } from "../../api/lib/serviceClient.mjs";
 import { MAX_FILE_BYTES, readWorkbook } from "../../api/lib/priceListWorkbook.mjs";
 import {
+  FIELDS,
+  HEADER_HINTS,
+  headerLooksLike,
   headerNames,
   headerRowIndex,
   missingFields,
@@ -390,7 +393,7 @@ export function planSheets(chosen, { wantOne = false, headerRow, mapping: asked,
     let mappingFrom = mapping ? "you" : null;
 
     if (!mapping) {
-      const saved = mappingFor(remembered?.column_map, s.name);
+      const saved = mappingFor(remembered?.column_map, s.name, remembered?.sheet_name);
       /* Only if it still fits this file: a distributor who reorders their
          columns would otherwise have every price read out of the wrong one. */
       if (saved && Object.keys(saved).length && headersFit(saved, sheetHeaders)) {
@@ -448,15 +451,33 @@ export function isMapping(v) {
  * column 14 and PERPETUAL in column 15, and one mapping across both would
  * read a price out of "Discount %".
  *
- * A flat mapping is returned for any sheet asked for, so last month's
- * single-sheet mapping still fits this month's single-sheet load.
+ * A FLAT MAPPING BELONGS TO THE SHEET IT WAS SAVED FROM, AND TO NO
+ * OTHER. It is written by a single-sheet load, which stores one bare
+ * field -> column object and the name of the sheet it read. Handing that
+ * back for any sheet asked for is how one mapping ends up across four —
+ * the thing the comment above says must not happen. Microsoft's January
+ * 2027 workbook is the case: its EST sheet has no ChangeIndicator
+ * column, so NCE's mapping applied there reads every value one column
+ * across, and reads it WITHOUT COMPLAINT — "Tags" as the product name
+ * and "Qty" as the price, 1,141 licences at ₹1 each.
+ *
+ * So a flat mapping is returned only when `savedFor` names this sheet,
+ * which keeps the case it was written for — last month's single-sheet
+ * load offering itself back to this month's — and drops the one it was
+ * never meant for. When nothing is known about where it came from, it
+ * is not used: an unattributed mapping is not worth a price book.
  */
-export function mappingFor(stored, sheetName) {
+export function mappingFor(stored, sheetName, savedFor) {
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return null;
-  if (isMapping(stored) && Object.keys(stored).length) return stored;
+  if (isMapping(stored) && Object.keys(stored).length) {
+    return norm(savedFor) && norm(savedFor) === norm(sheetName) ? stored : null;
+  }
   const own = stored[sheetName];
   return isMapping(own) && Object.keys(own).length ? own : null;
 }
+
+/** Sheet names compared the way a person would: case and edges ignored. */
+const norm = (v) => String(v ?? "").trim().toLowerCase();
 
 /**
  * Put the sheets' rows together into one list.
@@ -489,18 +510,58 @@ export function mergeSheets(read) {
 }
 
 /**
- * Whether a remembered mapping still points at columns this file has.
+ * Whether a remembered mapping still points at the RIGHT columns here.
  *
- * Not a guarantee that it points at the RIGHT ones — a distributor who
- * swaps two columns of the same width would defeat this — which is why the
- * preview shows the mapping it used and where it came from, and why the
- * changes report is in front of the Admin before anything is loaded.
+ * ── WHY THIS IS NO LONGER A RANGE CHECK ──────────────────────────────
+ *
+ * It used to ask only whether every index was inside the sheet, and said
+ * so in its own comment: "Not a guarantee that it points at the RIGHT
+ * ones." That guarantee turned out to be the one that mattered.
+ *
+ * Microsoft's January 2027 workbook has four sheets and they are NOT the
+ * same shape: NCE, PERPETUAL and SUBSCRIPTION carry a ChangeIndicator
+ * column and EST does not, so EST's columns all sit one to the left. A
+ * mapping remembered from a sheet that had that column is still entirely
+ * in range on a sheet that does not — fourteen indices, all under
+ * fourteen — so the range check waved it through and every value was
+ * read one column across.
+ *
+ * NOTHING WAS REJECTED. That is the part worth dwelling on. Shifted by
+ * one, "Tags" became the product name and "Qty" became the price, so
+ * 1,141 rows loaded cleanly, every one of them named "License" and
+ * priced at ₹1. A row that fails to read is an inconvenience; a row that
+ * reads wrong is a salesperson quoting a Microsoft licence at a rupee
+ * with the price book agreeing.
+ *
+ * So the question asked here is now the right one: does the heading at
+ * each mapped column still READ LIKE the field it was mapped to? The
+ * same hints suggestMapping uses, so a mapping this accepts is one the
+ * headings would have produced anyway — and a layout that has moved is
+ * refused and re-guessed from the file in front of us.
+ *
+ * Only the three required fields are checked. An optional column whose
+ * heading a distributor reworded is not worth discarding a whole
+ * remembered mapping over, and readGrid already treats a bad optional
+ * value as absent rather than fatal.
  */
 export function headersFit(mapping, headers) {
   const indexes = Object.values(mapping).filter(Number.isInteger);
   if (!indexes.length) return false;
-  return indexes.every((i) => i < headers.length) && headers.some((h) => String(h ?? "").trim() !== "");
+  if (!indexes.every((i) => i < headers.length)) return false;
+  if (!headers.some((h) => String(h ?? "").trim() !== "")) return false;
+
+  for (const field of REQUIRED_FIELDS) {
+    const col = mapping[field];
+    if (!Number.isInteger(col)) return false;
+    const hints = HEADER_HINTS[field] ?? [];
+    const heading = headers[col];
+    if (!hints.some((h) => headerLooksLike(heading, h))) return false;
+  }
+  return true;
 }
+
+/** The fields a price line cannot be read without. */
+const REQUIRED_FIELDS = FIELDS.filter((f) => f.required).map((f) => f.key);
 
 const forStorage = (i) => ({
   sku: i.sku,

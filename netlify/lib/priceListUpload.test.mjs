@@ -290,9 +290,47 @@ describe("the pieces that need no database", () => {
   it("will not reuse a remembered mapping that points past the file's columns", () => {
     // A distributor who dropped three columns would otherwise have every
     // price read out of a column that is not there.
-    expect(headersFit({ sku: 0, resellerPrice: 5 }, ["SKU", "Name", "Price"])).toBe(false);
-    expect(headersFit({ sku: 0, resellerPrice: 2 }, ["SKU", "Name", "Price"])).toBe(true);
+    expect(headersFit({ sku: 0, productName: 1, resellerPrice: 5 }, ["SKU", "Name", "Price"])).toBe(false);
+    expect(headersFit({ sku: 0, productName: 1, resellerPrice: 2 }, ["SKU", "Name", "Price"])).toBe(true);
     expect(headersFit({}, ["SKU"])).toBe(false);
+  });
+
+  it("will not reuse one that is in range but points at the wrong columns", () => {
+    /* THE CASE THIS WAS WRITTEN FOR. Microsoft's January 2027 workbook
+       has a ChangeIndicator column on NCE and none on EST, so EST's
+       columns all sit one to the left. A mapping remembered from a sheet
+       that HAD that column is still entirely in range on one that does
+       not, and the range check alone let it through.
+
+       Nothing was rejected when it did. Shifted by one, the product name
+       was read out of "Tags" and the price out of "Qty", so 1,141 rows
+       loaded clean, every one named "License" and priced at ₹1. */
+    /* Both rows exactly as the January 2027 workbook spells them. BOTH
+       MAPPINGS ARE IN RANGE on both — 15 columns and 14 — so a range
+       check cannot tell them apart. */
+    const nce = ["Publisher", "ChangeIndicator", "ProductId", "SkuId", "SkuTitle", "Tags",
+      "Segment", "TermDuration", "BillingPlan", "Unit SELL Price", "Discounted Price",
+      "Qty ", "Total ", "Discount % ", "ERP Price"];
+    const est = ["Publisher", "ProductId", "SkuId", "SkuTitle", "Tags", "Segment",
+      "TermDuration", "BillingPlan", "Unit Sell Price", "Discounted Price",
+      "Qty ", "Total ", "Discount % ", "ERP Price"];
+
+    const remembered = { sku: 3, productName: 4, resellerPrice: 10, dtp: 9 };
+    expect(Math.max(...Object.values(remembered))).toBeLessThan(est.length);
+
+    expect(headersFit(remembered, nce)).toBe(true);
+    /* On EST those same indices land on SkuTitle, Tags and Qty — a SKU
+       that is really a title, a name that is really a tag, and a price
+       that is really a quantity. */
+    expect(headersFit(remembered, est)).toBe(false);
+  });
+
+  it("does not throw away a mapping over a reworded optional column", () => {
+    /* Only the three a price line cannot be read without are checked. A
+       distributor who renames "Segment" is not a reason to re-guess the
+       whole sheet. */
+    const headers = ["SKU", "Name", "Price", "Customer type"];
+    expect(headersFit({ sku: 0, productName: 1, resellerPrice: 2, category: 3 }, headers)).toBe(true);
   });
 });
 
@@ -503,11 +541,28 @@ describe("putting the sheets together", () => {
 describe("a mapping remembered per sheet", () => {
   const FLAT = { sku: 0, productName: 1, resellerPrice: 2 };
 
-  it("gives a flat mapping to whichever sheet asks", () => {
+  it("gives a flat mapping back to the sheet it was saved from", () => {
     /* Every list loaded before merging existed was stored this way, and
-       must still fit a single-sheet load this month. */
-    expect(mappingFor(FLAT, "NCE")).toEqual(FLAT);
-    expect(mappingFor(FLAT, "anything")).toEqual(FLAT);
+       must still fit a single-sheet load this month — of the SAME sheet. */
+    expect(mappingFor(FLAT, "NCE", "NCE")).toEqual(FLAT);
+    expect(mappingFor(FLAT, "nce", "NCE")).toEqual(FLAT);
+  });
+
+  it("does not hand a flat mapping to a sheet it was never read off", () => {
+    /* This is the one that cost 1,141 rows. A flat mapping is written by
+       a single-sheet load; handing it to whichever sheet asks is how one
+       mapping ends up across all four of a Microsoft workbook, whose
+       sheets do not share a layout. */
+    expect(mappingFor(FLAT, "EST", "NCE")).toBeNull();
+    expect(mappingFor(FLAT, "anything", "NCE")).toBeNull();
+  });
+
+  it("does not use a flat mapping that cannot say where it came from", () => {
+    expect(mappingFor(FLAT, "NCE")).toBeNull();
+    expect(mappingFor(FLAT, "NCE", "")).toBeNull();
+    /* A merged load stores the sheets it read, joined. That names no one
+       sheet, so it is not a flat mapping's home either. */
+    expect(mappingFor(FLAT, "NCE", "NCE, PERPETUAL, EST")).toBeNull();
   });
 
   it("gives each sheet its own out of a per-sheet mapping", () => {

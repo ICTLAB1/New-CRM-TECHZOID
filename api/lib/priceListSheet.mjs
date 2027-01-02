@@ -187,6 +187,16 @@ const normWords = (v) =>
 /** Whether a heading matches a hint, under either spelling. */
 const headerIs = (header, hint) => norm(header) === hint || normWords(header) === hint;
 
+/**
+ * Does this heading read like that hint?
+ *
+ * Exported so price-list-upload can ask the question of a REMEMBERED
+ * mapping — "is the column you pointed at last month still the one
+ * called this?" — using the same answer suggestMapping would give,
+ * rather than a second opinion that could drift from it.
+ */
+export const headerLooksLike = headerIs;
+
 /** Cell text, with Date and boolean rendered rather than stringified oddly. */
 function cellText(v) {
   if (v === null || v === undefined) return "";
