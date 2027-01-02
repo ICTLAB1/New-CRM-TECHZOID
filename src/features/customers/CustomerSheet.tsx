@@ -59,6 +59,7 @@ import { agoLabel, lastRequest, type FeedbackRequest } from "../../domain/feedba
 import { billingChosen } from "../../domain/customers/formGroups";
 import { checkDuplicate, duplicateCheckAvailable, type DuplicateHit } from "../../data/duplicateCheck";
 import { gstinMessage, validateGSTIN } from "../../domain/gstin/validate";
+import { taxIdLabel, taxIdProblem, usesGenericTaxId } from "../../domain/geo/taxId";
 import { COUNTRIES } from "../../domain/geo/countries";
 import { STATE_NAMES } from "../../domain/geo/states";
 import { SEGMENTS, SOURCES, STAGES, applyStage, countsAsWon, type StageId } from "../../domain/pipeline/stages";
@@ -376,6 +377,8 @@ export function CustomerSheet({
     company: (settings["company"] ?? {}) as Record<string, string>,
     customer: {
       address: f.address, city: f.city, state: f.state,
+      /* NO taxId HERE ON PURPOSE. A receipt voucher is an instrument of
+         Indian GST law; a TRN or a VAT number has no place on one. */
       pincode: f.pincode, country: f.country, gstin: f.gstin,
     },
     signatory: { name: String(settings["signatoryName"] ?? "") },
@@ -1141,27 +1144,46 @@ export function CustomerSheet({
 
         <div className="stack">
           <div className="eyebrow">Registration</div>
-          <div className="grid grid-2">
-            <Field label="GSTIN">
-              {/* A valid GSTIN fills in the state and the PAN. It never
-                  overwrites a PAN already typed. */}
-              <Input
-                value={f.gstin ?? ""}
-                onChange={(e) => setF(applyGstin(f, e.target.value.toUpperCase()))}
-                invalid={["format", "checksum"].includes((validateGSTIN(f.gstin ?? "") as { reason?: string }).reason ?? "")}
-                placeholder="27AAPFU0939F1ZV"
-              />
-              <GstinStatus gstin={f.gstin ?? ""} />
-            </Field>
-            <Field label="PAN" hint="Filled from a valid GSTIN unless you have typed one.">
-              <Input value={f.pan ?? ""} onChange={set("pan")} placeholder="AAPFU0939F" />
-            </Field>
-          </div>
+          {/* WHICH NUMBER THIS CUSTOMER HAS IS DECIDED BY THEIR COUNTRY.
+              GSTIN and PAN are Indian and belong to nobody else; showing
+              them on a UAE record invited somebody to type a TRN into a
+              box the CRM would then checksum as a GSTIN and reject. */}
+          {usesGenericTaxId(f.country) ? (
+            <div className="grid grid-2">
+              <Field
+                label={taxIdLabel(f.country)}
+                hint={`As printed on their ${f.country || "local"} tax registration certificate.`}
+                error={taxIdProblem(f.taxId ?? "", f.country) || undefined}
+              >
+                <Input value={f.taxId ?? ""} onChange={set("taxId")} />
+              </Field>
+            </div>
+          ) : (
+            <div className="grid grid-2">
+              <Field label="GSTIN">
+                {/* A valid GSTIN fills in the state and the PAN. It never
+                    overwrites a PAN already typed. */}
+                <Input
+                  value={f.gstin ?? ""}
+                  onChange={(e) => setF(applyGstin(f, e.target.value.toUpperCase()))}
+                  invalid={["format", "checksum"].includes((validateGSTIN(f.gstin ?? "") as { reason?: string }).reason ?? "")}
+                  placeholder="27AAPFU0939F1ZV"
+                />
+                <GstinStatus gstin={f.gstin ?? ""} />
+              </Field>
+              <Field label="PAN" hint="Filled from a valid GSTIN unless you have typed one.">
+                <Input value={f.pan ?? ""} onChange={set("pan")} placeholder="AAPFU0939F" />
+              </Field>
+            </div>
+          )}
         </div>
 
         {/* Against the government register, which is the only thing that
-            knows whether a well-formed GSTIN belongs to anybody. */}
-        <VerifyPanel customer={f} onChange={setF} />
+            knows whether a well-formed GSTIN belongs to anybody. There is
+            no such register for us to ask about a TRN or a VAT number, so
+            the panel is Indian-only rather than showing a check that
+            could never come back. */}
+        {usesGenericTaxId(f.country) ? null : <VerifyPanel customer={f} onChange={setF} />}
 
         <div className="stack">
           <div className="eyebrow">Address</div>

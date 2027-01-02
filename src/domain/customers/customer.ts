@@ -19,6 +19,18 @@ export interface Customer {
   phone?: string;
   gstin?: string;
   pan?: string;
+  /**
+   * The tax registration number of a customer outside India — a TRN in
+   * the Emirates, a VAT number in Europe, an ABN in Australia.
+   *
+   * SEPARATE FROM `gstin` ON PURPOSE. A GSTIN has a checksum, a register
+   * we can look it up in, and a place in the Indian tax computation;
+   * none of that is true of a foreign number, and putting both in one
+   * field would mean every GSTIN check had to first guess whether the
+   * value was one. What it is CALLED is decided by the country, in
+   * domain/geo/taxId.ts — never by the field name.
+   */
+  taxId?: string;
 
   /* WHAT THE REGISTER SAID, when somebody pressed Verify. Kept beside the
      numbers rather than derived on the fly: a verification is a paid call

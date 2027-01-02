@@ -322,7 +322,10 @@ export function documentFieldsFrom(customer: Customer | null, settings: DocSetti
     billAddress: [customer.address, customer.city, customer.pincode].filter(Boolean).join(", "),
     billState: customer.state ?? "",
     billCountry: customer.country || "India",
-    billGstin: customer.gstin ?? "",
+    /* The buyer's tax number, whichever kind it is. An Indian customer
+       has a GSTIN; everyone else has whatever their country issues, and
+       the document's party block names the row by billCountry. */
+    billGstin: customer.gstin || customer.taxId || "",
     billPan: customer.pan ?? "",
     billEmail: customer.email ?? "",
     billPhone: customer.phone ?? "",
@@ -746,7 +749,7 @@ export function newPurchaseOrder({ settings, user, customer = null, today = TODA
     shipAddress: dropShip ? customer.address ?? "" : "",
     shipState: dropShip ? customer.state ?? "" : "",
     shipCountry: dropShip ? customer.country ?? "India" : "India",
-    shipGstin: dropShip ? customer.gstin ?? "" : "",
+    shipGstin: dropShip ? (customer.gstin || customer.taxId || "") : "",
     shipPan: dropShip ? customer.pan ?? "" : "",
     shipContact: dropShip ? customer.contact ?? "" : "",
     shipPhone: dropShip ? customer.phone ?? "" : "",

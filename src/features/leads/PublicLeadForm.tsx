@@ -6,6 +6,7 @@ import { STATE_NAMES } from "../../domain/geo/states";
 import { SEGMENTS } from "../../domain/pipeline/stages";
 import { COUNTRIES } from "../../domain/geo/countries";
 import { gstinMessage, validateGSTIN } from "../../domain/gstin/validate";
+import { taxIdLabel, taxIdProblem } from "../../domain/geo/taxId";
 import { currencyForCountry } from "../../domain/geo/currencyForCountry";
 import { CURRENCIES } from "../../domain/currency/currencies";
 import { fnPath } from "../../data/functions";
@@ -41,7 +42,7 @@ type Status = "loading" | "invalid" | "ready" | "sending" | "sent";
 const BLANK = {
   company: "", contact: "", designation: "", email: "", phone: "",
   country: "India", state: "Delhi", city: "", address: "", pincode: "",
-  gstin: "", pan: "", segment: "", message: "",
+  gstin: "", pan: "", taxId: "", segment: "", message: "",
   altPhone: "", companyWebsite: "", whatsappOptIn: "",
   shipAddress: "", shipCity: "", shipState: "", shipPincode: "",
   shipContact: "", shipPhone: "",
@@ -132,6 +133,11 @@ export function PublicLeadForm({ refId }: { refId: string }) {
     setForm((cur) => ({ ...cur, ...filled.fills }));
     setLookup({ busy: false, gstin, result: filled, error: "" });
   };
+
+  /* What this customer's country calls the number, used for the field's
+     label, its hint and its complaint alike — so all three agree. */
+  const taxLabel = taxIdLabel(form.country);
+  const taxIdBad = taxIdProblem(form.taxId, form.country) !== "";
 
   const gstinCheck = validateGSTIN(form.gstin);
   const gstinBad = form.gstin.trim().length > 0 && !gstinCheck.valid;
@@ -427,10 +433,40 @@ export function PublicLeadForm({ refId }: { refId: string }) {
                   </Field>
                 </div>
             </Section>
-          ) : null}
+          ) : (
+            /* OUTSIDE INDIA THE FORM USED TO ASK NOTHING AT ALL. The whole
+               tax section was hidden, so a customer in Dubai or London had
+               nowhere to give their number and the invoice went out without
+               one — which their accounts department then has to chase.
+
+               Asked in their own country's word, and never validated like a
+               GSTIN: a TRN and a VAT number have formats that differ by
+               country and change by statute, so a rule invented here would
+               refuse a real customer's real number. */
+            <Section
+              n={3}
+              title="Tax details"
+              blurb={`Optional — but your ${taxLabel} on the invoice is what lets your accounts team claim it back.`}
+            >
+                <div className="grid grid-2">
+                  <Field
+                    label={taxLabel}
+                    hint={`As printed on your ${form.country} tax registration certificate.`}
+                    error={taxIdBad ? taxIdProblem(form.taxId, form.country) : undefined}
+                  >
+                    <Input
+                      className="mono"
+                      value={form.taxId}
+                      invalid={taxIdBad}
+                      onChange={set("taxId")}
+                    />
+                  </Field>
+                </div>
+            </Section>
+          )}
 
           <Section
-            n={isIndia ? 4 : 3}
+            n={4}
             title="What you need"
             blurb="All optional — anything here saves a phone call later."
           >

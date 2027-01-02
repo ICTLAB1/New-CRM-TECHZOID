@@ -40,7 +40,7 @@ function cleanCustomFields(raw) {
 
 const MAX = {
   company: 200, contact: 120, designation: 100, email: 200, phone: 40,
-  gstin: 15, pan: 10, address: 300, city: 100, state: 100, country: 100,
+  gstin: 15, pan: 10, taxId: 40, address: 300, city: 100, state: 100, country: 100,
   pincode: 12, message: 2000, website: 200,
 };
 
@@ -79,6 +79,20 @@ export async function handler(event) {
   const pan = str(body.pan, MAX.pan).toUpperCase();
   if (pan && !isPan(pan)) {
     return fail(event, 400, "That PAN doesn't look right — it should be 10 characters, e.g. AAAAA0000A.");
+  }
+
+  /* The tax number of a customer outside India — a TRN, a VAT number, an
+     ABN. SANITY-CHECKED, NOT FORMAT-CHECKED, and for the same reason the
+     browser does not format-check it either (src/domain/geo/taxId.ts):
+     these formats differ by country and change by statute, so a rule
+     invented here would refuse a real customer's real number.
+
+     NOT UPPERCASED, unlike the GSTIN and the PAN. What prints on an
+     invoice is what the customer said their number is. */
+  const taxId = str(body.taxId, MAX.taxId).replace(/\s+/g, " ");
+  const taxBare = taxId.replace(/[\s.\-/]/g, "");
+  if (taxId && (!/^[A-Za-z0-9]+$/.test(taxBare) || taxBare.length < 8 || taxBare.length > 20)) {
+    return fail(event, 400, "That tax registration number doesn't look right — please check it and try again.");
   }
 
   let admin;
@@ -132,6 +146,11 @@ export async function handler(event) {
     company, contact,
     designation: str(body.designation, MAX.designation),
     email, phone, gstin, pan,
+    /* INDIA'S NUMBER IS THE GSTIN AND NOTHING ELSE. A posted taxId on an
+       Indian record is dropped rather than stored beside it: two fields
+       holding one company's tax number is how the wrong one reaches an
+       invoice. The form does not show the box there either. */
+    taxId: isIndia ? "" : taxId,
     address: str(body.address, MAX.address),
     city: str(body.city, MAX.city),
     state: str(body.state, MAX.state),

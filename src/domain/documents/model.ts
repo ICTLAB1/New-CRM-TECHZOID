@@ -4,6 +4,7 @@ import { taxTypeLabel } from "../tax/types";
 import { nilTaxRow } from "../tax/exportTax";
 import type { DocumentTotals } from "../tax/types";
 import { stateNameForCode, STATES } from "../geo/states";
+import { invoiceTaxLabel } from "../geo/taxId";
 import { partitionClauses } from "./clauses";
 import { forCompany } from "./terms";
 import { SCAN_CAPTION, scanPayload } from "./scanCode";
@@ -627,7 +628,12 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
      without telling the reader anything new. */
   const partyRows = (p: Record<string, any>, kind: "bill" | "ship"): Pair[] =>
     (kind === "bill"
-      ? ([["GSTIN", p.gstin], ["Contact", p.contact], ["Email", p.email], ["Phone", p.phone]] as [string, unknown][])
+      /* THE ROW IS NAMED BY THE BUYER'S COUNTRY, not by the field it came
+         out of. `gstin` is the document's legacy name for "the buyer's
+         tax number"; a customer in Dubai holds a TRN and one in Berlin a
+         VAT number, and printing either under the word GSTIN states a
+         registration that company does not hold. */
+      ? ([[invoiceTaxLabel(p.country), p.gstin], ["Contact", p.contact], ["Email", p.email], ["Phone", p.phone]] as [string, unknown][])
       : ([["Contact", p.contact], ["Phone", p.phone]] as [string, unknown][]))
       .filter(([, v]) => v !== undefined && v !== null && v !== "")
       .map(([k, v]) => [k, String(v)] as Pair);
@@ -646,6 +652,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
     lines: addressLines(doc.billAddress, doc.billState, billCountry),
     gstin: doc.billGstin, pan: doc.billPan, contact: doc.billContact,
     phone: doc.billPhone, email: doc.billEmail, state: doc.billState,
+    country: billCountry,
     pos: placeOfSupply(doc.billState),
   };
   const shipSame = doc.shipSameAsBilling !== false;
@@ -661,6 +668,7 @@ export function buildDocumentModel(input: BuildModelInput): DocumentModel {
         phone: doc.shipPhone || doc.billPhone,
         email: doc.shipEmail || doc.billEmail,
         state: doc.shipState || doc.billState,
+        country: shipCountry,
         pos: placeOfSupply(doc.shipState || doc.billState),
       };
 
