@@ -34,6 +34,18 @@
 [functions."outreach-run"]
   schedule = "*/2 * * * *"
 
+# The product catalogue, pulled from our own website once a day.
+#
+# 03:20 UTC is 08:50 in India: after the website's own overnight price
+# updates and before the sales day, so a customer browsing the portal
+# sees the same price the website shows that morning.
+#
+# Declared here as well as in the function file: the schedule is the whole
+# feature, and a catalogue that silently stops syncing looks exactly like
+# a catalogue whose prices have not changed.
+[functions."catalogue-sync"]
+  schedule = "20 3 * * *"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

@@ -26,6 +26,7 @@ import {
 import type { LineItem } from "../../domain/tax/types";
 import { fnPath } from "../../data/functions";
 import { PortalDashboard, type PortalPage, type PortalView } from "./PortalDashboard";
+import { PortalProducts } from "./PortalProducts";
 import {
   dashboardView, tenantCount,
   type ViewSubscription, type ViewTenant,
@@ -583,9 +584,9 @@ export function CustomerPortal({
         else setPage("documents");
       }}
     >
-      {page === "dashboard" ? null : (
-        <DocumentList data={data} onOpen={setOpenId} cred={cred} />
-      )}
+      {page === "dashboard" ? null
+        : page === "products" ? <PortalProducts cred={cred} />
+          : <DocumentList data={data} onOpen={setOpenId} cred={cred} />}
     </PortalDashboard>
   );
 }

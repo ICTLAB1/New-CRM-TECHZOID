@@ -71,6 +71,12 @@ export const ROUTES = {
 };
 
 export const SCHEDULED = {
+  /* The product catalogue, pulled from techzoidtechnologies.com. 03:20 UTC
+     is 08:50 in India: after the website's overnight price updates and
+     before the sales day, so the portal and the website agree all day.
+     SIX FIELDS — the leading 0 is seconds. netlify.toml carries the same
+     schedule in Netlify's five. */
+  "catalogue-sync": "0 20 3 * * *",
   /* 04:00 UTC is 09:30 in India — a chaser should land at the start of a
      working day, not overnight. */
   "followups-run": "0 0 4 * * *",

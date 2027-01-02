@@ -94,7 +94,7 @@ export interface PortalView {
 }
 
 export type PortalPage =
-  | "dashboard" | "subscriptions" | "tenants" | "licences"
+  | "dashboard" | "products" | "subscriptions" | "tenants" | "licences"
   | "tickets" | "invoices" | "quotations" | "documents"
   | "organisation" | "settings";
 
@@ -162,6 +162,9 @@ function Icon({ name }: { name: string }) {
 
 const NAV: { id: PortalPage; label: string; icon: string }[] = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
+  /* Second, under the dashboard: it is the thing a customer is most
+     likely to have come to do that they could not do before. */
+  { id: "products", label: "Order Products", icon: "cart" },
   { id: "subscriptions", label: "My Subscriptions", icon: "box" },
   { id: "tenants", label: "Microsoft Tenants", icon: "cloud" },
   { id: "licences", label: "Licenses & Users", icon: "users" },

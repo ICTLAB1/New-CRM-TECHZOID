@@ -480,3 +480,172 @@
   /* The sign-out stays reachable on a phone, where the top bar wraps. */
   .cp-signout { margin-left: auto; }
 }
+
+/* ── the product catalogue ──────────────────────────────────────────── */
+
+.cp-products-head h2 { margin: 0 0 6px; font-size: 20px; }
+.cp-products-head p { margin: 0 0 18px; max-width: 62ch; line-height: 1.6; font-size: 13px; }
+
+.cp-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.cp-filter { display: grid; gap: 4px; min-width: 170px; }
+.cp-filter.grow { flex: 1 1 240px; }
+.cp-filter > span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cp-filter select,
+.cp-filter input {
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+.cp-filter select:focus-visible,
+.cp-filter input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.cp-count { margin: 0 0 12px; font-size: 12px; }
+
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+/* A label a screen reader announces and nobody sees. There was no
+   such class in this codebase; the quantity boxes need one, because
+   "Quantity" printed beside every price is noise on screen and the
+   box is unlabelled without it. */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cp-product {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* WITHOUT THIS THE PLAN SELECT ESCAPES THE CARD. A grid item's
+     default min-width is auto, so a select sized by its longest
+     option — "10-49 users, billed yearly - ₹25,900.00" — pushes the
+     whole card wider than its column and over its neighbour. */
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.cp-product-top { display: flex; gap: 12px; align-items: flex-start; }
+.cp-product-pic {
+  width: 42px; height: 42px; flex: 0 0 42px;
+  object-fit: contain; border-radius: 8px;
+}
+.cp-product-pic-none {
+  display: grid; place-items: center;
+  background: var(--surface-2, var(--bg));
+  border: 1px solid var(--border);
+  font-weight: 700; font-size: 17px; color: var(--muted);
+}
+.cp-product h3 { margin: 0; font-size: 14px; line-height: 1.35; }
+.cp-product-meta { margin: 3px 0 0; font-size: 11px; color: var(--muted); }
+.cp-product-desc {
+  margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted);
+  /* Two lines, so a long blurb cannot make one card twice the height
+     of its neighbours and break the grid's rhythm. */
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  line-clamp: 2; overflow: hidden;
+}
+
+.cp-product-tier { display: grid; gap: 4px; min-width: 0; }
+.cp-product-tier > span { font-size: 11px; color: var(--muted); }
+.cp-product-tier select {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); font: inherit; font-size: 12px; color: var(--text);
+  width: 100%;
+  /* The option text is longer than the card; let the box shrink and
+     the browser truncate rather than widening the card. */
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.cp-product-tier-one { margin: 0; font-size: 12px; }
+
+.cp-product-buy { display: flex; align-items: center; gap: 9px; margin-top: auto; min-width: 0; }
+.cp-product-price { flex: 1 1 auto; min-width: 0; font-size: 13px; }
+.cp-product-price strong { font-size: 15px; }
+.cp-product-price span { font-size: 11px; }
+
+.cp-qty input {
+  width: 66px; padding: 8px; text-align: center;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); font: inherit; font-size: 13px; color: var(--text);
+}
+
+.cp-add {
+  padding: 9px 15px; border: 0; border-radius: 8px;
+  background: var(--accent); color: #fff;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.cp-add:hover { filter: brightness(1.06); }
+.cp-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.cp-product-more { font-size: 11px; color: var(--accent); }
+
+/* ── the basket ─────────────────────────────────────────────────────── */
+
+.cp-basket {
+  position: sticky; bottom: 16px;
+  margin-top: 20px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.cp-basket-head { display: flex; justify-content: space-between; align-items: center; }
+.cp-basket-head h3 { margin: 0; font-size: 15px; }
+.cp-basket-clear {
+  border: 0; background: none; font: inherit; font-size: 12px;
+  color: var(--muted); cursor: pointer; text-decoration: underline;
+}
+
+.cp-basket-lines { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 9px; }
+.cp-basket-lines li { display: flex; align-items: center; gap: 11px; }
+.cp-basket-what { flex: 1 1 auto; display: grid; gap: 1px; min-width: 0; }
+.cp-basket-what strong { font-size: 13px; }
+.cp-basket-what span { font-size: 11px; }
+.cp-basket-money { font-size: 13px; font-weight: 600; min-width: 96px; text-align: right; }
+
+.cp-basket-note { display: grid; gap: 4px; margin-bottom: 12px; }
+.cp-basket-note > span { font-size: 11px; color: var(--muted); }
+.cp-basket-note textarea {
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); font: inherit; font-size: 13px; color: var(--text);
+  resize: vertical;
+}
+
+.cp-basket-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cp-basket-foot > div { display: grid; gap: 1px; }
+.cp-basket-foot span { font-size: 11px; }
+.cp-basket-total { font-size: 19px; }
+.cp-basket-send {
+  padding: 11px 20px; border: 0; border-radius: 9px;
+  background: var(--accent); color: #fff;
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cp-basket-send:disabled { opacity: 0.6; cursor: default; }
+.cp-basket-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.cp-basket-small { margin: 11px 0 0; font-size: 11px; }
+.cp-basket-done h3 { margin: 0 0 8px; font-size: 16px; }
+.cp-basket-done p { margin: 0 0 7px; font-size: 13px; line-height: 1.6; }
+
+@media (max-width: 720px) {
+  .cp-grid { grid-template-columns: 1fr; }
+  .cp-basket { position: static; }
+  .cp-basket-foot { flex-direction: column; align-items: stretch; }
+  .cp-basket-send { width: 100%; }
+}
