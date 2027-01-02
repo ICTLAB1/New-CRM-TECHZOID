@@ -241,10 +241,10 @@ export function FollowUpPanel({
 
       <Card title="WhatsApp">
         <p className="field-hint" style={{ marginTop: 0 }}>
-          Follow-ups can go by WhatsApp as well as by email, through Interakt. A chaser arrives days
+          Follow-ups can go by WhatsApp as well as by email, through the Sender relay. A chaser arrives days
           after the last message, which is outside the 24-hour window where WhatsApp allows free text —
           so each one is sent as a <strong>template approved by Meta in advance</strong>. The wording lives
-          in Interakt, not here; what goes below is the name each template was approved under.
+          on the WhatsApp account, not here; what goes below is the name each template was approved under.
         </p>
 
         <div className="notice">
@@ -252,7 +252,7 @@ export function FollowUpPanel({
             <strong>Every template takes the same three placeholders, in this order:</strong>{" "}
             <code>{"{{1}}"}</code> who it is addressed to, <code>{"{{2}}"}</code> the quotation number,{" "}
             <code>{"{{3}}"}</code> a date — the validity date on the last one, the quotation date on the
-            others. Register them in Interakt with exactly three variables, or the send is refused.
+            others. Register them on the WhatsApp account with exactly three variables, or the send is refused.
           </span>
         </div>
 
@@ -289,27 +289,28 @@ export function FollowUpPanel({
           ))}
         </div>
 
-        {/* ── delivery status back from Interakt ── */}
+        {/* ── delivery status, which now arrives on its own ── */}
         <div style={{ marginTop: 18, borderTop: "1px solid var(--rule)", paddingTop: 14 }}>
           <span className="eyebrow">Delivery status</span>
           <p className="field-hint" style={{ marginTop: 4 }}>
-            Interakt answers the moment it has <em>accepted</em> a message, not when WhatsApp delivered it.
-            Give Interakt this callback URL and each follow-up will show Delivered, Read, or why it failed,
-            instead of only "Sent".
+            Nothing to set up. Sending only means the message left this company; whether WhatsApp delivered
+            it arrives later, on the WhatsApp webhook, and each follow-up moves to Delivered, Read, or why
+            it failed on its own. A message that never moves past Sent is worth asking about.
           </p>
 
           {callbackKey ? (
             <div className="notice notice-good" style={{ marginTop: 10 }}>
               <span>
-                <strong>Copy this now — it is shown once.</strong> Paste it into Interakt as the webhook URL:
+                <strong>Copy this now — it is shown once.</strong> The legacy status callback, kept for a
+                provider this company no longer uses. Delivery status arrives without it:
                 <br />
                 <code className="mono" style={{ wordBreak: "break-all" }}>
                   {`${fnUrl("whatsapp-status")}?k=${callbackKey}`}
                 </code>
                 <br />
-                The key in that address is what proves a caller is Interakt — Interakt does not sign its
-                webhooks, so the URL itself is the credential. Treat it like a password, and generate
-                another if it is ever pasted somewhere it should not be.
+                The key in that address is the whole credential, because the provider it was built for did
+                not sign its webhooks. Treat it like a password, and generate another if it is ever pasted
+                somewhere it should not be.
               </span>
             </div>
           ) : null}

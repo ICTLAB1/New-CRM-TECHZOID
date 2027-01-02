@@ -32,7 +32,7 @@ function checks(d: FollowUpDiagnosis): Check[] {
     {
       ok: d.configured.interaktKey,
       label: "The WhatsApp key is set",
-      detail: d.configured.interaktKey ? undefined : "Add INTERAKT_API_KEY in Azure: Function App techzoid-fn-web7gna6q5rns → Environment variables, then Apply.",
+      detail: d.configured.interaktKey ? undefined : "Add WA_SENDER_API_KEY in Azure: Function App techzoid-fn-web7gna6q5rns → Environment variables, then Apply.",
     },
     {
       ok: d.configured.templatesNamed,

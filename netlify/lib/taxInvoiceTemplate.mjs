@@ -50,8 +50,11 @@
 export const TAX_INVOICE_TEMPLATE = "tax_invoice_notification";
 export const TAX_INVOICE_LANGUAGE = "en";
 
-/** Where the Sender lives. Overridable so a test never reaches the net. */
-export const SENDER_URL = "https://wa.techzoidtechnologies.com/api/v1/send";
+/* WHERE THE SENDER LIVES IS NOT HERE. This file used to export its own
+   SENDER_URL, identical to waRelay's RELAY_URL. Two constants for one
+   endpoint is one that gets moved and one that does not — and the
+   handler reading the stale one posts invoices into the air. The
+   address belongs with the function that sends. */
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",

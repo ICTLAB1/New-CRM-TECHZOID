@@ -206,12 +206,14 @@ export function TrackerSettingsPanel({
         </label>
         {status && !status.whatsappKey ? (
           <div className="field-hint" style={{ color: "var(--warn)" }}>
-            WhatsApp is not connected on the server yet (the Interakt key is missing). Email reminders still work.
+            WhatsApp is not connected on the server yet — the Sender relay key is missing. Email reminders still work.
           </div>
         ) : null}
         <div className="field-hint">
-          WhatsApp only allows pre-approved templates for reminders. Create these in Interakt with four variables:
-          {" {{1}}"} name, {"{{2}}"} invoice no., {"{{3}}"} amount due, {"{{4}}"} due date — and enter their exact names here.
+          WhatsApp only allows templates Meta has approved in advance. The CRM already knows the approved
+          payment reminders and will use them without anything being typed here. Fill these in only to use a
+          template of your own, approved on the WhatsApp account with four variables:
+          {" {{1}}"} name, {"{{2}}"} invoice no., {"{{3}}"} amount due, {"{{4}}"} due date — the exact approved names.
         </div>
         <div className="grid grid-2">
           <Field label="Before / on due date"><Input value={s.waTemplates.upcoming} onChange={(e) => set({ waTemplates: { ...s.waTemplates, upcoming: e.target.value, due: e.target.value } })} /></Field>

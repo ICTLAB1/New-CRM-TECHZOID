@@ -1,5 +1,6 @@
 import { officeToday } from "../lib/today.mjs";
 import { fail, guard, json, readJson } from "../lib/http.mjs";
+import { relayConfigured } from "../lib/waRelay.mjs";
 import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { sendMail } from "../lib/mailer.mjs";
 import { billFromRow, daysBetween, scheduleFrom, stepDueToday, toneFor } from "../lib/paymentRules.mjs";
@@ -38,7 +39,13 @@ export async function handler(event) {
 
   if (body.action === "status") {
     return json(event, 200, {
-      whatsappKey: !!process.env.INTERAKT_API_KEY,
+      /* THE KEY THAT ACTUALLY SENDS. This reported INTERAKT_API_KEY,
+         which nothing has used since everything moved to the Sender
+         relay — so the tracker showed "WhatsApp is not connected on the
+         server yet" permanently, on a CRM whose WhatsApp worked. A
+         warning that is always on is a warning people learn to scroll
+         past, and the next one that matters goes with it. */
+      whatsappKey: relayConfigured(),
       resendKey: !!process.env.RESEND_API_KEY,
       today,
     });

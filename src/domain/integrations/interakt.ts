@@ -2,14 +2,19 @@ import { normalisePhone } from "./phone";
 import type { FollowUpTone } from "../followups/followups";
 
 /**
- * WhatsApp follow-ups through Interakt's WhatsApp Business Cloud API.
+ * The rules a WhatsApp follow-up has to obey, whoever carries it.
+ *
+ * THE FILE IS NAMED AFTER A PROVIDER THIS COMPANY NO LONGER USES. Nothing
+ * in it is Interakt's: the template requirement is Meta's, the phone split
+ * is Meta's, and the sending now goes through the Sender relay. The name
+ * is kept because five live files import from it and renaming buys
+ * nothing — but read it as "WhatsApp follow-up rules", not as a provider.
  *
  * WHY TEMPLATES AND NOT PLAIN TEXT. A follow-up goes out days after the last
  * contact, which puts it outside Meta's 24-hour customer-service window. Out
  * there a business may only send a template it has submitted and had
- * approved in advance. That is not Interakt's rule, it is Meta's, and there
- * is no way around it — a free-form message sent to a cold thread is simply
- * refused.
+ * approved in advance, and there is no way around it — a free-form message
+ * sent to a cold thread is simply refused.
  *
  * So this file is small on purpose: it decides WHICH approved template to
  * use and WHAT to put in its placeholders. The words themselves live in

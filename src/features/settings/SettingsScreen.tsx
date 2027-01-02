@@ -47,7 +47,7 @@ export interface SettingsScreenProps {
   workspaceForBackup: () => Record<string, unknown>;
   onRestore: (data: Record<string, unknown>) => void;
   onChange: (next: Record<string, unknown>) => void;
-  /** Lets the Follow-ups tab mint the Interakt callback URL. */
+  /** Lets the Follow-ups tab mint the delivery-callback URL. */
   api?: IntegrationsApi;
   /** Whose name and job title the email signature preview shows. */
   currentUser?: { name?: string; email?: string; designation?: string };

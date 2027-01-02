@@ -3,7 +3,7 @@ import { adminClient, signedInProfile } from "../lib/auth.mjs";
 import { str } from "../lib/validate.mjs";
 import { planInvoiceWhatsApp, senderBody } from "../lib/invoiceWhatsApp.mjs";
 import { invoiceLinkFor, mintInvoiceToken } from "../lib/invoicePdfLink.mjs";
-import { SENDER_URL } from "../lib/taxInvoiceTemplate.mjs";
+import { NO_KEY, relayConfigured, relaySend } from "../lib/waRelay.mjs";
 
 /**
  * "Send the tax invoice on WhatsApp."
@@ -60,9 +60,6 @@ import { SENDER_URL } from "../lib/taxInvoiceTemplate.mjs";
  * number's quality rating with it. A person presses the button, reads
  * the values, and confirms. Nothing here runs on a timer.
  */
-
-/** The Sender should answer in a second or two; it is not a long job. */
-const TIMEOUT_MS = 20_000;
 
 export async function handler(event) {
   const stop = guard(event);
@@ -156,11 +153,9 @@ export async function handler(event) {
 
   if (mode === "preview") return json(event, 200, preview);
 
-  const key = String(process.env.WA_SENDER_API_KEY ?? "").trim();
-  if (!key) {
-    const why = "The WhatsApp Sender key is not set on the server. An admin needs to add WA_SENDER_API_KEY.";
-    await record(admin, { bill, who, plan, reason: why });
-    return json(event, 200, { ...preview, sent: false, error: why });
+  if (!relayConfigured()) {
+    await record(admin, { bill, who, plan, reason: NO_KEY });
+    return json(event, 200, { ...preview, sent: false, error: NO_KEY });
   }
 
   /* ── the link Meta will fetch ─────────────────────────────────────
@@ -176,42 +171,28 @@ export async function handler(event) {
     }
   }
 
-  let answer;
-  let status = 0;
-  try {
-    const response = await fetch(SENDER_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": key },
-      body: JSON.stringify(senderBody(plan, link)),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    status = response.status;
-    answer = await response.json().catch(() => ({}));
-  } catch (err) {
-    /* The key is in the request this failed on. The message is ours. */
-    console.error("whatsapp-tax-invoice: the Sender could not be reached —", err?.name ?? err);
-    const why = "The WhatsApp Sender could not be reached. Try again.";
-    await record(admin, { bill, who, plan, reason: why });
-    return json(event, 200, { ...preview, sent: false, error: why });
+  /* THE ONE SEND. This handler used to post to the relay itself, with
+     its own copy of the URL, the key header, the timeout and the three
+     failure rules — a non-2xx, an {error} inside a 200, and a missing
+     wamid. Every one of those is a rule about what counts as a message
+     having happened, and a second copy of such a rule is a place for it
+     to drift: the copy that forgets the wamid check reports a send that
+     can never be matched to a delivery webhook as a success.
+
+     relaySend never throws, so there is no catch here — a timeout comes
+     back as {ok:false} with the reason, and a timeout is NOT a retry:
+     the relay may well have sent it, and sending again is the customer's
+     second copy of their invoice. */
+  const out = await relaySend(senderBody(plan, link));
+
+  if (!out.ok) {
+    await record(admin, { bill, who, plan, reason: out.error });
+    return json(event, 200, { ...preview, sent: false, error: out.error });
   }
 
-  const wamid = str(answer?.wamid, 200);
+  await record(admin, { bill, who, plan, wamid: out.wamid });
 
-  /* A NON-200 IS A FAILURE EVEN WITHOUT AN {error}, and an {error} is a
-     failure even with a 200. Either alone would let a send that never
-     happened be reported as one that did. */
-  if (status < 200 || status >= 300 || answer?.error || !wamid) {
-    const why = str(answer?.error, 300)
-      || (status && (status < 200 || status >= 300)
-        ? `The WhatsApp Sender refused that message (${status}).`
-        : "The WhatsApp Sender did not accept that message.");
-    await record(admin, { bill, who, plan, reason: why });
-    return json(event, 200, { ...preview, sent: false, error: why });
-  }
-
-  await record(admin, { bill, who, plan, wamid });
-
-  return json(event, 200, { ...preview, sent: true, wamid });
+  return json(event, 200, { ...preview, sent: true, wamid: out.wamid });
 }
 
 /**
